@@ -18,10 +18,14 @@ void main() {
   late List<ExpedicaoSeparacaoItemModel> source;
   var inserts = 0;
   var failView = false;
+  var failAfterInsert = false;
+  var orderOverrides = <Map<String, dynamic>>[];
   setUp(() {
     Get.testMode = true;
     inserts = 0;
     failView = false;
+    failAfterInsert = false;
+    orderOverrides = [{}];
     socket = MemorySocket();
     final config = AppSocketConfig(socketFactory: (_, _) => socket);
     config.initSocket();
@@ -63,6 +67,12 @@ void main() {
           'Item': '${inserts + 1}',
         };
         rows.add(row);
+        if (failAfterInsert) {
+          socket.reply(body, {
+            'Error': ['[50014] Falha ao atualizar total após INSERT.'],
+          });
+          return;
+        }
         socket.reply(body, {'Mutation': row});
         return;
       }
@@ -105,20 +115,22 @@ void main() {
           ];
         case 'separar.item.select':
           result = [
-            {
-              'CodEmpresa': 1,
-              'CodSepararEstoque': 71,
-              'Item': '1',
-              'Origem': 'PV',
-              'CodOrigem': 1,
-              'CodLocalArmazenagem': 1,
-              'CodProduto': 123,
-              'CodUnidadeMedida': 'UN',
-              'Quantidade': '20',
-              'QuantidadeInterna': '20',
-              'QuantidadeExterna': '0',
-              'QuantidadeSeparacao': '0',
-            },
+            for (final overrides in orderOverrides)
+              {
+                'CodEmpresa': 1,
+                'CodSepararEstoque': 71,
+                'Item': '1',
+                'Origem': 'PV',
+                'CodOrigem': 1,
+                'CodLocalArmazenagem': 1,
+                'CodProduto': 123,
+                'CodUnidadeMedida': 'UN',
+                'Quantidade': '20',
+                'QuantidadeInterna': '20',
+                'QuantidadeExterna': '0',
+                'QuantidadeSeparacao': '0',
+                ...overrides,
+              },
           ];
         case 'separacao.item.select':
           result = rows;
@@ -135,6 +147,64 @@ void main() {
   });
   test('F11 repetido relê destino e não copia novamente', () async {
     expect(await service.addRecuperados(source), hasLength(1));
+    expect(await service.addRecuperados(source), isEmpty);
+    expect(inserts, 1);
+  });
+  test('soma linhas repetidas e desconta outros carrinhos uma vez', () async {
+    orderOverrides = [
+      {'Item': '1', 'Quantidade': '5'},
+      {'Item': '2', 'Quantidade': '5'},
+    ];
+    rows.first['Quantidade'] = '10';
+    rows.add({
+      ...rows.first,
+      'Item': '99',
+      'ItemCarrinhoPercurso': '00008',
+      'Situacao': 'SP',
+      'Quantidade': '3',
+    });
+    final result = await service.addRecuperados(source);
+    expect(result.single.quantidade, 7);
+    expect(await service.addRecuperados(source), isEmpty);
+    expect(inserts, 1);
+  });
+  test('unidades diferentes não aumentam o saldo recuperável', () async {
+    orderOverrides = [
+      {'Quantidade': '2'},
+      {'Item': '2', 'Quantidade': '100', 'CodUnidadeMedida': 'CX'},
+    ];
+    expect((await service.addRecuperados(source)).single.quantidade, 2);
+  });
+  for (final reverse in [false, true]) {
+    test('setores mistos recusam sem depender da ordem: $reverse', () async {
+      Get.find<ProcessoExecutavelModel>().codSetorEstoque = 1;
+      orderOverrides = [
+        {'Item': '1', 'CodSetorEstoque': 1},
+        {'Item': '2', 'CodSetorEstoque': 2},
+      ];
+      if (reverse) orderOverrides = orderOverrides.reversed.toList();
+      await expectLater(service.addRecuperados(source), throwsException);
+      expect(inserts, 0);
+      expect(Get.find<AppSocketConfig>().recovery.blocksMutation, isFalse);
+    });
+  }
+  test('usuário sem restrição recupera soma de setores diferentes', () async {
+    rows.first['Quantidade'] = '10';
+    orderOverrides = [
+      {'Item': '1', 'Quantidade': '5', 'CodSetorEstoque': 1},
+      {'Item': '2', 'Quantidade': '5', 'CodSetorEstoque': 2},
+    ];
+    expect((await service.addRecuperados(source)).single.quantidade, 10);
+  });
+  test('erro de negócio no primeiro INSERT exige recarga e não duplica na retomada', () async {
+    failAfterInsert = true;
+    await expectLater(service.addRecuperados(source), throwsException);
+    expect(Get.find<AppSocketConfig>().recovery.needsRefresh, isTrue);
+    expect(inserts, 1);
+    failAfterInsert = false;
+    await expectLater(service.addRecuperados(source), throwsException);
+    expect(Get.find<AppSocketConfig>().recovery.needsRefresh, isFalse);
+    expect(inserts, 1);
     expect(await service.addRecuperados(source), isEmpty);
     expect(inserts, 1);
   });

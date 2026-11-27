@@ -70,9 +70,11 @@ O serviço relê histórico completo, cadastro, documento, pedido e itens. O des
 Para cada combinação de produto + unidade da origem:
 
 1. Ainda está na lista a separar (mesmo produto + unidade)
-2. `AppHelper.setorPermitido` (usuário `codSetorEstoque`, item `codSetorEstoque`; `null`/`0` libera)
+2. `AppHelper.setorPermitido` em todas as linhas correspondentes (usuário `codSetorEstoque`, item `codSetorEstoque`; `null`/`0` libera). Se nenhuma for permitida, pula o grupo. Se somente parte for permitida, interrompe com erro: não existe vínculo para distribuir os itens já separados entre essas linhas/setores. Um usuário autorizado em todas as linhas pode recuperar o grupo.
 3. Soma as quantidades canceladas dessa combinação e insere no máximo uma linha `SP` por combinação.
-4. Quantidade = `max(0, min(totalCancelado − ativoNoDestino, quantidadePedido − ativoNoDocumento))`. Todos os itens diferentes de `CA` contam nos dois saldos, inclusive `FN`. O pedido continua sendo a primeira linha correspondente de produto + unidade; a permissão de setor é verificada nessa linha.
+4. Quantidade = `max(0, min(totalCancelado − ativoNoDestino, quantidadePedido − ativoNoDocumento))`. Todos os itens diferentes de `CA` contam nos dois saldos, inclusive `FN`. `quantidadePedido` é a soma de todas as linhas do mesmo produto + unidade, abatendo o ativo do documento uma única vez. Unidades diferentes não são somadas nem convertidas nesta cópia.
+
+Exemplo: duas linhas de 5 UN, origem com 10 UN canceladas e 3 UN ativas em outro carrinho permitem recuperar 7 UN. Repetir F11 não gera nova cópia. Antes da correção de 27/11/2026, o teto usava apenas a primeira linha e recuperava 2 UN neste exemplo.
 
 O abatimento do destino impede repetir a mesma cópia sequencialmente quando ainda existe saldo no pedido. Bipagens manuais equivalentes também abatem o destino: não existe vínculo persistido entre cada item cancelado e sua cópia. Não é possível distinguir automaticamente a origem dessas quantidades. Linhas canceladas no destino não abatem o saldo e podem voltar a ser recuperadas.
 
@@ -102,6 +104,26 @@ Antes de abrir o estágio, o F11 inicial relê o documento, verifica que a orige
 Se abrir o estágio, copiar parte dos produtos ou gravar um item e perder a leitura seguinte, a operação marca o documento para recuperação. Não há rollback nem repetição automática. Recarregue e revise; com estado consistente, use **Recuperar Itens** no estágio que já foi aberto. O serviço desconta as quantidades presentes e completa apenas o pendente. Se cadastro/estágio/itens estiverem incoerentes, a validação de recuperação bloqueia novas mutações até a correção.
 
 As consultas e gravações continuam separadas. Conforme a regra 16 de `docs/expedicao/regras.md` do servidor, as mutações são autocommit. Dois coletores podem ler o mesmo saldo antes de gravar; as verificações locais não garantem exclusão mútua nem idempotência distribuída. Para eliminar essa corrida é necessário contrato transacional/idempotente no servidor. Testes desta revisão usam somente Socket em memória, sem API/SQL real.
+
+Desde 27/11/2026, qualquer falha na chamada de inserção dentro de `addRecuperados` marca a recuperação como pendente, inclusive erro de negócio no primeiro item sem resposta de sucesso. O servidor pode ter gravado o item e falhado ao atualizar o total. A próxima tentativa passa pela recarga/revisão antes de permitir outra mutação; não há reenvio automático. Validações anteriores à chamada de inserção não ativam essa proteção por si mesmas. Se produtos anteriores já foram gravados, o escopo de mutação existente continua marcando a falha parcial.
+
+Essa alteração é específica da cópia de recuperação; não corrige a classificação global de erros individuais. Recarregar também não repara totais persistidos: a validação atual é estrutural, conforme [recuperação de grades e totais](./recuperacao-grades-totais.md).
+
+## Correções necessárias no servidor
+
+1. **Abertura atômica:** atualizar o cadastro e criar o novo estágio na mesma transação, validando sob bloqueio que o último estágio é o cancelado esperado, da mesma empresa/documento, e que o cadastro está liberado. Hoje o app atualiza o cadastro antes de inserir o estágio; falha entre as duas chamadas deixa `EM SEPARACAO` sem estágio novo. A barreira detecta a inconsistência, mas não a corrige. Inverter as chamadas ou devolver `LIBERADO` automaticamente apenas deslocaria o problema e poderia afetar outro coletor.
+2. **Recuperação atômica e idempotente:** comando com identidade persistente da operação, origem e destino esperados e resultado consultável. Dentro da transação, validar versões/situações, saldo, autorização e última utilização, inserir os itens e recompor totais. Dois coletores não podem reservar o mesmo saldo. Bloquear também alterações concorrentes do carrinho/documento; conferir antes do INSERT no cliente não elimina a janela.
+3. **Totais e Item consistentes:** alocar identificadores sem `MAX + 1` concorrente/reutilização; atualizar todas as linhas de demanda segundo uma regra explícita de alocação por produto/unidade, sem copiar DTO antigo por inteiro. A soma do grupo no app não corrige o agregado que o servidor ainda grava na primeira linha.
+4. **Resultado após falha:** informar de forma contratual se houve commit, rollback integral ou resultado desconhecido; preservar o recibo mesmo se uma consulta/broadcast posterior falhar. Fornecer reconciliação dos totais sem repetir INSERT para tentar repará-los.
+5. **Proveniência:** persistir vínculo entre item cancelado, cópia e linha/setor do pedido, se for necessário distinguir recuperação de bipagem manual ou permitir recuperação setorizada de um grupo misto. Hoje só existe abatimento conservador por produto/unidade.
+
+Nenhum desses novos contratos foi enviado ao servidor pelo app. O cenário de cadastro preso continua exigindo regularização no servidor.
+
+## Validação local em 27/11/2026
+
+As duas suítes `separacao_recuperacao_service_test.dart` e `separacao_recuperacao_quantidade_test.dart` passaram: 14 testes isolados, usando Socket em memória. Cobrem linhas repetidas, saldo em outro carrinho, unidades distintas, setores mistos em ambas as ordens, usuário sem restrição, erro de negócio após primeiro INSERT, retomada sem duplicação e as recusas anteriores. Análise estática dos arquivos Dart alterados sem ocorrências. Não foram executados app, API ou SQL reais para homologação.
+
+A configuração de pacotes estava desatualizada em relação ao SDK instalado. `flutter pub get --offline` resolveu a incompatibilidade usando o cache local; o lockfile passou a incluir `listen 1.0.1` e `test_api 0.7.14`, exigidos pelo Flutter instalado, antes da execução bem-sucedida.
 
 ## Roteiro manual (não executado nesta revisão)
 

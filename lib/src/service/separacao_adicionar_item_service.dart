@@ -306,18 +306,30 @@ class SeparacaoAdicionarItemService {
           final chave = '${item.codProduto}|${item.codUnidadeMedida}';
           if (!processados.add(chave)) continue;
 
-          final pedido = separarItens.where((el) {
+          final pedidos = separarItens.where((el) {
             return el.codProduto == item.codProduto &&
                 el.codUnidadeMedida == item.codUnidadeMedida;
-          }).firstOrNull;
+          }).toList();
 
-          if (pedido == null) continue;
+          if (pedidos.isEmpty) continue;
 
-          if (!AppHelper.setorPermitido(
-            _processo.codSetorEstoque,
-            pedido.codSetorEstoque,
-          )) {
+          final permitidos = pedidos
+              .where(
+                (pedido) => AppHelper.setorPermitido(
+                  _processo.codSetorEstoque,
+                  pedido.codSetorEstoque,
+                ),
+              )
+              .length;
+          if (permitidos == 0) {
             continue;
+          }
+          if (permitidos != pedidos.length) {
+            throw AppError(
+              'Produto ${item.codProduto} (${item.codUnidadeMedida}) possui '
+              'linhas em setores diferentes sem vínculo com os itens separados. '
+              'A recuperação exige um usuário autorizado em todos esses setores.',
+            );
           }
 
           final qtdJaSeparada = separacaoItens
@@ -349,16 +361,27 @@ class SeparacaoAdicionarItemService {
                       el.situacao != ExpedicaoItemSituacaoModel.cancelado,
                 )
                 .fold<double>(0, (total, el) => total + el.quantidade),
-            quantidadePedido: pedido.quantidade,
+            quantidadePedido: pedidos.fold<double>(
+              0,
+              (total, pedido) => total + pedido.quantidade,
+            ),
             quantidadeJaSeparada: qtdJaSeparada,
           );
           if (qtd <= 0) continue;
 
-          final inserted = await add(
-            codProduto: item.codProduto,
-            codUnidadeMedida: item.codUnidadeMedida,
-            quantidade: qtd,
-          );
+          final ExpedicaSeparacaoItemConsultaModel? inserted;
+          try {
+            inserted = await add(
+              codProduto: item.codProduto,
+              codUnidadeMedida: item.codUnidadeMedida,
+              quantidade: qtd,
+            );
+          } catch (_) {
+            // O servidor pode confirmar o INSERT no banco e falhar no total,
+            // retornando erro de negócio antes da resposta de sucesso.
+            _socket.recovery.mutationUncertain();
+            rethrow;
+          }
           if (inserted == null) continue;
 
           added.add(inserted);

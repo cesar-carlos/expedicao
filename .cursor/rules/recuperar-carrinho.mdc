@@ -18,4 +18,6 @@ Dois F11. Conferência não tem.
 - Releia histórico, cadastro, documento e itens antes da cópia. Destino deve ser a última utilização; origem, a imediatamente anterior. Ordene percurso/Item numericamente.
 - Cancelamento parcial (origem com qualquer item não CA) bloqueia o lote. Não pule silenciosamente esses itens.
 - Por produto/unidade, desconte do total cancelado tudo que já está ativo no destino e respeite o saldo ativo do documento. Isso inclui bipagens manuais equivalentes; não há vínculo de origem persistido.
+- Some todas as linhas do pedido do mesmo produto/unidade e desconte o ativo uma única vez. Nunca use só a primeira linha. Se somente parte dessas linhas passar na permissão de setor, recuse o grupo por falta de vínculo com a linha atendida; se nenhuma passar, pule o grupo.
+- Falha na chamada de inserção recuperada exige recarga/revisão, inclusive erro de negócio no primeiro INSERT sem resposta confirmada. Isso não repara os totais do servidor nem torna a operação transacional.
 - Abertura, cópia e recarga de grade compartilham `runSocketMutation`. Retome no estágio já aberto após revisão; nunca repita automaticamente a abertura. Corridas entre coletores exigem proteção no servidor.
