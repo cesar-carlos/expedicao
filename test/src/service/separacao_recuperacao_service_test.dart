@@ -1,6 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
+import 'package:app_expedicao/src/app/app_error.dart';
+import 'package:app_expedicao/src/model/pagination/query_builder.dart';
+import 'package:app_expedicao/src/service/carrinho_percurso_estagio_services.dart';
+import 'package:app_expedicao/src/service/carrinho_recovery_validation.dart';
 import 'package:app_expedicao/src/model/processo_executavel_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_item_model.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
@@ -150,6 +154,102 @@ void main() {
     expect(await service.addRecuperados(source), isEmpty);
     expect(inserts, 1);
   });
+  const orders = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+  ];
+  for (final order in orders) {
+    test(
+      'histórico $order identifica origem e destino numericamente',
+      () async {
+        final stages = [
+          stage(percurso: 9, item: '999', document: 70).toJson(),
+          stage(item: '00009', situation: 'CANCELADA').toJson(),
+          stage(item: '10', situation: 'SEPARANDO').toJson(),
+        ];
+        history = [for (final index in order) stages[index]];
+
+        // Caminho usado pelo F11 inicial e pela seleção do penúltimo estágio.
+        final sorted = await CarrinhoPercursoEstagioServices().select(
+          QueryBuilder().equals('CodEmpresa', 1).equals('CodCarrinho', 4),
+        );
+        expect(sorted.map((row) => '${row.codCarrinhoPercurso}/${row.item}'), [
+          '9/999',
+          '10/00009',
+          '10/10',
+        ]);
+        await CarrinhoRecoveryValidation.assertLatestStage(sorted.last);
+
+        // A cópia consulta novamente a mesma resposta fora de ordem.
+        final copied = await service.addRecuperados(source);
+        expect(copied.single.quantidade, 5);
+        expect(copied.single.codCarrinhoPercurso, 10);
+        expect(int.parse(copied.single.itemCarrinhoPercurso), 10);
+        expect(inserts, 1);
+      },
+    );
+    for (final newRoute in [false, true]) {
+      test(
+        'reutilização fora de ordem $order, novo percurso: $newRoute',
+        () async {
+          final stages = [
+            ...history,
+            stage(
+              percurso: newRoute ? 11 : 10,
+              item: newRoute ? '1' : '11',
+              document: 72,
+              situation: 'SEPARANDO',
+            ).toJson(),
+          ];
+          history = [for (final index in order) stages[index]];
+          final before = rows
+              .map((row) => Map<String, dynamic>.from(row))
+              .toList();
+          await expectLater(
+            service.addRecuperados(source),
+            throwsA(isA<AppError>()),
+          );
+          await expectLater(
+            CarrinhoRecoveryValidation.assertLatestStage(
+              stage(item: '10', situation: 'SEPARANDO'),
+            ),
+            throwsA(isA<AppError>()),
+          );
+          expect(inserts, 0);
+          expect(rows, before);
+          expect(
+            socket.sent.where(
+              (request) =>
+                  (request['event'] as String).endsWith('.insert') ||
+                  (request['event'] as String).endsWith('.update') ||
+                  (request['event'] as String).endsWith('.delete'),
+            ),
+            isEmpty,
+          );
+        },
+      );
+    }
+  }
+  test(
+    'nova tentativa relê histórico e detecta reutilização posterior',
+    () async {
+      expect(await service.addRecuperados(source), hasLength(1));
+      history.insert(
+        0,
+        stage(percurso: 11, document: 72, situation: 'SEPARANDO').toJson(),
+      );
+      await expectLater(
+        service.addRecuperados(source),
+        throwsA(isA<AppError>()),
+      );
+      expect(inserts, 1);
+      expect(rows.where((row) => row['Situacao'] != 'CA'), hasLength(1));
+    },
+  );
   test('soma linhas repetidas e desconta outros carrinhos uma vez', () async {
     orderOverrides = [
       {'Item': '1', 'Quantidade': '5'},
