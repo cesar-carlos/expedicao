@@ -57,7 +57,13 @@ class _MyAppState extends State<MyApp> {
         return Theme(
           data: AppTheme.classicTheme,
           // ignore: deprecated_member_use
-          child: MaterialUiCompatibilityBridge(child: child!),
+          child: MaterialUiCompatibilityBridge(
+            child: Localizations.override(
+              context: context,
+              delegates: GlobalMaterialLocalizations.delegates,
+              child: child!,
+            ),
+          ),
         );
       },
     );
