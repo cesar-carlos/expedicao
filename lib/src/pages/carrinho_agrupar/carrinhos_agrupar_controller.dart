@@ -1,6 +1,6 @@
 import 'package:get/get.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:app_expedicao/src/app/app_error_alert.dart';

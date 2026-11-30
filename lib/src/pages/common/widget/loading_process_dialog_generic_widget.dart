@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:get/get.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:app_expedicao/src/app/app_error.dart';
 import 'package:app_expedicao/src/app/app_event_state.dart';
@@ -46,13 +46,26 @@ class LoadingProcessDialogGenericWidget {
                   }
 
                   final appError = AppError.fromUnknown(e);
-                  Get.snackbar(
-                    appError.title,
-                    appError.userDetail,
+                  Get.rawSnackbar(
+                    titleText: Text(
+                      appError.title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
+                    ),
+                    messageText: Text(
+                      appError.userDetail,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w300,
+                        fontSize: 14,
+                      ),
+                    ),
                     maxWidth: 500,
                     borderRadius: 7,
-                    backgroundColor: Colors.red[600],
-                    colorText: Colors.white,
+                    backgroundColor: Colors.red[600]!,
                     duration: const Duration(seconds: 15),
                     snackPosition: SnackPosition.BOTTOM,
                     margin: const EdgeInsets.only(bottom: 40),

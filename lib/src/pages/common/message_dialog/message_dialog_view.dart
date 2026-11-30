@@ -1,7 +1,7 @@
 import 'package:app_expedicao/src/app/app_color.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
 import 'package:get/get.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:app_expedicao/src/pages/common/form_element/button_form_element.dart';
 import 'package:app_expedicao/src/pages/common/message_dialog/message_dialog_controller.dart';

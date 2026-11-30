@@ -1,5 +1,5 @@
 import 'package:app_expedicao/src/app/app_color.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
 // ignore: must_be_immutable
@@ -38,11 +38,11 @@ class _BarHeadFormElementState extends State<BarHeadFormElement> {
         child: Row(
           children: [
             Expanded(
-              child: GestureDetector(
-                onPanDown: (_) => windowManager.startDragging(),
+              child: DragToMoveArea(
                 child: ClipRRect(
-                  borderRadius:
-                      const BorderRadius.only(topLeft: Radius.circular(10)),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(10),
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.only(left: 5),
                     child: Row(
@@ -61,8 +61,9 @@ class _BarHeadFormElementState extends State<BarHeadFormElement> {
               ),
             ),
             ClipRRect(
-              borderRadius:
-                  const BorderRadius.only(topRight: Radius.circular(10)),
+              borderRadius: const BorderRadius.only(
+                topRight: Radius.circular(10),
+              ),
               child: Container(
                 width: 43,
                 height: widget.heightBar,
@@ -73,15 +74,13 @@ class _BarHeadFormElementState extends State<BarHeadFormElement> {
                   child: InkWell(
                     onTap: widget.onPressedCloseBar,
                     onHover: (value) {
-                      return setState(
-                        () {
-                          if (value) {
-                            widget.colorCloseBar = widget.colorCloseBarHover;
-                          } else {
-                            widget.colorCloseBar = Colors.transparent;
-                          }
-                        },
-                      );
+                      return setState(() {
+                        if (value) {
+                          widget.colorCloseBar = widget.colorCloseBarHover;
+                        } else {
+                          widget.colorCloseBar = Colors.transparent;
+                        }
+                      });
                     },
                     child: Icon(
                       Icons.close,
@@ -91,7 +90,7 @@ class _BarHeadFormElementState extends State<BarHeadFormElement> {
                   ),
                 ),
               ),
-            )
+            ),
           ],
         ),
       ),

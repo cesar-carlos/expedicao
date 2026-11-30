@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:app_expedicao/src/pages/common/footer_dialog/footer_dialog_controller.dart';
 import 'package:app_expedicao/src/app/app_color.dart';

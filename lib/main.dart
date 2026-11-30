@@ -1,5 +1,5 @@
 import 'package:get/get.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import 'package:app_expedicao/src/app/app_theme.dart';
@@ -33,8 +33,9 @@ class _MyAppState extends State<MyApp> {
     super.initState();
 
     if (widget.args.isNotEmpty) {
-      final executavel =
-          ProcessoExecutavelModel.fromBase64(widget.args.join(''));
+      final executavel = ProcessoExecutavelModel.fromBase64(
+        widget.args.join(''),
+      );
 
       Get.put(executavel, permanent: true);
     }
@@ -52,7 +53,13 @@ class _MyAppState extends State<MyApp> {
       debugShowCheckedModeBanner: false,
       initialRoute: AppRouter.splash,
       getPages: AppPageRouter.pages,
-      theme: AppTheme.classicTheme,
+      builder: (context, child) {
+        return Theme(
+          data: AppTheme.classicTheme,
+          // ignore: deprecated_member_use
+          child: MaterialUiCompatibilityBridge(child: child!),
+        );
+      },
     );
   }
 }

@@ -1,6 +1,6 @@
 import 'package:app_expedicao/src/app/app_color.dart';
 import 'package:app_expedicao/src/model/error.message.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class SplashErrorPage extends StatelessWidget {
   final ErrorMessage errorMessage;

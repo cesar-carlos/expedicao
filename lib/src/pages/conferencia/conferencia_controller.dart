@@ -6,7 +6,7 @@ import 'package:app_expedicao/src/service/carrinho_percurso_estagio_services.dar
 
 import 'package:get/get.dart';
 import 'package:uuid/uuid.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:app_expedicao/src/app/app_helper.dart';
@@ -54,6 +54,8 @@ class ConferenciaController extends GetxController {
   bool _cartIndicatorComplit = false;
   bool _processando = false;
 
+  // Reservado para a validação de setor de conferência (hoje comentada).
+  // ignore: unused_field
   late ProcessoExecutavelModel _processoExecutavel;
   late ConferirGridController _conferirGridController;
   late ConferenciaCarrinhoGridController _conferenciaGridController;

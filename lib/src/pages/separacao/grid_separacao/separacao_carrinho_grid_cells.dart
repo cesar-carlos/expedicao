@@ -1,5 +1,5 @@
 import 'package:app_expedicao/src/app/app_helper.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class SeparacaoCarrinhoGridCells {
   static TextStyle textStyleCell() {

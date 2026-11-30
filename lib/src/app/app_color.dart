@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AppColor {
   static const primaryColor = Color.fromARGB(255, 96, 125, 139);
