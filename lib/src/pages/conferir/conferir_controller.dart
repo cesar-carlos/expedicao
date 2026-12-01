@@ -410,7 +410,19 @@ class ConferirController extends GetxController {
     await _conferidoCarrinhosController.groupCartFromShortcut();
   }
 
+  bool get podeEditarObservacao =>
+      !ExpedicaoSituacaoModel.bloqueiaObservacao(_expedicaoSituacao);
+
   Future<void> btnAdicionarObservacao() async {
+    if (!podeEditarObservacao) {
+      await MessageDialogView.show(
+        context: Get.context!,
+        message: '$_expedicaoSituacao!',
+        detail: 'Não é possível alterar histórico/observação.',
+      );
+      return;
+    }
+
     final currentConferir = await _conferirConsultaServices.conferir();
     if (currentConferir == null) return;
 

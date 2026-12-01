@@ -2,13 +2,13 @@
 
 Fonte oficial (agentes dos dois Flutter): `D:\Developer\Node\data7-api-pix Campo\docs\socket\protecoes-cliente.md`.
 
-Índices no servidor: `docs/README.md`, `docs/socket/README.md`, `docs/socket/listen.md`, `docs/comunicacao.md`, regras 26–27 em `docs/expedicao/regras.md`, `AGENTS.md`.
+Índices no servidor: `docs/README.md`, `docs/socket/README.md`, `docs/socket/listen.md`, `docs/comunicacao.md`, regras 26–27 (lista / emergência) e 28–32 (falta de estoque) em `docs/expedicao/regras.md`, `AGENTS.md`. Falta **não** entra neste arquivo: [feature](../feature/falta-estoque/README.md).
 
 Envelope, `Where` e página: [consulta Socket.IO](./consulta-socket.md), [Where](./where.md), [paginação](./paginacao.md). Listen de negócio: [listen da situação](./listen-situacao.md). Erros: [erros](./erros.md).
 
 O servidor é SQL Server. Este arquivo diz o que **já está no ar**, o que **este desktop já escuta**, e o que **ainda não** existe — para não quebrar o contrato atual.
 
-Estado em 2026-11-13. Este desktop já cumpre o canal de emergência. O `exp` ainda não.
+Estado em 2026-12-01 (emergência e `Where` lista conferidos em 2026-11-13; falta de estoque só apontada, sem mudança de envelope). Este desktop já cumpre o canal de emergência. O `exp` ainda não.
 
 ## Como ler o estado
 
@@ -125,7 +125,7 @@ Estas mudanças **não** estão ligadas. Quando forem, o servidor avisa em `prot
 | Cortar `LIMIT` explícito num teto (hoje o servidor respeita) | Página menor que a esperada | `allRows()` pagina de 500; não depende de `LIMIT` enorme |
 | Token no handshake Socket.IO | Conexão recusada | `handshakeAuth` existe e **permanece nulo**. Hoje **não** mandar |
 | Rate limit de `*.consulta` por socket | Pedidos extras atrasam ou recebem erro | Não martelar consulta; confiar no listen e no dedup |
-| Transação SQL opt-in (`transacao: true` ou evento de lote) | Ainda sem contrato implementado; mutações atuais são autocommit | Não enviar o campo esperando rollback. Ver [revisão de concorrência](./concorrencia-idempotencia.md) |
+| Transação SQL opt-in (`transacao: true` ou evento de lote) | Ainda sem contrato genérico; mutações legadas são autocommit. `separacao.falta.registro` já é SERIALIZABLE no servidor | Não enviar o campo `transacao`. Ver [revisão de concorrência](./concorrencia-idempotencia.md) |
 | Desconectar automaticamente quem segura lock / satura o pool | Socket cai | Já escuta `servidor.emergencia.listen` e trata `Acao=desconectar` |
 | `READ_COMMITTED_SNAPSHOT` na `Estacao` | Nenhum no JSON | Só DBA |
 
@@ -150,7 +150,7 @@ Não embrulhar com `Exception('Erro ao X: $e')` nem dump `AppError{...}`. Deskto
 
 ## Checklist (espelho do servidor)
 
-Estado em 2026-11-13.
+Estado em 2026-12-01.
 
 | Item | Este desktop | `exp` |
 | --- | --- | --- |
@@ -160,6 +160,7 @@ Estado em 2026-11-13.
 | `Where` de setor/data em igualdade (não mandar `LIKE`) | N/A na lista (não filtra setor com `LIKE`) | Feito |
 | Não refazer `separar.consulta` no tick do listen periódico | Feito (não escuta esse canal) | Feito |
 | Não inventar handshake com token **ainda** | Feito (`handshakeAuth` nulo) | Feito |
+| Não emular falta com `separacao.item` / `QE` | Feito (não há `QE` no Dart) | Mesma orientação |
 
 ## Código
 

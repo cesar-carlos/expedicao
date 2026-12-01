@@ -51,8 +51,14 @@ O cliente **não** recebe nome de objeto, constraint nem `The transaction ended 
 | `[50013]` | `ItemConferir` origem `SE` apontando para estágio inválido | Item a conferir deve apontar para estagio de separacao… |
 | `[50014]` | Insert de estágio `CO` sem `ItemConferir` daquele carrinho | Carrinho sem itens para conferir… |
 | `[50016]` | Segunda conferência ativa, ou índice `UX_Conferir_OrigemAtiva` | Ja existe conferencia ativa… |
+| `[50090]` | Falta de estoque: insert Socket com `QE`, sem estágio SE, permissão/usuário inválido | Quebra de estoque exige comando de falta / Estagio nao aberto… |
+| `[50091]` | Sequência de scans divergente, UUID reutilizado com outro conteúdo, físico+falta > demanda | Sequencia de scans divergente… |
+| `[50092]` | Revisão divergente entre contexto e registro da falta | Estado alterado; recarregue a linha. |
+| `[NOT_FOUND]` | `separacao.falta.*` com flag desligada | Falta de estoque indisponivel. |
 
 Cancelar carrinho **não** gera `THROW`.
+
+No par `separacao.falta.*` os prefixos chegam no envelope Socket. `[50090]` em `separacao.item` significa que alguém mandou `QE` no canal legado. [Falta de estoque](../feature/falta-estoque/README.md). Servidor: `docs/expedicao/erros.md`.
 
 Abrir carrinho sem snapshot, com as triggers na `Estacao`:
 
@@ -122,6 +128,8 @@ O mesmo texto prefixado vai em `message`. `code` replica o `Code` do Socket.
 
 Validação de query (login, usuários) responde 400 com `message` e `errors[]` — não passa por `classifyClientError`.
 
+HTTP `/expedicao/falta-estoque` é teste interno da API — este desktop **não** chama. Registro de falta: envelope Socket `[50090]` / `[50091]` / `[50092]` / `[NOT_FOUND]`. [Consulta HTTP](./consulta-http.md).
+
 ## Regras deste coletor
 
 - Não embrulhar erro de socket. `AppError.display` já é o texto da tela.
@@ -129,3 +137,4 @@ Validação de query (login, usuários) responde 400 com `message` e `errors[]` 
 - Lista vazia em `conferir.item.consulta` **não** é conferência completa (`every()` em lista vazia no Dart não vale).
 - `Carrinho não conferido!` ao salvar (F12) é ausência de `ItemConferencia` (scan). É sintoma, não o `[50014]`.
 - Este app **não** deve voltar a chamar `ConferirSeparacaoAdicionarService` enquanto a trigger existir. Quem cria `Conferir` é a trigger, não o coletor.
+- Não lançar falta com `separacao.item` / `Situacao = QE`. O servidor recusa com `[50090]`. Registro: `separacao.falta.contexto` + `separacao.falta.registro`. [Implementação](../feature/falta-estoque/implementacao.md).

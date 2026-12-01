@@ -28,6 +28,9 @@ class SeparacaoCancelarItemService {
         final response = await separacaoItemRepository.select(queryBuilder);
 
         for (var el in response) {
+          if (ExpedicaoItemSituacaoModel.isQuebra(el.situacao)) {
+            continue;
+          }
           final newItem = el.copyWith(
             situacao: ExpedicaoItemSituacaoModel.cancelado,
           );
@@ -44,10 +47,13 @@ class SeparacaoCancelarItemService {
     return runSocketMutation(() async {
       try {
         final separacaoItens = await _getSeparacaoItens();
-        final newItens = separacaoItens.map((el) {
+        final newItens = separacaoItens
+            .where((el) => !ExpedicaoItemSituacaoModel.isQuebra(el.situacao))
+            .map((el) {
           return el.copyWith(situacao: ExpedicaoItemSituacaoModel.cancelado);
         }).toList();
 
+        if (newItens.isEmpty) return;
         await separacaoItemRepository.updateAll(newItens);
       } catch (e) {
         throw AppError.fromUnknown(e);
@@ -59,11 +65,14 @@ class SeparacaoCancelarItemService {
     return runSocketMutation(() async {
       try {
         final separacaoItens = await _getSeparacaoItensCarrinho();
-        final newItens = separacaoItens.map((el) {
+        final newItens = separacaoItens
+            .where((el) => !ExpedicaoItemSituacaoModel.isQuebra(el.situacao))
+            .map((el) {
           return ExpedicaoSeparacaoItemModel.fromConsulta(el)
               .copyWith(situacao: ExpedicaoItemSituacaoModel.cancelado);
         }).toList();
 
+        if (newItens.isEmpty) return;
         await separacaoItemRepository.updateAll(newItens);
       } catch (e) {
         throw AppError.fromUnknown(e);

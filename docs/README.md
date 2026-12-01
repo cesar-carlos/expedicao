@@ -57,6 +57,13 @@ Leia nesta ordem:
 - [Separação de estoque](./separacao/separacao_estoque_documentation.md) — páginas, controllers e serviços de picking
 - [Conferência](./conferencia/README.md) — índice das regras que valem no conferir (setor, listen, item, conversão, agrupar)
 
+## Features (plano neste coletor)
+
+Pasta `docs/feature/`: regras de negócio e pontos de implementação **deste desktop**. Não é contrato vigente e não significa tela no app.
+
+- [Índice](./feature/README.md)
+- [Falta de estoque](./feature/falta-estoque/README.md) — D1–D4, 7+3; Socket `separacao.falta.*` para build de teste; **não** na build de cliente. Fonte: `docs/socket/falta-estoque-cliente.md` e regras 28–32 no servidor.
+
 ## Domínio (servidor)
 
 Regras, situações, triggers, comunicação e proteções ficam na documentação do servidor:
@@ -65,7 +72,8 @@ Regras, situações, triggers, comunicação e proteções ficam na documentaç�
 - `docs/socket/README.md` — catálogo; item 7 = proteções para os coletores
 - `docs/socket/listen.md` — o que o servidor emite; canal `servidor.emergencia.listen`
 - `docs/socket/protecoes-cliente.md` — guia para agentes deste Flutter e do `exp`
-- `docs/expedicao/regras.md` — regra 26 (lista não recusa o pedido) e 27 (emergência; desktop já escuta)
+- `docs/expedicao/regras.md` — regras 26–27 (lista / emergência) e 28–32 (falta de estoque)
+- `docs/socket/falta-estoque-cliente.md` — guia dos coletores; par Socket `separacao.falta.*`, sem liberação operacional no cliente
 - `docs/expedicao/situacoes.md`
 - `docs/expedicao/fluxo-separacao-conferencia.md`
 - `docs/expedicao/triggers.md`

@@ -6,7 +6,7 @@ O coletor de expedição **não** usa estas rotas para carrinho, separar ou conf
 
 A conexão HTTP **não** exige token.
 
-Revisado em 2026-11-13 contra `docs/contratos/consulta-http.md` e `docs/http/login-app.md` do servidor. As rotas abaixo são o contrato disponível; não significam que este desktop já as consome.
+Revisado em 2026-12-01 contra `docs/contratos/consulta-http.md`, `docs/http/login-app.md` e `docs/http/README.md` do servidor. As rotas abaixo são o contrato disponível; não significam que este desktop já as consome. Prefixo `/expedicao/falta-estoque`: teste interno da API — este desktop registra falta no Socket. [Falta de estoque](../feature/falta-estoque/README.md).
 
 ## Query de página
 
@@ -76,3 +76,9 @@ Uso HTTP confirmado neste desktop: `AppClientHttp.ping` chama `GET /health` na c
 Carrinho, separação e conferência usam Socket.IO. `/expedicao/separacao` e `/expedicao/conferir`, sem `/notify`, respondem 501; não são fallback HTTP para falha do socket.
 
 `POST /internal/sockets/emergencia` é loopback do operador: emite `servidor.emergencia.listen`. Este coletor **não** chama essa rota — só escuta o Socket.IO. [Proteções](./protecoes-servidor.md).
+
+`POST /expedicao/separacao/notify` e `PUT /expedicao/conferir/notify` emitem listen (`{ Data }` / `{ Mutation }`) e respondem 204. HTTP interno; **não** é o picking deste desktop.
+
+## Falta de estoque (HTTP — este desktop não consome)
+
+Prefixo `/expedicao/falta-estoque` (`/token`, `/permissoes`, `/contexto`, `/registros`, `/scans`, `/vinculos`) é teste interno da API. Este desktop usa `separacao.falta.contexto` e `separacao.falta.registro` no Socket. Não misturar com `AppClientHttp.ping` nem com `separacao.item`. Detalhe: [implementação](../feature/falta-estoque/implementacao.md).

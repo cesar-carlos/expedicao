@@ -8,6 +8,8 @@ ORDER BY ... OFFSET @__pg_offset ROWS FETCH NEXT @__pg_limit ROWS ONLY
 
 Sem `OrderBy` do cliente, a ordenação fica `ORDER BY (SELECT NULL)`, porque o SQL Server recusa `OFFSET/FETCH` sem ordem. Os `TOP 1` que existem no SQL pegam um carrinho ou um percurso ligado ao registro. Eles não limitam a lista.
 
+Em `separar.consulta` o `STRING_AGG` de setor/usuário fica em `OUTER APPLY` **depois** da base paginada. Este desktop não depende disso (não filtra a lista por setor). O helper prefixa `SET LOCK_TIMEOUT` no `SELECT` (padrão 5 s). O teto de `LIMIT` explícito **não** muda.
+
 ## Constantes do servidor
 
 | Constante | Valor | Uso |

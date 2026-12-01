@@ -62,7 +62,7 @@ class ConferirPage extends StatelessWidget {
                       ButtonHeadForm(
                         title: 'Histórico/Observação',
                         shortCut: 'F5',
-                        shortCutActive: true,
+                        shortCutActive: controller.podeEditarObservacao,
                         onPressed: controller.btnAdicionarObservacao,
                         icon: const Icon(
                           BootstrapIcons.file_text_fill,

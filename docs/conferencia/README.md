@@ -15,4 +15,6 @@ Não há um guia de páginas paralelo ao de [separação](../separacao/separacao
 
 Não há **Recuperar Carrinho** / **Recuperar Itens** na conferência. [Recuperar](../contratos/recuperar-carrinho.md) é só da separação. Agrupar é só da conferência.
 
+Falta de estoque **não** entra na conferência: só o físico (`FN`/`SP`). Marca `QE` e `separacao.falta.registro` ficam na [feature](../feature/falta-estoque/README.md); não inventar scan das unidades faltantes.
+
 Código: `lib/src/pages/conferir/`, `lib/src/pages/conferencia/`.

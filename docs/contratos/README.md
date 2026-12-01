@@ -14,7 +14,7 @@ Fonte no servidor: `D:\Developer\Node\data7-api-pix Campo\docs\contratos`. Comun
 4. [Consultas](./consultas.md) — eventos `*.consulta` / `*.select` / `*.listen` usados aqui
 5. [Conversão de unidade](./conversao-unidade.md) — `Codigo` no banco, `CodigoBarras` no JSON; carga do documento; bip
 6. [Listen da situação](./listen-situacao.md) — inventário de todos os `*.listen`; insert/quantidade `allEvent: false`; faixa `allEvent: true`
-7. [Proteções do servidor](./protecoes-servidor.md) — já no ar; emergência **já neste desktop**; ainda não. Fonte: `docs/socket/protecoes-cliente.md`. Regras 26–27
+7. [Proteções do servidor](./protecoes-servidor.md) — já no ar; emergência **já neste desktop**; ainda não. Fonte: `docs/socket/protecoes-cliente.md`. Regras 26–27. Falta de estoque (28–32) **não** é proteção de lista: [feature](../feature/falta-estoque/README.md)
 8. [Chave de Item](./item-chave.md) — `itemSequenceKey` / `sameGridItem`; excluir e separar/conferir tudo
 9. [Setor de estoque](./setor-estoque.md) — separação `CodSetorEstoque`; conferência `CodSetorConferencia`; `null`/`0` libera
 10. [Recuperar carrinho](./recuperar-carrinho.md) — F11 tela inicial (último estágio cancelado) vs F11 no carrinho (penúltimo)
@@ -65,3 +65,5 @@ Fonte no servidor: `D:\Developer\Node\data7-api-pix Campo\docs\contratos`. Comun
 `consulta` lê a view (joins, nomes, totais). `select` lê a tabela física. Os dois usam o mesmo envelope.
 
 A conexão **não** exige token (regra 26). HTTP e Socket.IO aceitam qualquer origem. Não preencher `handshakeAuth` até o servidor migrar. Emergência: [proteções](./protecoes-servidor.md).
+
+Revisão de contratos: 2026-12-01 contra `docs/contratos/` e `docs/expedicao/erros.md` do servidor. Envelope (`Where` lista, página 1500, Socket JSON string, HTTP login/health) **alinhado**. Inclusões: `[50090]` / `[50091]` / `[50092]`, par Socket `separacao.falta.*` (build de teste), HTTP `/expedicao/falta-estoque` **não** é este desktop, `separacao.item` não lança falta. Plano de feature **não** é contrato: [falta-estoque](../feature/falta-estoque/README.md).

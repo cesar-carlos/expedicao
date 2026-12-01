@@ -10,7 +10,10 @@ abstract class ExpedicaoItemSituacaoModel {
   static const String reiniciado = 'RE';
   static const String finalizado = 'FN';
   static const String armazenar = 'AR';
+  static const String quebraEstoque = 'QE';
   static const String vazio = '';
+
+  static bool isQuebra(String situacao) => situacao == quebraEstoque;
 
   static String getDescricao(String situacao) {
     return ExpedicaoItemSituacaoModel._situacao[situacao] ?? '';
@@ -28,6 +31,7 @@ abstract class ExpedicaoItemSituacaoModel {
     'RE': 'Reiniciado',
     'FN': 'Finalizado',
     'AR': 'Armazenar',
+    'QE': 'Quebra de estoque',
     '': ''
   };
 }

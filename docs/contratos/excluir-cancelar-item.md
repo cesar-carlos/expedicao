@@ -13,6 +13,8 @@ Revisão estática em 2026-11-13. Sem execução de app, API, SQL ou testes reai
 
 Os cancelamentos de carrinho usam métodos de lote; não comprovam uso do método individual. Não atribuir ao cancelamento individual a atualização visual do botão excluir. DELETE elimina a linha; CA conserva a linha e a exclui das somas ativas. Não são alternativas intercambiáveis sem decisão de negócio.
 
+Marca `QE` (falta de estoque): o servidor recusa apagar pelo carrinho (`[50090]`). Cancelar o carrinho pode gravar `CA`. Este desktop não cria `QE`; se a linha aparecer na consulta, não tratar como scan físico nem excluir para “limpar” a falta. [Falta de estoque](../feature/falta-estoque/README.md).
+
 Na UI de exclusão há verificação de modo visualização e confirmação. Separação também verifica `setorPermitido` usando o setor do item selecionado. A validação de setor da conferência está comentada por orientação explícita do projeto; esta revisão não a reativa. Os serviços individuais não repetem a validação de setor.
 
 ## Seleção, identidade e gravação

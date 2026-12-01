@@ -17,6 +17,24 @@ abstract class ExpedicaoSituacaoModel {
   static const devolvida = 'DEVOLVIDA';
   static const agrupado = 'AGRUPADO';
   static const naoLocalizada = 'NÃO LOCALIZADO';
+  static const separadoParcial = 'SEPARADO PARCIAL';
+  static const pendenciaEstoque = 'PENDENCIA ESTOQUE';
+
+  static bool fechadaComFalta(String situacao) {
+    return situacao == separadoParcial || situacao == pendenciaEstoque;
+  }
+
+  static bool encerrada(String situacao) {
+    return situacao == separado ||
+        situacao == cancelada ||
+        fechadaComFalta(situacao);
+  }
+
+  static bool bloqueiaObservacao(String situacao) {
+    return situacao == separado ||
+        situacao == conferido ||
+        fechadaComFalta(situacao);
+  }
 
   static Map<String, String> situacao = {
     aguardando: 'Aguardando',
@@ -37,6 +55,8 @@ abstract class ExpedicaoSituacaoModel {
     devolvida: 'Devolvida',
     agrupado: 'Agrupado',
     naoLocalizada: 'Não Localizada',
+    separadoParcial: 'Separado parcial',
+    pendenciaEstoque: 'Pendência de estoque',
     '': ''
   };
 }

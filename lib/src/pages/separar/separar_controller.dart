@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
+import 'package:app_expedicao/src/app/app_helper.dart';
 
 import 'package:get/get.dart';
 import 'package:uuid/uuid.dart';
@@ -45,6 +46,8 @@ import 'package:app_expedicao/src/service/separar_finalizar_service.dart';
 import 'package:app_expedicao/src/model/processo_executavel_model.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_model.dart';
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
+import 'package:app_expedicao/src/model/falta_estoque_feature.dart';
+import 'package:app_expedicao/src/pages/separar/falta_estoque/falta_estoque_dialog_view.dart';
 import 'package:app_expedicao/src/service/separar_services.dart';
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 import 'package:app_expedicao/src/app/app_socket_listen_log.dart';
@@ -109,6 +112,10 @@ class SepararController extends GetxController {
         return Colors.red;
       case ExpedicaoSituacaoModel.separado:
         return Colors.green;
+      case ExpedicaoSituacaoModel.separadoParcial:
+        return Colors.indigo;
+      case ExpedicaoSituacaoModel.pendenciaEstoque:
+        return Colors.deepOrange;
       default:
         return Colors.orange;
     }
@@ -159,6 +166,12 @@ class SepararController extends GetxController {
     if (isRawKeyDown(event)) {
       if (event.logicalKey == LogicalKeyboardKey.f4) {
         onAdicionarCarrinho();
+        return KeyEventResult.handled;
+      }
+
+      if (event.logicalKey == LogicalKeyboardKey.f8 &&
+          FaltaEstoqueFeature.habilitada) {
+        btnRegistrarFalta();
         return KeyEventResult.handled;
       }
 
@@ -285,8 +298,54 @@ class SepararController extends GetxController {
     );
   }
 
+  Future<void> btnRegistrarFalta() async {
+    if (!FaltaEstoqueFeature.habilitada) return;
+
+    if (ExpedicaoSituacaoModel.encerrada(_expedicaoSituacao)) {
+      await MessageDialogView.show(
+        context: Get.context!,
+        message: '$_expedicaoSituacao!',
+        detail: 'Não é possível registrar falta nesta situação.',
+      );
+      return;
+    }
+
+    final linha = _separarGridController.selectedItem;
+    if (linha == null) {
+      await MessageDialogView.show(
+        context: Get.context!,
+        message: 'Selecione a linha',
+        detail: 'Selecione a linha do pedido para registrar a falta.',
+      );
+      return;
+    }
+
+    if (!AppHelper.setorPermitido(
+      _processoExecutavel.codSetorEstoque,
+      linha.codSetorEstoque,
+    )) {
+      await MessageDialogView.show(
+        context: Get.context!,
+        message: 'Setor não permitido',
+        detail: 'Esta linha não pertence ao setor do processo.',
+      );
+      return;
+    }
+
+    final gravou = await FaltaEstoqueDialogView.show(
+      context: Get.context!,
+      linha: linha,
+      codUsuario: _processoExecutavel.codUsuario,
+    );
+
+    if (gravou == true) {
+      await _reloadAfterConnection();
+    }
+  }
+
   FutureOr<void> onAdicionarCarrinho() async {
-    if (_expedicaoSituacao == ExpedicaoSituacaoModel.separado) {
+    if (_expedicaoSituacao == ExpedicaoSituacaoModel.separado ||
+        ExpedicaoSituacaoModel.fechadaComFalta(_expedicaoSituacao)) {
       await MessageDialogView.show(
         context: Get.context!,
         message: 'Separação já finalizada!',
@@ -575,7 +634,19 @@ class SepararController extends GetxController {
     );
   }
 
+  bool get podeEditarObservacao =>
+      !ExpedicaoSituacaoModel.bloqueiaObservacao(_expedicaoSituacao);
+
   Future<void> btnAdicionarObservacao() async {
+    if (!podeEditarObservacao) {
+      await MessageDialogView.show(
+        context: Get.context!,
+        message: '$_expedicaoSituacao!',
+        detail: 'Não é possível alterar histórico/observação.',
+      );
+      return;
+    }
+
     final currentSeparar = await _separarConsultaServices.separar();
     if (currentSeparar == null) return;
 
@@ -608,10 +679,9 @@ class SepararController extends GetxController {
     final isComplete = await _separarConsultaServices.isComplete();
     final existsOpenCart = await _separarConsultaServices.existsOpenCart();
 
-    final notValidFinalize = [
-      ExpedicaoSituacaoModel.cancelada,
-      ExpedicaoSituacaoModel.separado,
-    ].contains(_expedicaoSituacao);
+    final notValidFinalize = ExpedicaoSituacaoModel.encerrada(
+      _expedicaoSituacao,
+    );
 
     if (notValidFinalize) {
       await MessageDialogView.show(

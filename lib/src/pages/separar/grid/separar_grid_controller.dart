@@ -37,6 +37,12 @@ class SepararGridController extends GetxController {
   List<DataGridRow> get selectedoRows => dataGridController.selectedRows;
   int get selectedIndex => dataGridController.selectedIndex;
 
+  ExpedicaoSepararItemConsultaModel? get selectedItem {
+    final index = dataGridController.selectedIndex;
+    if (index < 0 || index >= _itensSort.length) return null;
+    return _itensSort[index];
+  }
+
   List<ExpedicaoSepararItemConsultaModel> get itens => _itens;
   List<ExpedicaoSepararItemConsultaModel> get itensSort => _itensSort;
 
