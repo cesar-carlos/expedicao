@@ -120,7 +120,7 @@ class ExpedicaoSeparacaoItemModel {
       "SessionId": sessionId,
       "Situacao": situacao,
       "CodCarrinhoPercurso": codCarrinhoPercurso,
-      "ItemCarrinhoPercurso": itemCarrinhoPercurso,
+      "ItemCarrinhoPercurso": AppHelper.itemSequenceKey(itemCarrinhoPercurso),
       "CodSeparador": codSeparador,
       "NomeSeparador": nomeSeparador,
       "DataSeparacao": dataSeparacao.toIso8601String(),

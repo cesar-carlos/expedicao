@@ -180,6 +180,30 @@ void main() {
     expect(repo.ultimo, isNull);
   });
 
+  test('conteúdo diferente gera UUID novo', () async {
+    repo.erro = AppError('[50091] Fisico e falta excedem demanda.');
+    await expectLater(
+      service.registrar(
+        contexto: _contexto(),
+        totalDisplay: '3,000',
+        motivo: 'Sem produto',
+        codUsuario: 4,
+      ),
+      throwsA(isA<AppError>()),
+    );
+
+    repo.erro = null;
+    final resultado = await service.registrar(
+      contexto: _contexto(),
+      totalDisplay: '2,000',
+      motivo: 'Sem produto',
+      codUsuario: 4,
+    );
+
+    expect(resultado.operacao, '22222222-2222-2222-2222-222222222222');
+    expect(repo.ultimo!.total, '2.0000');
+  });
+
   test('recusa linha que já tem ocorrência', () async {
     await expectLater(
       service.registrar(

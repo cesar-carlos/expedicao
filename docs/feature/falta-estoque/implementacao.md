@@ -4,7 +4,7 @@ O que **já está** neste desktop de teste e o que ainda falta. Regras: [regras.
 
 Modal **Registrar falta** (F9) no carrinho da separação, só em debug ou `--dart-define=FALTA_ESTOQUE_TESTE=true`. **Não** ligar na versão distribuída ao cliente. Não emular `QE` no insert/update de `separacao.item`. Excluir a marca: lixeira (`separacao.item.delete`) com o carrinho aberto.
 
-Revisão: 2026-12-02 (lixeira da `QE` no desktop de teste: confirmação, sem desconto no físico, relê; reconferir não apaga a marca).
+Revisão: 2026-12-04 (regras 28–33 alinhadas ao servidor; V000013 é SQL no Carpello, não muda o par Socket).
 
 ## O que já está neste desktop
 
@@ -25,7 +25,7 @@ Revisão: 2026-12-02 (lixeira da `QE` no desktop de teste: confirmação, sem de
 | Situação `QE` | `ExpedicaoItemSituacaoModel.quebraEstoque` / `isQuebra` |
 | `SEPARADO PARCIAL` / `PENDENCIA ESTOQUE` | `ExpedicaoSituacaoModel`; faixa indigo / deepOrange; `fechadaComFalta` bloqueia novo carrinho |
 | Cancelar / reconferir **não** manda `CA` nem `delete` em `QE` | `SeparacaoCancelarItemService` / `SeparacaoReabrirItemService` / `SeparacaoRemoverItemService.removeAllItensCart` |
-| Lixeira da linha `QE` | Confirmação **Excluir falta de estoque?**; `SeparacaoRemoverItemService.remove` → `separacao.item.delete`; `quantidadeSeparacaoAposRemover` (não desconta o físico); relê documento e grade. Sem lápis na linha. Sem evento `separacao.falta.delete` |
+| Lixeira da linha `QE` | Confirmação **Excluir falta de estoque?**; `SeparacaoRemoverItemService.remove` → `separacao.item.delete`; `quantidadeSeparacaoAposRemover` (não desconta o físico); relê documento e grade. Linha âmbar + triângulo F9. Sem lápis. Sem evento `separacao.falta.delete` |
 
 Handshake Socket **sem** token. HTTP da falta **não** entra em `AppClientHttp` (só `GET /health`).
 
@@ -37,7 +37,7 @@ Handshake Socket **sem** token. HTTP da falta **não** entra em `AppClientHttp` 
 4. Saldos do contexto: `Pedida · Separada · Falta`.
 5. Quantidade faltando (pode ser parcial; sugere o restante) e observação (motivo, 1–1000).
 6. Confirmar: um envio, sem duplo toque. Sucesso só após a resposta. F12 confirma, ESC fecha.
-7. Depois: relê consultas. `QE` pode aparecer no carrinho; **não** soma no físico.
+7. Depois: relê consultas. `QE` aparece no carrinho com linha âmbar e o triângulo do F9; **não** soma no físico.
 8. Lixeira da `QE` com o carrinho ainda `SEPARANDO`: confirmação **Excluir falta de estoque?**, `separacao.item.delete`, relê documento e grade. Não desconta o físico. Depois do F12 a lixeira continua `[50090]`. F9 de novo revive a mesma ocorrência. Reconferir tudo deixa a `QE` no carrinho.
 
 ## Contrato Socket (o que este app manda)
@@ -80,12 +80,12 @@ O Socket não quebra se o servidor devolver o alfabeto novo. Falta o que está a
 
 | Ponto | Hoje | Risco / pendência |
 | --- | --- | --- |
-| `QuantidadeFaltaEstoque` em `separar.item.consulta` | `ExpedicaoSepararItemConsultaModel` **não** mapeia | Teto no modal e no F12 usa grade local + linhas `QE`, não a coluna |
-| `separar.progresso.consulta` | Este app **não** emite | Totais na tela são da grade; servidor também devolve `QuantidadeItensFaltaEstoque` |
-| F12 com ocorrência **ativa** (regra 33) | Lote `FN` como hoje | Documento pode permanecer `SEPARANDO` **sem** `[50090]` e **sem** `Conferir`. Ocorrência cancelada (lixeira) volta ao F12 legado. Não tratar silêncio como fechamento |
+| `QuantidadeFaltaEstoque` em `separar.item.consulta` | Mapeada (0 se a coluna não vier) | Teto do scan e o lookup usam a coluna por linha quando `> 0`; senão caem na `QE` do carrinho. F12 continua na grade de `QE`. Sem a coluna (outras linhagens) o teto local não muda |
+| `separar.progresso.consulta` | Este app **não** emite | Totais na tela são da grade (por linha). O progresso Socket soma o documento: excesso cobre na UI, não no F12 |
+| F12 do documento com ocorrência **ativa** (regra 33) | Coletor não cria `Conferir` | Com V000006: silêncio, documento fica `SEPARANDO`. Com V000013 (Carpello): o ensaio SQL fechou 7+3 e gerou conferência das 7. Relê documento/listen; silêncio sem situação nova **não** é sucesso |
 | Conferência | Continua só com físico | Falta total não deve abrir conferência vazia; `[50014]` já recusa carrinho sem `ItemConferir` |
-| Homologação neste repo | Não executada | Aceite 7+3, falta total, duplo toque, dois operadores: nenhum cenário rodou aqui |
-| V000010 | Rascunho no servidor | Sem o pacote, 7+3 com `QE` **não fecha**. O agente Flutter **não** aplica migração |
+| Homologação neste repo | Não executada | Aceite 7+3, falta total, duplo toque, dois operadores: nenhum cenário de tela rodou aqui. O SQL da V000013 no Carpello não substitui o teste do coletor |
+| V000010 | Rascunho no servidor | Devolução comercial / `ItemOrcamentoBalcaoAlterado`. O agente Flutter **não** aplica migração |
 
 `aplicarSituacao` grava a string do listen. **Não** traduzir para `SEPARADO`. Desconhecido = incompatível, não concluído.
 
@@ -102,7 +102,7 @@ O Socket não quebra se o servidor devolver o alfabeto novo. Falta o que está a
 | Socket | `SeparacaoFaltaRepository` / `SeparacaoFaltaEstoqueService` |
 | Validação no salvar | `SeparacaoCarrinhoValidacao.inconsistenciaFaltaEstoque` |
 | Excluir `QE` sem descontar físico | `SeparacaoCarrinhoValidacao.quantidadeSeparacaoAposRemover` |
-| Lixeira / reconferir | `SeparacaoRemoverItemService.remove` (inclui `QE`); `removeAllItensCart` **exclui** `QE` |
-| Grade: só lixeira na `QE` | `SeparacaoCarrinhoGridSource._actions` |
+| Lixeira / reconferir | `SeparacaoRemoverItemService.remove` (inclui `QE`); `removeAllItensCart` **exclui** `QE`; cancelar o carrinho chama `removeQuebrasDoCarrinho` **antes** de fechar o estágio |
+| Grade: linha `QE` âmbar + triângulo F9; só lixeira | `SeparacaoCarrinhoGridController.rowColor` / `SeparacaoCarrinhoGridSource._actions` |
 | Finalizar (não cria Conferir) | `SepararFinalizarService` |
 | HTTP atual | `AppClientHttp.ping` → `/health` |

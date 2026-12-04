@@ -15,6 +15,10 @@ abstract class ExpedicaoItemSituacaoModel {
 
   static bool isQuebra(String situacao) => situacao == quebraEstoque;
 
+  /// Scan físico ativo: entra em `QuantidadeSeparacao`. `QE` e `CA` não.
+  static bool isFisicoAtivo(String situacao) =>
+      situacao != cancelado && !isQuebra(situacao);
+
   static String getDescricao(String situacao) {
     return ExpedicaoItemSituacaoModel._situacao[situacao] ?? '';
   }

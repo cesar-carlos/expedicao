@@ -35,8 +35,6 @@ class ConferenciaCarrinhoGridController extends GetxController {
 
   List<DataGridRow> get selectedoRows => dataGridController.selectedRows;
 
-  //eventos
-  void Function(ExpedicaConferenciaItemConsultaModel item)? onPressedEditItem;
   void Function(ExpedicaConferenciaItemConsultaModel item)? onPressedRemoveItem;
 
   @override
@@ -226,13 +224,6 @@ class ConferenciaCarrinhoGridController extends GetxController {
     return _itens
         .where((el) => el.codProduto == codProduto)
         .fold<double>(0.00, (acm, el) => acm + el.quantidade);
-  }
-
-  Future<void> onEditItem(
-    ConferenciaCarrinhoGridSource grid,
-    ExpedicaConferenciaItemConsultaModel item,
-  ) async {
-    onPressedEditItem?.call(item);
   }
 
   Future<void> onRemoveItem(

@@ -22,9 +22,9 @@ Exclusão da falta (mesmo dia): a lixeira do coletor (`separacao.item.delete`) *
 | Idempotência | `SessionId` **não** entra no hash. Retry continua UUID + conteúdo |
 | Identidade | `Session` / `SessionId` **não** provam autoria. Autor continua `CodUsuario` |
 
-`separar.item.consulta` (e o progresso) passam a expor `QuantidadeFaltaEstoque` (rascunho V000012). Item completo = `QuantidadeSeparacao + QuantidadeFaltaEstoque`. Este coletor **ainda não** mapeia a coluna; o teto no modal e no F12 usa a grade local + `QE`.
+`separar.item.consulta` (e o progresso) podem expor `QuantidadeFaltaEstoque`. Item completo = `QuantidadeSeparacao + QuantidadeFaltaEstoque`. A coluna nasce no rascunho V000012 e, no Carpello, na V000013 (1.1.29). Este coletor mapeia a coluna (`0` se ausente); o teto do scan e o lookup usam a linha quando `> 0`. O F12 do carrinho continua na grade local + `QE`.
 
-Regra **33**: F12 com ocorrência **ativa** (`QuantidadeFalta > 0`) **não** gera `Conferir`/`Armazenar` enquanto `TentarFecharSeparacaoComFalta` exigir `EM SEPARACAO` no cabeçalho (`SEPARANDO` no Data7). Não chega `[50090]`; o documento permanece aberto. Ocorrência cancelada pela lixeira volta ao F12 legado.
+Regra **33**: F12 do documento com ocorrência **ativa** (`QuantidadeFalta > 0`) só fecha por `TentarFecharSeparacaoComFalta`. Com a procedure V000006, cabeçalho `SEPARANDO` (Data7) **não** gera `Conferir`/`Armazenar` e **não** chega `[50090]`. A V000013 (Carpello) alinha o fechamento a `SEPARANDO`; o ensaio SQL fechou 7+3. O coletor relê a situação; não cria `Conferir`. Ocorrência cancelada pela lixeira volta ao F12 legado.
 
 ---
 

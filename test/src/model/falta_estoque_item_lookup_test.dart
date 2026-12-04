@@ -9,6 +9,7 @@ ExpedicaoSepararItemConsultaModel _linha({
   int? setor,
   double qtd = 10,
   double sep = 0,
+  double falta = 0,
   String? barras,
 }) {
   return ExpedicaoSepararItemConsultaModel(
@@ -33,6 +34,7 @@ ExpedicaoSepararItemConsultaModel _linha({
     quantidadeInterna: qtd,
     quantidadeExterna: 0,
     quantidadeSeparacao: sep,
+    quantidadeFaltaEstoque: falta,
   );
 }
 
@@ -159,5 +161,54 @@ void main() {
       expect(resultado.ok, isTrue);
       expect(resultado.linha?.item, '00002');
     });
+
+    test('linha coberta por físico + falta não conta como pendente', () {
+      final resultado = FaltaEstoqueItemLookup.encontrar(
+        codigo: '100',
+        itens: [
+          _linha(item: '00001', produto: 100, qtd: 10, sep: 7, falta: 3),
+          _linha(item: '00002', produto: 100, qtd: 5, sep: 0),
+        ],
+      );
+      expect(resultado.ok, isTrue);
+      expect(resultado.linha?.item, '00002');
+    });
+
+    test('ambíguo quando o mesmo código de barras aponta duas linhas', () {
+      final resultado = FaltaEstoqueItemLookup.encontrar(
+        codigo: '789100',
+        itens: [
+          _linha(item: '00001', produto: 50, barras: '789100'),
+          _linha(item: '00002', produto: 50, barras: '789100'),
+        ],
+      );
+      expect(resultado.status, FaltaEstoqueItemLookupStatus.ambiguo);
+    });
+  });
+
+  test('consulta sem QuantidadeFaltaEstoque assume zero', () {
+    final linha = ExpedicaoSepararItemConsultaModel.fromJson({
+      'CodEmpresa': 1,
+      'CodSepararEstoque': 1,
+      'Item': '00001',
+      'Origem': 'PED',
+      'CodOrigem': 1,
+      'CodProduto': 100,
+      'NomeProduto': 'Produto',
+      'Ativo': 'S',
+      'CodTipoProduto': 'PA',
+      'CodUnidadeMedida': 'UN',
+      'NomeUnidadeMedida': 'Unidade',
+      'CodGrupoProduto': 1,
+      'NomeGrupoProduto': 'Grupo',
+      'CodLocalArmazenagem': 1,
+      'NomeLocaArmazenagem': 'Local',
+      'Quantidade': '10.0000',
+      'QuantidadeInterna': '10.0000',
+      'QuantidadeExterna': '0.0000',
+      'QuantidadeSeparacao': '7.0000',
+    });
+    expect(linha.quantidadeFaltaEstoque, 0);
+    expect(linha.aindaPendente, isTrue);
   });
 }

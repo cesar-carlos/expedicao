@@ -23,10 +23,10 @@ Neste repositório: `docs/contratos/protecoes-servidor.md`. Features do coletor:
 - `protecoes-servidor.mdc` — `servidor.emergencia.listen`, `Where` lista, sem token
 - `setor-estoque.mdc`, `item-chave.mdc`, `agrupar-carrinho.mdc`, `recuperar-carrinho.mdc`, `conversao-unidade.mdc`
 
-## Estado (2026-12-02)
+## Estado (2026-12-04)
 
 - Canal `servidor.emergencia.listen`: **já registrado** (`ServidorEmergenciaService`, `allEvent: true`).
 - `Where` vai como lista (`QueryBuilder.buildWhereList()`). Handshake **sem token**.
 - Não escuta `separar.consulta.listen` e não refaz a consulta no tick do listen.
 - `exp` ainda deve espelhar o listener de emergência.
-- Falta de estoque: modal F9 no carrinho (debug / `FALTA_ESTOQUE_TESTE`) via `separacao.falta.*`. Sem JWT. Sem `QE` em `separacao.item` insert/update (constante `QE` só para ler/preservar). Lixeira (`separacao.item.delete`) cancela a `QE` só com o carrinho ainda `SEPARANDO`; depois do F12 continua `[50090]`. Reconferir tudo **não** apaga a marca. Sem `separacao.falta.delete`. `CodSetorEstoqueUsuario` no `Where` e na `Mutation` (setor do processo; `0` se não houver). Bind só se usuário e produto forem `> 0`. `Mutation.SessionId` = sessão do operador (mesmo valor dos scans `SP`); o servidor não inventa `falta-qe:<UUID>`. F12 com ocorrência **ativa** **não** gera `Conferir` enquanto a procedure exigir `EM SEPARACAO` no cabeçalho (regra 33). APK de cliente continua sem o botão.
+- Falta de estoque: modal F9 no carrinho (debug / `FALTA_ESTOQUE_TESTE`) via `separacao.falta.*`. Sem JWT. Sem `QE` em `separacao.item` insert/update (constante `QE` só para ler/preservar). Lixeira (`separacao.item.delete`) cancela a `QE` só com o carrinho ainda `SEPARANDO`; depois do F12 continua `[50090]` (também `Conferencia ja existente…` / `Quebra ja retirada da venda.`). Cancelar o carrinho apaga a `QE` **antes** de fechar o estágio. Reconferir tudo **não** apaga a marca. Sem `separacao.falta.delete`. `CodSetorEstoqueUsuario` no `Where` e na `Mutation` (setor do processo; `0` se não houver). Bind só se usuário e produto forem `> 0`. `Mutation.SessionId` = sessão do operador (mesmo valor dos scans `SP`); o servidor não inventa `falta-qe:<UUID>`. `QuantidadeFaltaEstoque` mapeada (`0` se ausente). F12 do documento: o coletor **não** cria `Conferir`. Com V000006 o cabeçalho `SEPARANDO` silencia (regra 33); com V000013 (Carpello 1.1.29) o SQL pode fechar 7+3. Relê a situação. APK de cliente continua sem o botão.

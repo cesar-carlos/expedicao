@@ -1,8 +1,11 @@
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 
+import 'package:app_expedicao/src/app/app_color.dart';
 import 'package:app_expedicao/src/app/app_data_grid.dart';
 import 'package:app_expedicao/src/app/app_helper.dart';
+import 'package:app_expedicao/src/model/expedicao_item_situacao_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_item_consulta_model.dart';
 import 'package:app_expedicao/src/pages/separacao/grid_separacao/separacao_carrinho_grid_source.dart';
 
@@ -32,7 +35,6 @@ class SeparacaoCarrinhoGridController extends GetxController {
 
   List<DataGridRow> get selectedoRows => dataGridController.selectedRows;
 
-  void Function(ExpedicaSeparacaoItemConsultaModel item)? onPressedEditItem;
   void Function(ExpedicaSeparacaoItemConsultaModel item)? onPressedRemoveItem;
 
   void addGrid(ExpedicaSeparacaoItemConsultaModel item) {
@@ -62,6 +64,16 @@ class SeparacaoCarrinhoGridController extends GetxController {
     if (!added) {
       return;
     }
+    _rebuildSort();
+    _syncAll();
+    update([footerId]);
+  }
+
+  void replaceAllGrid(List<ExpedicaSeparacaoItemConsultaModel> itens) {
+    dataGridController.clearSelection();
+    _itens
+      ..clear()
+      ..addAll(itens);
     _rebuildSort();
     _syncAll();
     update([footerId]);
@@ -136,6 +148,23 @@ class SeparacaoCarrinhoGridController extends GetxController {
     return _itensSort.indexWhere((el) => el.item == item);
   }
 
+  ExpedicaSeparacaoItemConsultaModel? findItem(String item) {
+    final index = _itensSort.indexWhere(
+      (el) => AppHelper.sameGridItem(el.item, item),
+    );
+    if (index < 0) {
+      return null;
+    }
+    return _itensSort[index];
+  }
+
+  Color rowColor(ExpedicaSeparacaoItemConsultaModel item) {
+    if (ExpedicaoItemSituacaoModel.isQuebra(item.situacao)) {
+      return AppColor.gridRowQuebraEstoque;
+    }
+    return Colors.white;
+  }
+
   int _sortedInsertIndex(String item) {
     var index = 0;
     while (index < _itensSort.length &&
@@ -174,13 +203,6 @@ class SeparacaoCarrinhoGridController extends GetxController {
     return _itens
         .where((el) => el.codProduto == codProduto)
         .fold<double>(0.00, (acm, el) => acm + el.quantidade);
-  }
-
-  Future<void> onEditItem(
-    SeparacaoCarrinhoGridSource grid,
-    ExpedicaSeparacaoItemConsultaModel item,
-  ) async {
-    onPressedEditItem?.call(item);
   }
 
   Future<void> onRemoveItem(

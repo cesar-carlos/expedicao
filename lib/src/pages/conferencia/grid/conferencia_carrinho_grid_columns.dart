@@ -389,7 +389,7 @@ class ConferenciaCarrinhoGridColumns {
     _columns.add(
       GridColumn(
         visible: true,
-        maximumWidth: 100,
+        maximumWidth: 50,
         columnName: 'actions',
         label: Container(
           padding: padding,

@@ -26,6 +26,7 @@ class SeparacaoFaltaEstoqueService {
   final String Function() _sessaoOperador;
 
   String? _operacaoEmTransito;
+  _RegistroFaltaConteudo? _conteudoEmTransito;
 
   Future<ExpedicaoSeparacaoFaltaContextoModel> consultar({
     required int codEmpresa,
@@ -85,34 +86,85 @@ class SeparacaoFaltaEstoqueService {
       throw AppError('[50090] Esta linha já tem falta registrada.');
     }
 
-    final operacao = _operacaoEmTransito ?? _novaOperacao();
+    final conteudo = _RegistroFaltaConteudo(
+      item: AppHelper.itemSequenceKey(contexto.item),
+      total: total,
+      motivo: motivoLimpo,
+      revisaoEsperada: contexto.revisao,
+      codUsuario: codUsuario,
+      codSetorEstoqueUsuario: AppHelper.setorEstoqueUsuario(codSetorEstoque),
+    );
+    final operacao = _operacaoEmTransito != null &&
+            _conteudoEmTransito == conteudo
+        ? _operacaoEmTransito!
+        : _novaOperacao();
     _operacaoEmTransito = operacao;
+    _conteudoEmTransito = conteudo;
 
     try {
       final resultado = await _repository.registrar(
         ExpedicaoSeparacaoFaltaRegistroModel(
           codEmpresa: contexto.codEmpresa,
           codSepararEstoque: contexto.codSepararEstoque,
-          item: AppHelper.itemSequenceKey(contexto.item),
+          item: conteudo.item,
           operacao: operacao,
-          total: total,
-          revisaoEsperada: contexto.revisao,
-          motivo: motivoLimpo,
-          codUsuario: codUsuario,
-          codSetorEstoqueUsuario: AppHelper.setorEstoqueUsuario(
-            codSetorEstoque,
-          ),
+          total: conteudo.total,
+          revisaoEsperada: conteudo.revisaoEsperada,
+          motivo: conteudo.motivo,
+          codUsuario: conteudo.codUsuario,
+          codSetorEstoqueUsuario: conteudo.codSetorEstoqueUsuario,
           sessionId: _sessaoOperador(),
         ),
       );
       _operacaoEmTransito = null;
+      _conteudoEmTransito = null;
       return resultado;
     } catch (e) {
       final error = AppError.fromUnknown(e);
       if (error.identifier == '50092') {
         _operacaoEmTransito = null;
+        _conteudoEmTransito = null;
       }
       throw error;
     }
   }
+}
+
+class _RegistroFaltaConteudo {
+  const _RegistroFaltaConteudo({
+    required this.item,
+    required this.total,
+    required this.motivo,
+    required this.revisaoEsperada,
+    required this.codUsuario,
+    required this.codSetorEstoqueUsuario,
+  });
+
+  final String item;
+  final String total;
+  final String motivo;
+  final String revisaoEsperada;
+  final int codUsuario;
+  final int codSetorEstoqueUsuario;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _RegistroFaltaConteudo &&
+        other.item == item &&
+        other.total == total &&
+        other.motivo == motivo &&
+        other.revisaoEsperada == revisaoEsperada &&
+        other.codUsuario == codUsuario &&
+        other.codSetorEstoqueUsuario == codSetorEstoqueUsuario;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    item,
+    total,
+    motivo,
+    revisaoEsperada,
+    codUsuario,
+    codSetorEstoqueUsuario,
+  );
 }

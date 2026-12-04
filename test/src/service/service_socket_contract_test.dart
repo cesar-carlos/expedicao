@@ -216,6 +216,22 @@ void main() {
     },
   );
 
+  test(
+    'itens do carrinho consultam ItemCarrinhoPercurso com 5 dígitos',
+    () async {
+      await SepararConsultaServices(
+        codEmpresa: 1,
+        codSepararEstoque: 71,
+      ).itensCarrinho(7, itemCarrinhoPercurso: '7');
+      expect(filters(socket.sent.single), {
+        'CodEmpresa': 1,
+        'CodSepararEstoque': 71,
+        'CodCarrinho': 7,
+        'ItemCarrinhoPercurso': '00007',
+      });
+    },
+  );
+
   test('carrinhos a conferir usam chave composta na paginação', () async {
     await ConferirConsultaServices(
       codEmpresa: 1,

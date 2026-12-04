@@ -18,6 +18,7 @@ class AppColor {
 
   static const gridRowSelectedRowColor = Color.fromARGB(255, 204, 203, 203);
   static const gridRowSelectedComplit = Color.fromARGB(255, 255, 239, 92);
+  static const gridRowQuebraEstoque = Color.fromARGB(255, 255, 204, 128);
 
   static const MaterialColor primarySwatch = MaterialColor(
     0xFF607D8B,

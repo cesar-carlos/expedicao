@@ -159,7 +159,6 @@ class ConferenciaController extends GetxController {
       scanFocusNode.requestFocus();
     }
 
-    _onEditItemConferenciaGrid();
     _onRemoveItemConferenciaGrid();
     _listenFocusNode();
     _liteners();
@@ -567,16 +566,6 @@ class ConferenciaController extends GetxController {
     );
     if ((totalSeparada + value) > totalConferir) return false;
     return true;
-  }
-
-  Future<void> _onEditItemConferenciaGrid() async {
-    _conferenciaGridController.onPressedEditItem = (el) async {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Não implementado!',
-        detail: 'Não é possível editar, funcionalidade não foi implementada.',
-      );
-    };
   }
 
   Future<void> _onRemoveItemConferenciaGrid() async {

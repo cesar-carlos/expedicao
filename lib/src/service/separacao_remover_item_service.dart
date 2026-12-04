@@ -86,4 +86,35 @@ class SeparacaoRemoverItemService {
       }
     });
   }
+
+  /// Cancela a ocorrência e apaga a marca `QE` enquanto o estágio ainda é
+  /// `SEPARANDO`. Tem de rodar **antes** de cancelar o carrinho.
+  Future<void> removeQuebrasDoCarrinho() async {
+    return runSocketMutation(() async {
+      try {
+        final queryBuilder = QueryBuilder()
+            .equals('CodEmpresa', percursoEstagioConsulta.codEmpresa)
+            .equals('CodSepararEstoque', percursoEstagioConsulta.codOrigem)
+            .equals(
+              'CodCarrinhoPercurso',
+              percursoEstagioConsulta.codCarrinhoPercurso,
+            )
+            .equals('ItemCarrinhoPercurso', percursoEstagioConsulta.item)
+            .allRows();
+
+        final separacaoItensConsulta = await separacaoItemConsultaRepository
+            .select(queryBuilder);
+
+        final quebras = separacaoItensConsulta
+            .where((el) => ExpedicaoItemSituacaoModel.isQuebra(el.situacao))
+            .map(ExpedicaoSeparacaoItemModel.fromConsulta)
+            .toList();
+
+        if (quebras.isEmpty) return;
+        await separacaoItemRepository.deleteAll(quebras);
+      } catch (e) {
+        throw AppError.fromUnknown(e);
+      }
+    });
+  }
 }

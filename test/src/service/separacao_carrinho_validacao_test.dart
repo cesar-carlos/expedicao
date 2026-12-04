@@ -149,6 +149,16 @@ void main() {
       );
     });
 
+    test('bloqueia quando a separação está SEPARADO PARCIAL', () {
+      expect(
+        SeparacaoCarrinhoValidacao.podeReabrir(
+          situacaoSeparacao: ExpedicaoSituacaoModel.separadoParcial,
+          situacaoCarrinho: ExpedicaoSituacaoModel.separado,
+        ),
+        isFalse,
+      );
+    });
+
     test('bloqueia quando a separação já está SEPARADO', () {
       expect(
         SeparacaoCarrinhoValidacao.podeReabrir(

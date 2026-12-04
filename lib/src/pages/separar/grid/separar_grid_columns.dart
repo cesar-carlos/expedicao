@@ -378,7 +378,7 @@ class SepararGridColumns {
     _columns.add(
       GridColumn(
         visible: true,
-        maximumWidth: 130,
+        maximumWidth: 100,
         columnName: 'codigoReferencia',
         label: Container(
           padding: padding,
@@ -407,8 +407,8 @@ class SepararGridColumns {
 
     _columns.add(
       GridColumn(
-        visible: false,
-        maximumWidth: 130,
+        visible: true,
+        maximumWidth: 100,
         columnName: 'codigoFabricante',
         label: Container(
           padding: padding,

@@ -45,7 +45,9 @@ class SeparacaoAdicionarItemService {
           sessionId: _socket.sessionId ?? '',
           situacao: ExpedicaoItemSituacaoModel.separado,
           codCarrinhoPercurso: percursoEstagioConsulta.codCarrinhoPercurso,
-          itemCarrinhoPercurso: percursoEstagioConsulta.item,
+          itemCarrinhoPercurso: AppHelper.itemSequenceKey(
+            percursoEstagioConsulta.item,
+          ),
           codSeparador: _processo.codUsuario,
           nomeSeparador: _processo.nomeUsuario,
           dataSeparacao: DateTime.now(),
@@ -112,12 +114,14 @@ class SeparacaoAdicionarItemService {
                 el.situacao != ExpedicaoItemSituacaoModel.cancelado;
           }).toList();
 
-          final qtdSeparadaProduto = separacaoItensFiltrado.fold<double>(
-            0.00,
-            (acm, el) => acm + el.quantidade,
-          );
+          final qtdFisica = separacaoItensFiltrado
+              .where((el) => ExpedicaoItemSituacaoModel.isFisicoAtivo(el.situacao))
+              .fold<double>(0.00, (acm, el) => acm + el.quantidade);
+          final qtdFalta = separacaoItensFiltrado
+              .where((el) => ExpedicaoItemSituacaoModel.isQuebra(el.situacao))
+              .fold<double>(0.00, (acm, el) => acm + el.quantidade);
 
-          final double qtdSeparar = (item.quantidade - qtdSeparadaProduto);
+          final double qtdSeparar = (item.quantidade - qtdFisica - qtdFalta);
           if (qtdSeparar <= 0) continue;
 
           final itemSeparacao = ExpedicaoSeparacaoItemModel(
@@ -127,7 +131,9 @@ class SeparacaoAdicionarItemService {
             sessionId: _socket.sessionId ?? '',
             situacao: ExpedicaoItemSituacaoModel.separado,
             codCarrinhoPercurso: percursoEstagioConsulta.codCarrinhoPercurso,
-            itemCarrinhoPercurso: percursoEstagioConsulta.item,
+            itemCarrinhoPercurso: AppHelper.itemSequenceKey(
+              percursoEstagioConsulta.item,
+            ),
             codSeparador: _processo.codUsuario,
             nomeSeparador: _processo.nomeUsuario,
             dataSeparacao: DateTime.now(),

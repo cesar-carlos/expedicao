@@ -7,6 +7,7 @@ import 'package:app_expedicao/src/app/app_color.dart';
 import 'package:app_expedicao/src/app/app_data_grid.dart';
 import 'package:app_expedicao/src/app/app_helper.dart';
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
+import 'package:app_expedicao/src/model/expedicao_item_situacao_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_item_consulta_model.dart';
 import 'package:app_expedicao/src/pages/separar/grid/separar_grid_source.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_item_unidade_medida_consulta_model.dart';
@@ -120,8 +121,8 @@ class SepararGridController extends GetxController {
     _itensSort[sortIndex] = item;
     _syncRow(sortIndex);
 
-    final wasComplete = previous.quantidade == previous.quantidadeSeparacao;
-    final nowComplete = item.quantidade == item.quantidadeSeparacao;
+    final wasComplete = previous.isCompleto;
+    final nowComplete = item.isCompleto;
     if (wasComplete != nowComplete) {
       isComplitListiner.value = isComplit();
     }
@@ -447,10 +448,13 @@ class SepararGridController extends GetxController {
         continue;
       }
 
-      double totalSeparado = separacaoItens.fold<double>(
-        0.00,
-        (previousValue, element) => previousValue + element.quantidade,
-      );
+      double totalSeparado = separacaoItens
+          .where((element) =>
+              ExpedicaoItemSituacaoModel.isFisicoAtivo(element.situacao))
+          .fold<double>(
+            0.00,
+            (previousValue, element) => previousValue + element.quantidade,
+          );
 
       separarItem.add(el.copyWith(quantidadeSeparacao: totalSeparado));
     }
@@ -462,7 +466,7 @@ class SepararGridController extends GetxController {
 
   bool isComplit() {
     for (var el in _itens) {
-      if (el.quantidade != el.quantidadeSeparacao) return false;
+      if (!el.isCompleto) return false;
     }
 
     return true;
@@ -476,7 +480,7 @@ class SepararGridController extends GetxController {
       return AppColor.gridRowSelectedRowColor;
     }
 
-    if (el.quantidade == el.quantidadeSeparacao) {
+    if (el.isCompleto) {
       return AppColor.gridRowSelectedComplit;
     }
 
@@ -484,7 +488,7 @@ class SepararGridController extends GetxController {
   }
 
   Icon iconIndicator(ExpedicaoSepararItemConsultaModel item) {
-    if (item.quantidade == item.quantidadeSeparacao) {
+    if (item.isCompleto) {
       return Icon(
         BootstrapIcons.check_circle_fill,
         color: Colors.green,
@@ -492,7 +496,7 @@ class SepararGridController extends GetxController {
       );
     }
 
-    if (item.quantidade < item.quantidadeSeparacao) {
+    if (item.excedido) {
       return Icon(
         BootstrapIcons.exclamation_circle_fill,
         color: Colors.red,

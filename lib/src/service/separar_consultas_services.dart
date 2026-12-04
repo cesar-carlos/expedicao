@@ -14,6 +14,7 @@ import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 import 'package:app_expedicao/src/service/separacao_carrinho_validacao.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
+import 'package:app_expedicao/src/app/app_helper.dart';
 
 class SepararConsultaServices {
   final int codEmpresa;
@@ -102,7 +103,10 @@ class SepararConsultaServices {
           .equals('CodCarrinho', codCarrinho);
 
       if (itemCarrinhoPercurso != null && itemCarrinhoPercurso.isNotEmpty) {
-        queryBuilder.equals('ItemCarrinhoPercurso', itemCarrinhoPercurso);
+        queryBuilder.equals(
+          'ItemCarrinhoPercurso',
+          AppHelper.itemSequenceKey(itemCarrinhoPercurso),
+        );
       }
 
       return await separacaoItemConsultaRepository.select(
@@ -143,9 +147,7 @@ class SepararConsultaServices {
   Future<bool> isComplete() async {
     try {
       final itensSapararList = await itensSaparar();
-      return itensSapararList.every(
-        (el) => el.quantidade == el.quantidadeSeparacao,
-      );
+      return itensSapararList.every((el) => el.isCompleto);
     } catch (e) {
       throw AppError.fromUnknown(e);
     }
@@ -158,7 +160,7 @@ class SepararConsultaServices {
     try {
       final itensSeparacaoList = await itensSeparacao();
       final itensSeparados = itensSeparacaoList
-          .where((el) => el.situacao != ExpedicaoItemSituacaoModel.cancelado)
+          .where((el) => ExpedicaoItemSituacaoModel.isFisicoAtivo(el.situacao))
           .toList();
 
       final itensSeparadosCarrinho = itensSeparados.where((el) {

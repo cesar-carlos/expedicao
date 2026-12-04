@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:bootstrap_icons/bootstrap_icons.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 
 import 'package:app_expedicao/src/app/app_helper.dart';
@@ -181,7 +182,10 @@ class SeparacaoCarrinhoGridSource extends DataGridSource {
   }
 
   Widget _actions(ExpedicaSeparacaoItemConsultaModel i) {
-    final deleteButton = IconButton(
+    final delete = IconButton(
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      visualDensity: VisualDensity.compact,
       onPressed: () {
         controller.onRemoveItem(this, i);
       },
@@ -192,34 +196,22 @@ class SeparacaoCarrinhoGridSource extends DataGridSource {
       ),
     );
 
-    if (ExpedicaoItemSituacaoModel.isQuebra(i.situacao)) {
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [deleteButton],
-      );
+    if (!ExpedicaoItemSituacaoModel.isQuebra(i.situacao)) {
+      return delete;
     }
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        IconButton(
-          onPressed: () {
-            controller.onEditItem(this, i);
-          },
-          icon: const Icon(
-            size: 17,
-            Icons.edit,
-            color: Colors.blue,
+        const Tooltip(
+          message: 'Quebra de estoque',
+          child: Icon(
+            BootstrapIcons.exclamation_triangle_fill,
+            size: 16,
+            color: Color.fromARGB(255, 230, 126, 34),
           ),
         ),
-        const SizedBox(
-          width: 10,
-          child: VerticalDivider(
-            color: Colors.grey,
-            thickness: 0.5,
-          ),
-        ),
-        deleteButton,
+        delete,
       ],
     );
   }
@@ -229,11 +221,16 @@ class SeparacaoCarrinhoGridSource extends DataGridSource {
 
   @override
   DataGridRowAdapter buildRow(DataGridRow row) {
-    final selectedRow = controller.selectedoRows;
-    if (selectedRow.contains(row)) {}
+    final itemValue = row
+            .getCells()
+            .where((cell) => cell.columnName == 'item')
+            .map((cell) => cell.value?.toString() ?? '')
+            .firstOrNull ??
+        '';
+    final item = controller.findItem(itemValue);
 
     return DataGridRowAdapter(
-        color: Colors.white,
+        color: item == null ? Colors.white : controller.rowColor(item),
         cells: row.getCells().map<Widget>((cell) {
           if (cell.value is double) {
             return SeparacaoCarrinhoGridCells.defaultMoneyCell(cell.value);

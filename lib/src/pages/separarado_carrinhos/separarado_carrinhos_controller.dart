@@ -31,6 +31,7 @@ import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_cons
 import 'package:app_expedicao/src/service/carrinho_percurso_estagio_cancelar_service.dart';
 import 'package:app_expedicao/src/pages/separar/grid/separar_grid_controller.dart';
 import 'package:app_expedicao/src/service/separacao_cancelar_item_service.dart';
+import 'package:app_expedicao/src/service/separacao_remover_item_service.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_consulta_model.dart';
 import 'package:app_expedicao/src/service/separar_consultas_services.dart';
 import 'package:app_expedicao/src/model/processo_executavel_model.dart';
@@ -200,6 +201,10 @@ class SeparadoCarrinhosController extends GetxController {
                 'Carrinho não pode ser cancelado. Solicite para o usuario ${carrinhoPercursoEstagio.nomeUsuarioInicio} fazer o cancelamento!',
               );
             }
+
+            await SeparacaoRemoverItemService(
+              percursoEstagioConsulta: item,
+            ).removeQuebrasDoCarrinho();
 
             final newCarrinho = carrinho.last.copyWith(
               situacao: ExpedicaoCarrinhoSituacaoModel.liberado,
@@ -867,8 +872,7 @@ class SeparadoCarrinhosController extends GetxController {
   bool _podeSalvarCarrinho(ExpedicaoCarrinhoPercursoEstagioConsultaModel item) {
     return item.situacao != ExpedicaoSituacaoModel.cancelada &&
         item.situacao != ExpedicaoSituacaoModel.separado &&
-        _separarConsulta.situacao != ExpedicaoSituacaoModel.cancelada &&
-        _separarConsulta.situacao != ExpedicaoSituacaoModel.separado;
+        !ExpedicaoSituacaoModel.encerrada(_separarConsulta.situacao);
   }
 
   bool _podeReabrirCarrinho(

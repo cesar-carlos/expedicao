@@ -1,0 +1,77 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:app_expedicao/src/model/expedicao_separar_item_consulta_model.dart';
+
+ExpedicaoSepararItemConsultaModel _linha({
+  double qtd = 10,
+  double sep = 0,
+  double falta = 0,
+}) {
+  return ExpedicaoSepararItemConsultaModel(
+    codEmpresa: 1,
+    codSepararEstoque: 1,
+    item: '00001',
+    origem: 'PED',
+    codOrigem: 1,
+    codProduto: 41946,
+    nomeProduto: 'CABO',
+    ativo: 'S',
+    codTipoProduto: 'PA',
+    codUnidadeMedida: 'UN',
+    nomeUnidadeMedida: 'Unidade',
+    codGrupoProduto: 1,
+    nomeGrupoProduto: 'Grupo',
+    codLocalArmazenagem: 1,
+    nomeLocaArmazenagem: 'Local',
+    quantidade: qtd,
+    quantidadeInterna: qtd,
+    quantidadeExterna: 0,
+    quantidadeSeparacao: sep,
+    quantidadeFaltaEstoque: falta,
+  );
+}
+
+void main() {
+  group('ExpedicaoSepararItemConsultaModel conclusão (regra 31)', () {
+    test('físico igual à demanda conclui sem quebra', () {
+      final linha = _linha(sep: 10);
+      expect(linha.isCompleto, isTrue);
+      expect(linha.aindaPendente, isFalse);
+      expect(linha.excedido, isFalse);
+    });
+
+    test('7 físicas + 3 de quebra concluem a linha de 10', () {
+      final linha = _linha(sep: 7, falta: 3);
+      expect(linha.quantidadeTratada, 10);
+      expect(linha.isCompleto, isTrue);
+      expect(linha.aindaPendente, isFalse);
+      expect(linha.excedido, isFalse);
+    });
+
+    test('quebra total conclui a linha', () {
+      final linha = _linha(sep: 0, falta: 10);
+      expect(linha.isCompleto, isTrue);
+      expect(linha.aindaPendente, isFalse);
+    });
+
+    test('físico sem quebra suficiente permanece pendente', () {
+      final linha = _linha(sep: 8, falta: 0);
+      expect(linha.isCompleto, isFalse);
+      expect(linha.aindaPendente, isTrue);
+      expect(linha.excedido, isFalse);
+    });
+
+    test('7 físicas + 2 de quebra ainda deixam 1 pendente', () {
+      final linha = _linha(sep: 7, falta: 2);
+      expect(linha.isCompleto, isFalse);
+      expect(linha.aindaPendente, isTrue);
+    });
+
+    test('físico + quebra acima da demanda é excesso, não conclusão', () {
+      final linha = _linha(sep: 8, falta: 3);
+      expect(linha.isCompleto, isFalse);
+      expect(linha.aindaPendente, isFalse);
+      expect(linha.excedido, isTrue);
+    });
+  });
+}

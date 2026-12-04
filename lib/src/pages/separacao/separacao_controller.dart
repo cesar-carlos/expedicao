@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'package:app_expedicao/src/app/app_helper.dart';
 import 'package:app_expedicao/src/app/app_dialog_close.dart';
+import 'package:app_expedicao/src/app/app_event_state.dart';
 
 import 'package:app_expedicao/src/model/expedicao_origem_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_consulta_model.dart';
@@ -16,6 +17,7 @@ import 'package:app_expedicao/src/service/separacao_carrinho_validacao.dart';
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
 import 'package:app_expedicao/src/model/expedicao_item_situacao_model.dart';
 import 'package:app_expedicao/src/model/falta_estoque_feature.dart';
+import 'package:app_expedicao/src/model/falta_estoque_quantidade.dart';
 import 'package:app_expedicao/src/pages/separar/falta_estoque/falta_estoque_dialog_view.dart';
 import 'package:app_expedicao/src/service/separacao_consulta_service.dart';
 import 'package:app_expedicao/src/service/separar_consultas_services.dart';
@@ -150,8 +152,6 @@ class SeparacaoController extends GetxController {
       codSepararEstoque: _processoExecutavel.codOrigem,
     );
 
-    _fillGridSeparacaoItens();
-
     _separarGridController.isComplitListiner.listen((value) {
       if (_isComplit != value) {
         _isComplit = value;
@@ -165,13 +165,15 @@ class SeparacaoController extends GetxController {
     super.onReady();
     Get.find<AppSocketConfig>().recovery.register(this, _reloadAfterConnection);
 
+    await _fillGridSeparacaoItens();
+    if (isClosed) return;
+
     if (_viewMode.value) {
       formFocusNode.requestFocus();
     } else {
       scanFocusNode.requestFocus();
     }
 
-    _onEditItemSeparacaoGrid();
     _onRemoveItemSeparacaoGrid();
     _listenFocusNode();
     _liteners();
@@ -192,6 +194,12 @@ class SeparacaoController extends GetxController {
     _removeliteners();
 
     indicator.close();
+    if (Get.isRegistered<SeparacaoCarrinhoGridController>()) {
+      Get.delete<SeparacaoCarrinhoGridController>();
+    }
+    if (Get.isRegistered<AppEventState>()) {
+      Get.find<AppEventState>().canCloseWindow = true;
+    }
     super.onClose();
   }
 
@@ -294,40 +302,36 @@ class SeparacaoController extends GetxController {
   }
 
   Future<void> _fillGridSeparacaoItens() async {
-    final separar = await _separarConsultaServices.separar();
-    final separacaoItens = await _separarConsultaServices.itensSeparacao();
+    try {
+      final separar = await _separarConsultaServices.separar();
+      final separacaoItens = await _separarConsultaServices.itensSeparacao();
 
-    final separacaoItensFiltrados = separacaoItens.where((el) {
-      return (el.codEmpresa == percursoEstagioConsulta.codEmpresa &&
-          el.codCarrinhoPercurso ==
-              percursoEstagioConsulta.codCarrinhoPercurso &&
-          AppHelper.sameGridItem(
-            el.itemCarrinhoPercurso,
-            percursoEstagioConsulta.item,
-          ));
-    }).toList();
+      final separacaoItensFiltrados = separacaoItens
+          .where(_itemPertenceAoCarrinho)
+          .toList();
 
-    if (isClosed) return;
-    _separacaoGridController.removeAllGrid();
-    _separacaoGridController.addAllGrid(separacaoItensFiltrados);
-    _separacaoGridController.update();
-    _isComplit = _separarGridController.isComplit();
+      if (isClosed) return;
+      _separacaoGridController.replaceAllGrid(separacaoItensFiltrados);
+      _isComplit = _separarGridController.isComplit();
 
-    indicator.value = colorIndicator;
+      indicator.value = colorIndicator;
 
-    if (separar != null &&
-        separar.situacao == ExpedicaoSituacaoModel.cancelada) {
-      _viewMode.value = true;
+      if (separar != null &&
+          ExpedicaoSituacaoModel.encerrada(separar.situacao)) {
+        _viewMode.value = true;
+      }
+
+      if (!isClosed) update();
+    } catch (e) {
+      if (isClosed) return;
+      await MessageDialogView.showError(context: Get.context!, error: e);
     }
-
-    update();
   }
 
   bool get viewMode {
     if (Get.isRegistered<ExpedicaoSepararConsultaModel>()) {
       final situacao = Get.find<ExpedicaoSepararConsultaModel>().situacao;
-      if (situacao == ExpedicaoSituacaoModel.cancelada ||
-          situacao == ExpedicaoSituacaoModel.separado) {
+      if (ExpedicaoSituacaoModel.encerrada(situacao)) {
         return true;
       }
     }
@@ -344,6 +348,21 @@ class SeparacaoController extends GetxController {
     }
 
     return _viewMode.value;
+  }
+
+  bool _itemPertenceAoCarrinho(ExpedicaSeparacaoItemConsultaModel el) {
+    if (el.codEmpresa != percursoEstagioConsulta.codEmpresa) return false;
+    if (el.codCarrinhoPercurso != percursoEstagioConsulta.codCarrinhoPercurso) {
+      return false;
+    }
+    if (AppHelper.sameGridItem(
+      el.itemCarrinhoPercurso,
+      percursoEstagioConsulta.item,
+    )) {
+      return true;
+    }
+    return el.codCarrinho > 0 &&
+        el.codCarrinho == percursoEstagioConsulta.codCarrinho;
   }
 
   bool get podeRegistrarFalta {
@@ -517,7 +536,7 @@ class SeparacaoController extends GetxController {
       }
     }
 
-    final faltaProduto = _separacaoGridController.itens
+    final faltaCarrinho = _separacaoGridController.itens
         .where(
           (el) =>
               ExpedicaoItemSituacaoModel.isQuebra(el.situacao) &&
@@ -525,11 +544,14 @@ class SeparacaoController extends GetxController {
               el.codUnidadeMedida == itemSepararConsulta.codUnidadeMedida,
         )
         .fold<double>(0.00, (acm, el) => acm + el.quantidade);
+    final faltaLinha = itemSepararConsulta.quantidadeFaltaEstoque;
+    final faltaProduto = faltaLinha > 0 ? faltaLinha : faltaCarrinho;
 
-    if ((qtdConferencia +
-            itemSepararConsulta.quantidadeSeparacao +
-            faltaProduto) >
-        itemSepararConsulta.quantidade) {
+    if (!FaltaEstoqueQuantidade.cabeNaLinhaNumeros(
+      demanda: itemSepararConsulta.quantidade,
+      fisico: itemSepararConsulta.quantidadeSeparacao + qtdConferencia,
+      falta: faltaProduto,
+    )) {
       AppAudioHelper().play('/error.wav');
       await MessageDialogView.show(
         context: Get.context!,
@@ -631,16 +653,6 @@ class SeparacaoController extends GetxController {
     return true;
   }
 
-  Future<void> _onEditItemSeparacaoGrid() async {
-    _separacaoGridController.onPressedEditItem = (el) async {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Não implementado!',
-        detail: 'Não é possível editar, funcionalidade não foi implementada.',
-      );
-    };
-  }
-
   Future<void> _onRemoveItemSeparacaoGrid() async {
     _separacaoGridController.onPressedRemoveItem = (el) async {
       if (viewMode) {
@@ -733,10 +745,6 @@ class SeparacaoController extends GetxController {
       return;
     }
 
-    final double totalSeparar = _separarGridController.totalQuantity();
-    final double totalSeparado = _separarGridController
-        .totalQuantitySeparetion();
-
     if (viewMode) {
       await MessageDialogView.show(
         context: Get.context!,
@@ -747,7 +755,10 @@ class SeparacaoController extends GetxController {
       return;
     }
 
-    if (totalSeparado >= totalSeparar) {
+    final aindaPendente = _separarGridController.itens.any(
+      (el) => el.aindaPendente,
+    );
+    if (!aindaPendente) {
       await MessageDialogView.show(
         context: Get.context!,
         message: 'Não existe itens para separar!',
@@ -854,21 +865,10 @@ class SeparacaoController extends GetxController {
               percursoEstagioConsulta: percursoEstagioConsulta,
             ).removeAllItensCart();
 
-            final atualizados = <int, ExpedicaoSepararItemConsultaModel>{};
-            for (final el in itensFisicos) {
-              final itemSeparar = _findItemSepararGrid(el.codProduto);
-              if (itemSeparar == null) {
-                continue;
-              }
-              atualizados[el.codProduto] = itemSeparar.copyWith(
-                quantidadeSeparacao: 0.00,
-              );
+            if (Get.isRegistered<SepararController>()) {
+              await Get.find<SepararController>().recarregarDocumento();
             }
-
-            _separarGridController.updateAllGrid(atualizados.values.toList());
-            for (final el in itensFisicos) {
-              _separacaoGridController.removeGrid(el);
-            }
+            if (!isClosed) await _fillGridSeparacaoItens();
             return true;
           },
         );
@@ -1254,8 +1254,7 @@ class SeparacaoController extends GetxController {
 
           _aplicarSituacaoDocumento(situacao);
 
-          if (situacao == ExpedicaoSituacaoModel.cancelada ||
-              situacao == ExpedicaoSituacaoModel.separado) {
+          if (ExpedicaoSituacaoModel.encerrada(situacao)) {
             setViewMode();
           }
 

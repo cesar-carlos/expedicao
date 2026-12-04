@@ -91,11 +91,13 @@ abstract final class FaltaEstoqueItemLookup {
       return _noSetor(porItem, codSetorEstoque);
     }
 
-    final barras = porBarras != null
-        ? porBarras(texto)
-        : _porCodigoBarras(itens, texto);
-    if (barras != null) {
-      return _noSetor([barras], codSetorEstoque);
+    final porBarrasEncontrados = _candidatosPorBarras(
+      codigo: texto,
+      itens: itens,
+      porBarras: porBarras,
+    );
+    if (porBarrasEncontrados.isNotEmpty) {
+      return _noSetor(porBarrasEncontrados, codSetorEstoque);
     }
 
     final codProduto = int.tryParse(texto);
@@ -109,6 +111,38 @@ abstract final class FaltaEstoqueItemLookup {
     }
 
     return FaltaEstoqueItemLookupResultado.naoEncontrado();
+  }
+
+  static List<ExpedicaoSepararItemConsultaModel> _candidatosPorBarras({
+    required String codigo,
+    required List<ExpedicaoSepararItemConsultaModel> itens,
+    ExpedicaoSepararItemConsultaModel? Function(String codigo)? porBarras,
+  }) {
+    final candidatos = <ExpedicaoSepararItemConsultaModel>[];
+    final vistos = <String>{};
+
+    void incluir(ExpedicaoSepararItemConsultaModel linha) {
+      if (vistos.add(linha.item)) candidatos.add(linha);
+    }
+
+    final viaUnidade = porBarras?.call(codigo);
+    if (viaUnidade != null) {
+      for (final linha in itens.where(
+        (el) => el.codProduto == viaUnidade.codProduto,
+      )) {
+        incluir(linha);
+      }
+    }
+
+    for (final linha in itens.where(
+      (el) =>
+          AppHelper.sameBarCode(el.codigoBarras, codigo) ||
+          AppHelper.sameBarCode(el.codigoBarras2, codigo),
+    )) {
+      incluir(linha);
+    }
+
+    return candidatos;
   }
 
   static FaltaEstoqueItemLookupResultado _noSetor(
@@ -127,9 +161,7 @@ abstract final class FaltaEstoqueItemLookup {
       return FaltaEstoqueItemLookupResultado.encontrado(permitidos.first);
     }
 
-    final pendentes = permitidos
-        .where((el) => el.quantidade > el.quantidadeSeparacao)
-        .toList();
+    final pendentes = permitidos.where((el) => el.aindaPendente).toList();
     if (pendentes.length == 1) {
       return FaltaEstoqueItemLookupResultado.encontrado(pendentes.first);
     }
@@ -138,18 +170,5 @@ abstract final class FaltaEstoqueItemLookup {
     }
 
     return FaltaEstoqueItemLookupResultado.encontrado(permitidos.first);
-  }
-
-  static ExpedicaoSepararItemConsultaModel? _porCodigoBarras(
-    List<ExpedicaoSepararItemConsultaModel> itens,
-    String codigo,
-  ) {
-    final match = itens.where(
-      (el) =>
-          AppHelper.sameBarCode(el.codigoBarras, codigo) ||
-          AppHelper.sameBarCode(el.codigoBarras2, codigo),
-    );
-    if (match.isEmpty) return null;
-    return match.first;
   }
 }

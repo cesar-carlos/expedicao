@@ -4,7 +4,7 @@ Registro das regras de negócio e dos pontos de implementação **deste desktop*
 
 Contrato Socket **publicado no servidor de teste**. Modal **Registrar falta** (F9) no carrinho da separação, só em debug ou `--dart-define=FALTA_ESTOQUE_TESTE=true`. Não habilitar na build distribuída ao cliente. Não emular `QE` no insert/update de `separacao.item`. Excluir a marca: lixeira (`separacao.item.delete`) com o carrinho ainda `SEPARANDO`.
 
-Revisão documental: 2026-12-02 (exclusão da `QE` pela lixeira no desktop de teste; reconferir não apaga a marca).
+Revisão documental: 2026-12-04 (regras 28–33 e par Socket alinhados ao servidor; V000013 no Carpello é SQL, não evento novo).
 
 ## Leia nesta ordem
 
@@ -33,9 +33,9 @@ O par Socket está publicado para **build de teste**. Existência do evento **n�
 
 | Camada | Estado |
 | --- | --- |
-| Servidor (teste interno) | Par Socket publicado; toggle no desktop da API; `[NOT_FOUND]` com flags desligadas; V000010 rascunho |
+| Servidor (teste interno) | Par Socket publicado; toggle no desktop da API; `[NOT_FOUND]` com flags desligadas. V000010 rascunho. V000013 (Carpello 1.1.29) cria `QuantidadeFaltaEstoque` e alinha o fechamento a `SEPARANDO` **nessa linhagem**; contratos Socket inalterados |
 | Contrato coletor | Publicado para **build de teste**; **não** liberado para operação no cliente |
-| Este desktop (`app_expedicao`) | **Já no código de teste:** modal F9, Socket `separacao.falta.*` (`CodUsuario`, `CodSetorEstoqueUsuario`, `SessionId`), teto no modal/scan/F12, `QE` / `SEPARADO PARCIAL` / `PENDENCIA ESTOQUE`. Lixeira da `QE` = `separacao.item.delete` com o carrinho ainda `SEPARANDO` (confirmação, sem desconto no físico, relê). Reconferir tudo **não** apaga a marca. Sem JWT. F12 com falta **ativa** não fecha o documento enquanto a regra 33 valer. APK de cliente continua sem o botão |
+| Este desktop (`app_expedicao`) | **Já no código de teste:** modal F9, Socket `separacao.falta.*` (`CodUsuario`, `CodSetorEstoqueUsuario`, `SessionId`), teto no modal/scan/F12, `QE` / `SEPARADO PARCIAL` / `PENDENCIA ESTOQUE`. `QuantidadeFaltaEstoque` mapeada (`0` se ausente). Lixeira da `QE` = `separacao.item.delete` com o carrinho ainda `SEPARANDO` (confirmação, sem desconto no físico, relê). Cancelar o carrinho apaga a `QE` antes de fechar o estágio. Reconferir tudo **não** apaga a marca. Sem JWT. F12 do documento: o coletor não cria `Conferir`; o resultado depende do SQL aplicado (regra 33). APK de cliente continua sem o botão |
 | `exp` | Mesma orientação: não emular no Socket |
 
 A primeira entrega **já está** no desktop de teste. APK de cliente só depois da liberação operacional do servidor. Atendimento posterior, inventário e ajuste de estoque ficam de fora. O que falta neste código: [implementacao.md](./implementacao.md#lacunas-que-ainda-valem).

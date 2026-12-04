@@ -62,7 +62,7 @@ Leia nesta ordem:
 Pasta `docs/feature/`: regras de negócio e pontos de implementação **deste desktop**. Não é contrato vigente e não significa tela no app.
 
 - [Índice](./feature/README.md)
-- [Falta de estoque](./feature/falta-estoque/README.md) — modal F9 no carrinho (debug / define de teste); Socket `separacao.falta.*`; lixeira cancela `QE` com o carrinho aberto; **não** na build de cliente. Fonte: `docs/socket/falta-estoque-cliente.md` e regras 28–33 no servidor.
+- [Falta de estoque](./feature/falta-estoque/README.md) — modal F9 no carrinho (debug / define de teste); Socket `separacao.falta.*`; lixeira cancela `QE` com o carrinho aberto; **não** na build de cliente. Fonte: `docs/socket/falta-estoque-cliente.md` e regras 28–33 no servidor. V000013 (Carpello 1.1.29) é SQL, não evento novo.
 
 ## Domínio (servidor)
 

@@ -34,6 +34,7 @@ class ExpedicaoSepararItemConsultaModel {
   final double quantidadeInterna;
   final double quantidadeExterna;
   final double quantidadeSeparacao;
+  final double quantidadeFaltaEstoque;
 
   ExpedicaoSepararItemConsultaModel({
     required this.codEmpresa,
@@ -69,6 +70,7 @@ class ExpedicaoSepararItemConsultaModel {
     required this.quantidadeInterna,
     required this.quantidadeExterna,
     required this.quantidadeSeparacao,
+    this.quantidadeFaltaEstoque = 0,
   });
 
   ExpedicaoSepararItemConsultaModel copyWith({
@@ -105,6 +107,7 @@ class ExpedicaoSepararItemConsultaModel {
     double? quantidadeInterna,
     double? quantidadeExterna,
     double? quantidadeSeparacao,
+    double? quantidadeFaltaEstoque,
   }) {
     return ExpedicaoSepararItemConsultaModel(
       codEmpresa: codEmpresa ?? this.codEmpresa,
@@ -140,6 +143,8 @@ class ExpedicaoSepararItemConsultaModel {
       quantidadeInterna: quantidadeInterna ?? this.quantidadeInterna,
       quantidadeExterna: quantidadeExterna ?? this.quantidadeExterna,
       quantidadeSeparacao: quantidadeSeparacao ?? this.quantidadeSeparacao,
+      quantidadeFaltaEstoque:
+          quantidadeFaltaEstoque ?? this.quantidadeFaltaEstoque,
     );
   }
 
@@ -181,6 +186,9 @@ class ExpedicaoSepararItemConsultaModel {
         quantidadeExterna: AppHelper.stringToDouble(json['QuantidadeExterna']),
         quantidadeSeparacao:
             AppHelper.stringToDouble(json['QuantidadeSeparacao']),
+        quantidadeFaltaEstoque: AppHelper.stringToDouble(
+          json['QuantidadeFaltaEstoque']?.toString(),
+        ),
       );
     } catch (_) {
       rethrow;
@@ -222,8 +230,22 @@ class ExpedicaoSepararItemConsultaModel {
       'QuantidadeInterna': quantidadeInterna.toStringAsFixed(4),
       'QuantidadeExterna': quantidadeExterna.toStringAsFixed(4),
       'QuantidadeSeparacao': quantidadeSeparacao.toStringAsFixed(4),
+      'QuantidadeFaltaEstoque': quantidadeFaltaEstoque.toStringAsFixed(4),
     };
   }
+
+  /// Físico + falta válida. `QuantidadeSeparacao` não inclui `QE` (regra 31).
+  double get quantidadeTratada =>
+      quantidadeSeparacao + quantidadeFaltaEstoque;
+
+  /// Item completo quando físico + falta cobrem a demanda (regra 31).
+  bool get isCompleto => quantidade == quantidadeTratada;
+
+  /// Físico + falta ultrapassam a demanda.
+  bool get excedido => quantidade < quantidadeTratada;
+
+  /// Ainda falta tratar a linha: físico + falta válida não cobrem a demanda.
+  bool get aindaPendente => quantidade > quantidadeTratada;
 
   @override
   String toString() {
@@ -261,7 +283,8 @@ class ExpedicaoSepararItemConsultaModel {
         quantidade: $quantidade, 
         quantidadeInterna: $quantidadeInterna, 
         quantidadeExterna: $quantidadeExterna, 
-        quantidadeSeparacao: $quantidadeSeparacao
+        quantidadeSeparacao: $quantidadeSeparacao,
+        quantidadeFaltaEstoque: $quantidadeFaltaEstoque
     )''';
   }
 }
