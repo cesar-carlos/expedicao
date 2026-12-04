@@ -11,8 +11,8 @@ Fonte no servidor: `D:\Developer\Node\data7-api-pix Campo\docs`.
 1. `docs/comunicacao.md` — HTTP + Socket.IO, handshake sem token, emergência na conexão
 2. `docs/socket/protecoes-cliente.md` — já no servidor / escutar agora / ainda não (guia dos dois Flutter)
 3. `docs/socket/listen.md` — o que o servidor emite; `servidor.emergencia.listen`
-4. `docs/expedicao/regras.md` — regras 26–27 (lista / emergência) e 28–32 (falta de estoque)
-5. `docs/socket/falta-estoque-cliente.md` — guia dos coletores (Socket `separacao.falta.*` em build de teste; não emular `QE` no Socket legado)
+4. `docs/expedicao/regras.md` — regras 26–27 (lista / emergência) e 28–33 (falta de estoque)
+5. `docs/socket/falta-estoque-cliente.md` — guia dos coletores (Socket `separacao.falta.*` em build de teste; não emular `QE` no insert/update legado; lixeira `separacao.item.delete` cancela a marca com o carrinho aberto)
 
 Neste repositório: `docs/contratos/protecoes-servidor.md`. Features do coletor: `docs/feature/README.md` (falta de estoque: **não** ligar botão na build de cliente).
 
@@ -23,10 +23,10 @@ Neste repositório: `docs/contratos/protecoes-servidor.md`. Features do coletor:
 - `protecoes-servidor.mdc` — `servidor.emergencia.listen`, `Where` lista, sem token
 - `setor-estoque.mdc`, `item-chave.mdc`, `agrupar-carrinho.mdc`, `recuperar-carrinho.mdc`, `conversao-unidade.mdc`
 
-## Estado (2026-12-01)
+## Estado (2026-12-02)
 
 - Canal `servidor.emergencia.listen`: **já registrado** (`ServidorEmergenciaService`, `allEvent: true`).
 - `Where` vai como lista (`QueryBuilder.buildWhereList()`). Handshake **sem token**.
 - Não escuta `separar.consulta.listen` e não refaz a consulta no tick do listen.
 - `exp` ainda deve espelhar o listener de emergência.
-- Falta de estoque: modal na separação (debug / `FALTA_ESTOQUE_TESTE`) via `separacao.falta.*`. Sem JWT. Sem `QE` em `separacao.item`. APK de cliente continua sem o botão.
+- Falta de estoque: modal F9 no carrinho (debug / `FALTA_ESTOQUE_TESTE`) via `separacao.falta.*`. Sem JWT. Sem `QE` em `separacao.item` insert/update (constante `QE` só para ler/preservar). Lixeira (`separacao.item.delete`) cancela a `QE` só com o carrinho ainda `SEPARANDO`; depois do F12 continua `[50090]`. Reconferir tudo **não** apaga a marca. Sem `separacao.falta.delete`. `CodSetorEstoqueUsuario` no `Where` e na `Mutation` (setor do processo; `0` se não houver). Bind só se usuário e produto forem `> 0`. `Mutation.SessionId` = sessão do operador (mesmo valor dos scans `SP`); o servidor não inventa `falta-qe:<UUID>`. F12 com ocorrência **ativa** **não** gera `Conferir` enquanto a procedure exigir `EM SEPARACAO` no cabeçalho (regra 33). APK de cliente continua sem o botão.

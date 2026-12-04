@@ -24,11 +24,35 @@ void main() {
     });
 
     test('restante é demanda menos físico', () {
-      expect(
-        FaltaEstoqueQuantidade.restante('10.0000', '7.0000'),
-        '3.0000',
-      );
+      expect(FaltaEstoqueQuantidade.restante('10.0000', '7.0000'), '3.0000');
       expect(FaltaEstoqueQuantidade.restante('7.0000', '7.0000'), isNull);
+    });
+
+    test('cabeNaLinha recusa falta maior que o restante e que a demanda', () {
+      expect(
+        FaltaEstoqueQuantidade.cabeNaLinha(
+          demanda: '10.0000',
+          fisico: '7.0000',
+          falta: '3.0000',
+        ),
+        isTrue,
+      );
+      expect(
+        FaltaEstoqueQuantidade.cabeNaLinha(
+          demanda: '10.0000',
+          fisico: '7.0000',
+          falta: '4.0000',
+        ),
+        isFalse,
+      );
+      expect(
+        FaltaEstoqueQuantidade.cabeNaLinha(
+          demanda: '10.0000',
+          fisico: '0.0000',
+          falta: '11.0000',
+        ),
+        isFalse,
+      );
     });
   });
 }

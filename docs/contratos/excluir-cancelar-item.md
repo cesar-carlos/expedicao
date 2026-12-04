@@ -13,7 +13,7 @@ Revisão estática em 2026-11-13. Sem execução de app, API, SQL ou testes reai
 
 Os cancelamentos de carrinho usam métodos de lote; não comprovam uso do método individual. Não atribuir ao cancelamento individual a atualização visual do botão excluir. DELETE elimina a linha; CA conserva a linha e a exclui das somas ativas. Não são alternativas intercambiáveis sem decisão de negócio.
 
-Marca `QE` (falta de estoque): o servidor recusa apagar pelo carrinho (`[50090]`). Cancelar o carrinho pode gravar `CA`. Este desktop não cria `QE`; se a linha aparecer na consulta, não tratar como scan físico nem excluir para “limpar” a falta. [Falta de estoque](../feature/falta-estoque/README.md).
+Marca `QE` (falta de estoque): a lixeira usa o mesmo `separacao.item.delete`, com confirmação **Excluir falta de estoque?**. O servidor lê a situação **do banco**. Com o estágio da marca ainda `SEPARANDO` (F12 ainda não rodou, ou F6 reabriu) cancela a ocorrência (`QuantidadeFalta = 0`, histórico `CANCELAMENTO`) e apaga a linha (`DELETE` — não `CA`). Depois do sucesso este desktop **relê** o documento e a grade (`recarregarDocumento` + `_fillGridSeparacaoItens`); **não** subtrai `el.quantidade` de `quantidadeSeparacao`. Depois do F12, flag desligada, ocorrência ambígua, autor diverge ou já existe `Conferir` → `[50090] Quebra de estoque nao pode ser apagada pelo carrinho.` Não há `separacao.falta.delete`. F9 de novo revive a mesma ocorrência. Reconferir tudo **não** inclui `QE`. Cancelar o **carrinho** ainda pode gravar `CA`. Este desktop não envia `Situacao = QE` no insert/update. [Falta de estoque](../feature/falta-estoque/README.md). Servidor: regra 30 em `docs/expedicao/regras.md`.
 
 Na UI de exclusão há verificação de modo visualização e confirmação. Separação também verifica `setorPermitido` usando o setor do item selecionado. A validação de setor da conferência está comentada por orientação explícita do projeto; esta revisão não a reativa. Os serviços individuais não repetem a validação de setor.
 
@@ -31,13 +31,15 @@ Os handlers de DELETE devolvem DTOs solicitados, não `OUTPUT DELETED` com a qua
 
 ## Recomposição visual da exclusão
 
-Depois de `remove` concluir, ambos os controllers:
+Linha `QE` na separação: depois do `delete` o controller **não** subtrai da demanda. Relê o documento e a grade (`quantidadeSeparacao` no servidor nunca incluiu a marca).
+
+Scan físico (separação e conferência), depois de `remove` concluir:
 
 1. Removem da grade do carrinho o objeto selecionado `el`.
 2. Buscam a primeira linha da demanda por `CodProduto`, sem unidade ou Item de origem.
-3. Subtraem `el.quantidade` do total dessa linha e limitam o resultado a zero.
+3. Subtraem `el.quantidade` do total dessa linha e limitam o resultado a zero (`quantidadeSeparacaoAposRemover` na separação).
 
-Não há releitura autoritativa dos saldos nessa etapa. O serviço relê o registro antes de apagar, mas retorna `void`: a UI continua usando produto, unidade e quantidade do objeto anterior à confirmação. Se o registro mudou nesse intervalo, pode descontar quantidade ou produto errado. O limite mínimo zero oculta a divergência; não a corrige.
+Não há releitura autoritativa dos saldos nessa etapa do **físico**. O serviço relê o registro antes de apagar, mas retorna `void`: a UI continua usando produto, unidade e quantidade do objeto anterior à confirmação. Se o registro mudou nesse intervalo, pode descontar quantidade ou produto errado. O limite mínimo zero oculta a divergência; não a corrige.
 
 Exemplos aritméticos de risco, não testes executados:
 

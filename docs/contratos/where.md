@@ -69,6 +69,7 @@ Extensão `QueryBuilderExtension.search` gera `LIKE '%termo%'`. Não usar isso e
 | `separar.item.unidade.medida.consulta` | `CodEmpresa` + `CodSepararEstoque` | Documento inteiro. Sem `CodCarrinho`. [Conversão](./conversao-unidade.md) |
 | `conferir.item.unidade.medida.consulta` | `CodEmpresa` + `CodConferir` | Documento inteiro. Sem `CodCarrinho` |
 | `produto.conversao.unidade.consulta` | `Codigo` | `IX_ConversaoUnidadeMedida_Codigo`. Lookup avulso; **não** é o bip do carrinho |
+| `separacao.falta.contexto` | `CodEmpresa`, `CodSepararEstoque`, `Item`, `CodUsuario`, `CodSetorEstoqueUsuario` | Lista estrita, sem SQL cru. `CodSetorEstoqueUsuario` = setor do processo (`0` se não houver). Não mandar o `CodSetorEstoque` do produto |
 
 ## Regras de filtro
 

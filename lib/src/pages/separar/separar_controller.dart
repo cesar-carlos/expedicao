@@ -6,7 +6,6 @@ import 'dart:async';
 
 import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
-import 'package:app_expedicao/src/app/app_helper.dart';
 
 import 'package:get/get.dart';
 import 'package:uuid/uuid.dart';
@@ -46,8 +45,6 @@ import 'package:app_expedicao/src/service/separar_finalizar_service.dart';
 import 'package:app_expedicao/src/model/processo_executavel_model.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_model.dart';
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
-import 'package:app_expedicao/src/model/falta_estoque_feature.dart';
-import 'package:app_expedicao/src/pages/separar/falta_estoque/falta_estoque_dialog_view.dart';
 import 'package:app_expedicao/src/service/separar_services.dart';
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 import 'package:app_expedicao/src/app/app_socket_listen_log.dart';
@@ -169,12 +166,6 @@ class SepararController extends GetxController {
         return KeyEventResult.handled;
       }
 
-      if (event.logicalKey == LogicalKeyboardKey.f8 &&
-          FaltaEstoqueFeature.habilitada) {
-        btnRegistrarFalta();
-        return KeyEventResult.handled;
-      }
-
       if (event.logicalKey == LogicalKeyboardKey.f5) {
         btnAdicionarObservacao();
         return KeyEventResult.handled;
@@ -290,57 +281,14 @@ class SepararController extends GetxController {
     _iniciada = _carrinhoPercurso != null;
   }
 
+  Future<void> recarregarDocumento() => _reloadAfterConnection();
+
   Future<void> pausarSeparacao() async {
     await MessageDialogView.show(
       context: Get.context!,
       message: 'Não implementado!',
       detail: 'Não é possível pausar, funcionalidade não foi implementada.',
     );
-  }
-
-  Future<void> btnRegistrarFalta() async {
-    if (!FaltaEstoqueFeature.habilitada) return;
-
-    if (ExpedicaoSituacaoModel.encerrada(_expedicaoSituacao)) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: '$_expedicaoSituacao!',
-        detail: 'Não é possível registrar falta nesta situação.',
-      );
-      return;
-    }
-
-    final linha = _separarGridController.selectedItem;
-    if (linha == null) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Selecione a linha',
-        detail: 'Selecione a linha do pedido para registrar a falta.',
-      );
-      return;
-    }
-
-    if (!AppHelper.setorPermitido(
-      _processoExecutavel.codSetorEstoque,
-      linha.codSetorEstoque,
-    )) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Setor não permitido',
-        detail: 'Esta linha não pertence ao setor do processo.',
-      );
-      return;
-    }
-
-    final gravou = await FaltaEstoqueDialogView.show(
-      context: Get.context!,
-      linha: linha,
-      codUsuario: _processoExecutavel.codUsuario,
-    );
-
-    if (gravou == true) {
-      await _reloadAfterConnection();
-    }
   }
 
   FutureOr<void> onAdicionarCarrinho() async {

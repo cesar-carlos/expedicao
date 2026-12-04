@@ -74,6 +74,59 @@ void main() {
       expect(valido, isTrue);
     });
 
+    test('recusa QE maior que o restante do pedido', () {
+      final erro = SeparacaoCarrinhoValidacao.inconsistenciaFaltaEstoque(
+        aSeparar: [item(quantidade: 10)],
+        fisico: [item(quantidade: 7)],
+        faltas: [item(quantidade: 4)],
+      );
+
+      expect(erro, isNotNull);
+    });
+
+    test('aceita QE que completa o pedido sem ultrapassar', () {
+      final erro = SeparacaoCarrinhoValidacao.inconsistenciaFaltaEstoque(
+        aSeparar: [item(quantidade: 10)],
+        fisico: [item(quantidade: 7)],
+        faltas: [item(quantidade: 3)],
+      );
+
+      expect(erro, isNull);
+    });
+
+    test('remover QE não altera a quantidade física da demanda', () {
+      expect(
+        SeparacaoCarrinhoValidacao.quantidadeSeparacaoAposRemover(
+          quantidadeSeparacao: 12,
+          quantidadeItem: 16,
+          ehQuebra: true,
+        ),
+        12,
+      );
+    });
+
+    test('remover scan físico abate a quantidade da demanda', () {
+      expect(
+        SeparacaoCarrinhoValidacao.quantidadeSeparacaoAposRemover(
+          quantidadeSeparacao: 12,
+          quantidadeItem: 4,
+          ehQuebra: false,
+        ),
+        8,
+      );
+    });
+
+    test('remover scan maior que o total físico limita a zero', () {
+      expect(
+        SeparacaoCarrinhoValidacao.quantidadeSeparacaoAposRemover(
+          quantidadeSeparacao: 2,
+          quantidadeItem: 5,
+          ehQuebra: false,
+        ),
+        0,
+      );
+    });
+
     test('carrinho vazio é considerado válido', () {
       final valido = SeparacaoCarrinhoValidacao.quantidadeDentroDoPedido(
         separados: [item(quantidade: 10)],

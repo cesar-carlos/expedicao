@@ -28,10 +28,7 @@ void main() {
 
   group('AppHelper.conversaoCodigo', () {
     test('lê CodigoBarras ou Codigo e corta espaço', () {
-      expect(
-        AppHelper.conversaoCodigo({'CodigoBarras': '43174   '}),
-        '43174',
-      );
+      expect(AppHelper.conversaoCodigo({'CodigoBarras': '43174   '}), '43174');
       expect(AppHelper.conversaoCodigo({'Codigo': 43174}), '43174');
       expect(AppHelper.conversaoCodigo({}), isNull);
     });
@@ -53,6 +50,17 @@ void main() {
       expect(AppHelper.setorDefinido(-1), isFalse);
       expect(AppHelper.setorDefinido(1), isTrue);
       expect(AppHelper.setorDefinido(5), isTrue);
+    });
+  });
+
+  group('AppHelper.setorEstoqueUsuario', () {
+    test('manda 0 quando o setor não está definido', () {
+      expect(AppHelper.setorEstoqueUsuario(null), 0);
+      expect(AppHelper.setorEstoqueUsuario(0), 0);
+    });
+
+    test('manda o código quando for maior que zero', () {
+      expect(AppHelper.setorEstoqueUsuario(3), 3);
     });
   });
 

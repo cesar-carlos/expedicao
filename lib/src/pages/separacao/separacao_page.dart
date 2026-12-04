@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:bootstrap_icons/bootstrap_icons.dart';
 
 import 'package:app_expedicao/src/app/app_event_state.dart';
+import 'package:app_expedicao/src/model/falta_estoque_feature.dart';
 import 'package:app_expedicao/src/pages/separacao/separacao_controller.dart';
 import 'package:app_expedicao/src/pages/separacao/widget/indicator_widget.dart';
 import 'package:app_expedicao/src/pages/common/footer_dialog/footer_dialog.dart';
@@ -62,6 +63,21 @@ class SeparacaoPage {
                               width: double.infinity,
                               children: [
                                 ButtonHeadForm(
+                                  title: 'Reabrir Carrinho',
+                                  shortCut: 'F6',
+                                  shortCutActive: controller.canReopenCarrinho,
+                                  onPressed: controller.canReopenCarrinho
+                                      ? controller.onReopenCarrinho
+                                      : null,
+                                  icon: Icon(
+                                    BootstrapIcons.unlock,
+                                    color: controller.canReopenCarrinho
+                                        ? Colors.white
+                                        : Colors.white54,
+                                    size: 33,
+                                  ),
+                                ),
+                                ButtonHeadForm(
                                   title: 'Separar tudo',
                                   shortCut: 'F7',
                                   shortCutActive: true,
@@ -83,6 +99,23 @@ class SeparacaoPage {
                                     size: 33,
                                   ),
                                 ),
+                                if (FaltaEstoqueFeature.habilitada)
+                                  ButtonHeadForm(
+                                    title: 'Registrar falta',
+                                    shortCut: 'F9',
+                                    shortCutActive:
+                                        controller.podeRegistrarFalta,
+                                    onPressed: controller.podeRegistrarFalta
+                                        ? controller.btnRegistrarFalta
+                                        : null,
+                                    icon: Icon(
+                                      BootstrapIcons.exclamation_triangle_fill,
+                                      color: controller.podeRegistrarFalta
+                                          ? Colors.white
+                                          : Colors.white54,
+                                      size: 33,
+                                    ),
+                                  ),
                                 ButtonHeadForm(
                                   title: 'Recuperar Itens',
                                   shortCut: 'F11',
@@ -91,21 +124,6 @@ class SeparacaoPage {
                                   icon: const Icon(
                                     BootstrapIcons.recycle,
                                     color: Colors.white,
-                                    size: 33,
-                                  ),
-                                ),
-                                ButtonHeadForm(
-                                  title: 'Reabrir Carrinho',
-                                  shortCut: 'F6',
-                                  shortCutActive: controller.canReopenCarrinho,
-                                  onPressed: controller.canReopenCarrinho
-                                      ? controller.onReopenCarrinho
-                                      : null,
-                                  icon: Icon(
-                                    BootstrapIcons.unlock,
-                                    color: controller.canReopenCarrinho
-                                        ? Colors.white
-                                        : Colors.white54,
                                     size: 33,
                                   ),
                                 ),

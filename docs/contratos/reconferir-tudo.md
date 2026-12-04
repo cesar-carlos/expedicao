@@ -13,13 +13,15 @@ Reconferir tudo também não executa `addAll`, não repõe quantidades automatic
 | Etapa | Separação | Conferência |
 | --- | --- | --- |
 | Entrada | `SeparacaoController.onReconferirTudo` | `ConferenciaController.onReconferirTudo` |
-| Bloqueios de UI | `_processando`, modo visualização, quantidade da grade do carrinho igual a zero, identificação | Equivalentes |
+| Bloqueios de UI | `_processando`, modo visualização, **sem itens físicos** na grade (só `QE` não habilita), identificação | Equivalentes (quantidade da grade igual a zero) |
 | Seleção para excluir | View de itens separados por empresa/documento/percurso/estágio, `allRows` | Tabela de itens conferidos por empresa/documento/percurso/estágio CO, `allRows` |
-| Filtro de situação/setor no serviço | Não há | Não há |
-| Gravação | `separacao.item.delete`, lista de DTOs | `conferencia.item.delete`, lista de DTOs |
-| Depois do sucesso | Zera QuantidadeSeparacao da primeira linha encontrada por produto e limpa toda a grade do carrinho | Zera QuantidadeConferida da primeira linha por produto, limpa grade do carrinho e destaque |
+| Filtro de situação/setor no serviço | **Exclui `QE`** (`isQuebra`). Sem filtro de setor | Não há |
+| Gravação | `separacao.item.delete`, lista **sem** `QE` | `conferencia.item.delete`, lista de DTOs |
+| Depois do sucesso | Zera `QuantidadeSeparacao` só dos produtos que tinham scan físico neste carrinho; **mantém** as linhas `QE` na grade | Zera QuantidadeConferida da primeira linha por produto, limpa grade do carrinho e destaque |
 
-A seleção não restringe a SP/CF: linhas CA ou FN retornadas pela consulta também entram na lista. A grade é usada para decidir se a ação pode começar e quais produtos zerar visualmente; a lista enviada ao servidor vem de outra leitura. São snapshots diferentes.
+A seleção de separação **não** manda `QE` no lote. Linhas CA ou FN retornadas pela consulta ainda entram. A grade decide se a ação pode começar (precisa haver físico) e quais produtos zerar; a lista enviada ao servidor é outra leitura, já sem `QE`. São snapshots diferentes.
+
+Marca `QE`: reconferir tudo **não** cancela a falta. A exclusão é só a lixeira da linha (`separacao.item.delete`) com o carrinho ainda `SEPARANDO`. Não zerar `QuantidadeSeparacao` pela quantidade da `QE` — a marca nunca entrou no físico. [Excluir item](./excluir-cancelar-item.md), [falta de estoque](../feature/falta-estoque/README.md).
 
 ## Fronteira de gravação no servidor
 
@@ -66,7 +68,7 @@ O teste de soma zero da grade também não comprova ausência de registros. Se q
 ## Concorrência: limpar o quê e até quando?
 
 - Os serviços de remoção em lote não revalidam que o estágio é a última utilização do carrinho antes da exclusão. As verificações de visualização usam estado da tela; não são uma condição SQL atômica.
-- Um segundo coletor pode inserir após a seleção. O novo Item não integra o lote, mas o primeiro coletor limpa toda a grade local após o sucesso, podendo ocultar uma linha que permanece gravada.
+- Um segundo coletor pode inserir após a seleção. O novo Item não integra o lote, mas o primeiro coletor remove da grade local os scans físicos após o sucesso (as linhas `QE` permanecem), podendo ocultar um scan que continua gravado.
 - Repetir `removeAllItensCart` consulta de novo e pode incluir bipagens posteriores à intenção original. Retomar uma operação interrompida e pedir uma nova limpeza não são a mesma decisão.
 - Como o DELETE usa apenas a chave e o servidor gera Item com MAX + 1, reutilização de uma chave excluída pode fazer um pedido atrasado atingir outra linha. Uma nova leitura e bloqueio local não eliminam essa corrida.
 - Falha no meio do loop pode impedir os broadcasts previstos para o lote; não presumir que o segundo coletor recebeu toda exclusão confirmada.

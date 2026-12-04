@@ -175,38 +175,53 @@ class SeparacaoCarrinhoGridSource extends DataGridSource {
               ),
               DataGridCell<Widget>(
                 columnName: 'actions',
-                value:
-                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  IconButton(
-                    onPressed: () {
-                      controller.onEditItem(this, i);
-                    },
-                    icon: const Icon(
-                      size: 17,
-                      Icons.edit,
-                      color: Colors.blue,
-                    ),
-                  ),
-                  const SizedBox(
-                    width: 10,
-                    child: VerticalDivider(
-                      color: Colors.grey,
-                      thickness: 0.5,
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () {
-                      controller.onRemoveItem(this, i);
-                    },
-                    icon: const Icon(
-                      size: 17,
-                      Icons.delete,
-                      color: Colors.red,
-                    ),
-                  ),
-                ]),
+                value: _actions(i),
               ),
             ]);
+  }
+
+  Widget _actions(ExpedicaSeparacaoItemConsultaModel i) {
+    final deleteButton = IconButton(
+      onPressed: () {
+        controller.onRemoveItem(this, i);
+      },
+      icon: const Icon(
+        size: 17,
+        Icons.delete,
+        color: Colors.red,
+      ),
+    );
+
+    if (ExpedicaoItemSituacaoModel.isQuebra(i.situacao)) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [deleteButton],
+      );
+    }
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        IconButton(
+          onPressed: () {
+            controller.onEditItem(this, i);
+          },
+          icon: const Icon(
+            size: 17,
+            Icons.edit,
+            color: Colors.blue,
+          ),
+        ),
+        const SizedBox(
+          width: 10,
+          child: VerticalDivider(
+            color: Colors.grey,
+            thickness: 0.5,
+          ),
+        ),
+        deleteButton,
+      ],
+    );
   }
 
   @override

@@ -81,4 +81,4 @@ Carrinho, separação e conferência usam Socket.IO. `/expedicao/separacao` e `/
 
 ## Falta de estoque (HTTP — este desktop não consome)
 
-Prefixo `/expedicao/falta-estoque` (`/token`, `/permissoes`, `/contexto`, `/registros`, `/scans`, `/vinculos`) é teste interno da API. Este desktop usa `separacao.falta.contexto` e `separacao.falta.registro` no Socket. Não misturar com `AppClientHttp.ping` nem com `separacao.item`. Detalhe: [implementação](../feature/falta-estoque/implementacao.md).
+Prefixo `/expedicao/falta-estoque` (`/token`, `/permissoes`, `/contexto`, `/registros`, `/scans`, `/vinculos`) é teste interno da API. Este desktop usa `separacao.falta.contexto` e `separacao.falta.registro` no Socket. Excluir a marca `QE` com o carrinho aberto é `separacao.item.delete`, não HTTP. Não misturar com `AppClientHttp.ping`. Detalhe: [implementação](../feature/falta-estoque/implementacao.md).

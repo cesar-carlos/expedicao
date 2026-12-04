@@ -9,6 +9,8 @@ class ExpedicaoSeparacaoFaltaRegistroModel {
   final String revisaoEsperada;
   final String motivo;
   final int codUsuario;
+  final int codSetorEstoqueUsuario;
+  final String sessionId;
 
   ExpedicaoSeparacaoFaltaRegistroModel({
     required this.codEmpresa,
@@ -19,6 +21,8 @@ class ExpedicaoSeparacaoFaltaRegistroModel {
     required this.revisaoEsperada,
     required this.motivo,
     required this.codUsuario,
+    required this.codSetorEstoqueUsuario,
+    required this.sessionId,
   });
 
   Map<String, dynamic> toJson() {
@@ -31,6 +35,8 @@ class ExpedicaoSeparacaoFaltaRegistroModel {
       'RevisaoEsperada': revisaoEsperada,
       'Motivo': motivo,
       'CodUsuario': codUsuario,
+      'CodSetorEstoqueUsuario': codSetorEstoqueUsuario,
+      'SessionId': sessionId,
     };
   }
 }

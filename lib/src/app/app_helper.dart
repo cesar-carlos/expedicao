@@ -171,6 +171,11 @@ class AppHelper {
     return setor != null && setor > 0;
   }
 
+  /// Wire value for Socket `CodSetorEstoqueUsuario`. `null` / `<= 0` → `0`.
+  static int setorEstoqueUsuario(int? setor) {
+    return setorDefinido(setor) ? setor! : 0;
+  }
+
   /// Whether the user may operate the item by sector.
   ///
   /// Returns true if either side is undefined (`null` or `<= 0`), or both

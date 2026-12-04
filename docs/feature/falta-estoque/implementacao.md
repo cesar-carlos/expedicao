@@ -1,96 +1,108 @@
 # Implementação no coletor — falta de estoque
 
-Pontos levantados em 2026-12-01 e alinhados à resposta do servidor no mesmo dia. Contrato Socket **publicado para build de teste**. Modal na separação ligado só em debug / `--dart-define=FALTA_ESTOQUE_TESTE=true`. **Não** ligar na versão distribuída ao cliente.
+O que **já está** neste desktop de teste e o que ainda falta. Regras: [regras.md](./regras.md). Contrato Socket: [ajustes-servidor-socket.md](./ajustes-servidor-socket.md). Envelope e erros: [consultas](../../contratos/consultas.md), [erros](../../contratos/erros.md).
 
-Regras: [regras.md](./regras.md). Contratos vigentes deste app: [consulta HTTP](../../contratos/consulta-http.md), [consultas Socket](../../contratos/consultas.md), [erros](../../contratos/erros.md).
+Modal **Registrar falta** (F9) no carrinho da separação, só em debug ou `--dart-define=FALTA_ESTOQUE_TESTE=true`. **Não** ligar na versão distribuída ao cliente. Não emular `QE` no insert/update de `separacao.item`. Excluir a marca: lixeira (`separacao.item.delete`) com o carrinho aberto.
 
-## O que este app já cumpre (sem a feature)
+Revisão: 2026-12-02 (lixeira da `QE` no desktop de teste: confirmação, sem desconto no físico, relê; reconferir não apaga a marca).
 
-| Ponto do servidor | Neste desktop |
+## O que já está neste desktop
+
+| Ponto | Onde |
 | --- | --- |
-| Não lançar falta com `separacao.item` / `QE` | Não há `'QE'` no Dart |
-| Não criar `Conferir` no Flutter | `addConferir` comentado (`SepararFinalizarService`) |
-| `conferir.item.consulta` com `CodCarrinho` | `ConferirConsultaServices` manda o campo |
-| Lista vazia ≠ conferência completa | Não usar `every()` em lista vazia como “tudo conferido” |
-| Handshake Socket sem token de falta | `handshakeAuth` nulo; falta usa os mesmos eventos Socket, com `CodUsuario` |
+| Gate de teste | `FaltaEstoqueFeature.habilitada` (`kDebugMode` ou `FALTA_ESTOQUE_TESTE`) |
+| Botão + F9 no carrinho | `SeparacaoPage` / `SeparacaoController.btnRegistrarFalta` |
+| Modal: código, produto, saldos, quantidade, observação | `FaltaEstoqueDialogView` |
+| F12 confirma, ESC fecha (sem badge de F12) | `FaltaEstoqueDialogController.handleKeyEvent` |
+| Lookup do item na lista + bind de setor | `FaltaEstoqueItemLookup` / `AppHelper.setorPermitido` |
+| Contexto + registro Socket | `SeparacaoFaltaEstoqueService` → `SeparacaoFaltaRepository` |
+| `SessionId` na Mutation | `AppSocketConfig.sessionId` (igual aos scans `SP`) |
+| Retry com o mesmo UUID; `[50092]` gera UUID novo | `SeparacaoFaltaEstoqueService` |
+| Teto no modal (`falta ≤ pedida − separado`) | `FaltaEstoqueQuantidade.cabeNaLinha` |
+| Teto no scan e no F12 do carrinho | `SeparacaoController` / `SeparacaoCarrinhoValidacao.inconsistenciaFaltaEstoque` |
+| Relê documento e grade depois do sucesso | `SepararController.recarregarDocumento` + `_fillGridSeparacaoItens` |
+| Não criar `Conferir` no Flutter | `addConferir` comentado |
+| Situação `QE` | `ExpedicaoItemSituacaoModel.quebraEstoque` / `isQuebra` |
+| `SEPARADO PARCIAL` / `PENDENCIA ESTOQUE` | `ExpedicaoSituacaoModel`; faixa indigo / deepOrange; `fechadaComFalta` bloqueia novo carrinho |
+| Cancelar / reconferir **não** manda `CA` nem `delete` em `QE` | `SeparacaoCancelarItemService` / `SeparacaoReabrirItemService` / `SeparacaoRemoverItemService.removeAllItensCart` |
+| Lixeira da linha `QE` | Confirmação **Excluir falta de estoque?**; `SeparacaoRemoverItemService.remove` → `separacao.item.delete`; `quantidadeSeparacaoAposRemover` (não desconta o físico); relê documento e grade. Sem lápis na linha. Sem evento `separacao.falta.delete` |
 
-Manter isso. Não “preparar” a feature emulando no Socket.
+Handshake Socket **sem** token. HTTP da falta **não** entra em `AppClientHttp` (só `GET /health`).
 
-## O que não fazer
+## Tela (build de teste)
 
-1. Botão “Registrar falta” na APK / instalador de cliente.
-2. `separacao.item.insert` ou `update` com `Situacao = QE`.
-3. Fabricar vínculo scan↔linha (`Item` de `ItemSeparacaoEstoque` é o scan ou a marca `QE`, não a linha pedida).
-4. Enviar destinatário, lista de permissões, senha, token ou atestado de venda. `CodUsuario` **sim** (mesmo do processo).
-5. Tratar “o evento existe” ou emissão de `/token` HTTP como “feature pronta”.
-6. Gerar UUID novo a cada retry. Timeout **não** prova rollback.
-7. Somar faltas no `[50092]`. Recarregar `separacao.falta.contexto` e pedir de novo ao operador.
-8. Converter `SEPARADO PARCIAL` / `PENDENCIA ESTOQUE` em `SEPARADO` / `CONFERIDO`.
-9. Inserir scan das unidades faltantes para “fechar” a conferência.
-10. Usar `POST /scans` para quantidade faltante (é scan **físico** atômico; escritor único — não mandar o mesmo scan também no Socket).
-11. Detectar suporte por versão inventada. Sem flags no servidor: `[NOT_FOUND]`; fluxos legados continuam.
+1. No **carrinho da separação**, botão **Registrar falta** (F9, com badge). Desligado se o carrinho estiver em visualização ou a separação `encerrada` (`SEPARADO`, `SEPARADO PARCIAL`, `PENDENCIA ESTOQUE`, `CANCELADA`).
+2. Modal: código do item (item da separação, produto ou barras). Só segue se existir na lista e passar no bind de setor.
+3. Depois da validação: **código + nome** do produto. Sem linha de Item / UN / Local.
+4. Saldos do contexto: `Pedida · Separada · Falta`.
+5. Quantidade faltando (pode ser parcial; sugere o restante) e observação (motivo, 1–1000).
+6. Confirmar: um envio, sem duplo toque. Sucesso só após a resposta. F12 confirma, ESC fecha.
+7. Depois: relê consultas. `QE` pode aparecer no carrinho; **não** soma no físico.
+8. Lixeira da `QE` com o carrinho ainda `SEPARANDO`: confirmação **Excluir falta de estoque?**, `separacao.item.delete`, relê documento e grade. Não desconta o físico. Depois do F12 a lixeira continua `[50090]`. F9 de novo revive a mesma ocorrência. Reconferir tudo deixa a `QE` no carrinho.
 
-## Contrato Socket publicado (build de teste)
+## Contrato Socket (o que este app manda)
 
-Envelope legado. Canal `${socket.id} <evento>`. Sem JWT. Detalhe: [ajustes-servidor-socket.md](./ajustes-servidor-socket.md).
+Envelope legado. Canal `${socket.id} <evento>`. Sem JWT.
 
 | Evento | Papel | Coletor |
 | --- | --- | --- |
-| `separacao.falta.contexto` | `Where` → `Revisao`, saldos, produto/unidade/local | `queryMapped`. Where: `CodEmpresa`, `CodSepararEstoque`, `Item`, `CodUsuario` |
+| `separacao.falta.contexto` | `Where` → `Revisao`, saldos, produto | `queryMapped`. Where: `CodEmpresa`, `CodSepararEstoque`, `Item`, `CodUsuario`, `CodSetorEstoqueUsuario` |
 | `separacao.falta.registro` | Um objeto em `Mutation` | `mutateMapped`. Servidor grava ocorrência + `QE` no mesmo commit |
-| HTTP `/token` `/registros` | Teste interno da API | **Não** usar neste desktop |
+| `separacao.item.delete` (linha `QE`) | Lixeira do carrinho | Mesmo evento do scan. Servidor lê a situação no banco: estágio `SEPARANDO` cancela ocorrência + `DELETE` da marca; depois do F12 → `[50090]`. Flag desligada também `[50090]`. Sem `separacao.falta.delete` |
+| HTTP `/token` `/registros` | Teste interno da API | **Não** usar |
 | `POST /scans` | Scan físico + vínculo | Desligado; não usar para falta |
 
 Quantidades: **string** decimal (`"3.0000"`), até 14 + 4 casas, sem vírgula/expoente.
 
-Registro: `CodEmpresa`, `CodSepararEstoque`, `Item` (5 dígitos), `Operacao` (UUID), `Total`, `RevisaoEsperada`, `Motivo` (1–1000), `CodUsuario`. Campos extras recusados (`[INVALID_PAYLOAD]`).
+Registro: `CodEmpresa`, `CodSepararEstoque`, `Item` (5 dígitos), `Operacao` (UUID), `Total`, `RevisaoEsperada`, `Motivo` (1–1000), `CodUsuario`, `CodSetorEstoqueUsuario`, `SessionId` (sessão do operador). Sem `SessionId` o servidor usa `Session` do envelope; sem os dois → `[INVALID_PAYLOAD]`. Não enviar `Situacao`, `QE` nem o `CodSetorEstoque` do produto.
 
-Erros: `[50090]` permissão/estágio/`QE` no item; `[50091]` UUID divergente ou excesso; `[50092]` revisão mudou (recarregar); `[NOT_FOUND]` flag desligada.
+Erros na UI: `AppError.display` / `MessageDialogView.showError`. `[50092]` recarrega o contexto e pede de novo; **não** soma. `[50090]` permissão/estágio/já tem ocorrência/`QE` no insert/update, ou lixeira depois do F12 / flag desligada / ocorrência ambígua / autor diverge. `[50091]` UUID divergente ou excesso; `[NOT_FOUND]` flag desligada no par `separacao.falta.*`.
 
-HTTP da falta **não** entra em `AppClientHttp`. Este desktop hoje só usa HTTP em `GET /health`.
+## O que não fazer
 
-## Lacunas deste código se o servidor já gravar falta
+1. Botão “Registrar falta” na APK / instalador de cliente.
+2. `separacao.item.insert` ou `update` com `Situacao = QE`. Excluir a marca é o `delete` legado, não insert/update.
+3. Fabricar vínculo scan↔linha (`Item` de `ItemSeparacaoEstoque` é o scan ou a marca `QE`, não a linha pedida).
+4. Enviar destinatário, permissões, senha, token ou atestado. `CodUsuario` e `SessionId` **sim**.
+5. Tratar “o evento existe” ou `/token` HTTP como “feature pronta”.
+6. Gerar UUID novo a cada retry. Timeout **não** prova rollback.
+7. Somar faltas no `[50092]`.
+8. Converter `SEPARADO PARCIAL` / `PENDENCIA ESTOQUE` em `SEPARADO` / `CONFERIDO`.
+9. Inserir scan das unidades faltantes para “fechar” a conferência.
+10. Usar `POST /scans` para quantidade faltante.
+11. Filtrar `QE` no F12 do lote `FN` para “ajudar”; o servidor preserva.
+12. Inventar `separacao.falta.delete` ou mandar `CA` na `QE` para “limpar” a falta. Exclusão = lixeira (`separacao.item.delete`) com o carrinho aberto; o servidor faz `DELETE`.
+13. Subtrair a quantidade da `QE` de `quantidadeSeparacao` da demanda ao excluir: a marca **não** entra no físico. A lixeira já usa `quantidadeSeparacaoAposRemover`.
 
-O listen e a grade atuais **não** conhecem o alfabeto novo. Se um servidor de teste devolver essas situações, o app não quebra o Socket, mas a UI fica incompleta.
+## Lacunas que ainda valem
 
-| Ponto | Hoje | Risco |
+O Socket não quebra se o servidor devolver o alfabeto novo. Falta o que está abaixo.
+
+| Ponto | Hoje | Risco / pendência |
 | --- | --- | --- |
-| `ExpedicaoItemSituacaoModel` | Sem `QE` | Marca sem descrição; F12/cancelar não devem transformar `QE` em `FN`/`CA` — o servidor recusa, mas a tela pode tentar |
-| `ExpedicaoSituacaoModel` | Sem `SEPARADO PARCIAL` / `PENDENCIA ESTOQUE` | Faixa mostra o texto cru; `colorIndicator` cai no default (laranja) |
-| Comparar só `== SEPARADO` | Finalizar, recusar ação, cor verde | Documento parcial parece “ainda aberto” ou a ação segue quando o servidor já fechou parcial |
-| `docs/contratos/erros.md` | `[50090]` / `[50091]` / `[50092]` / `[NOT_FOUND]` documentados | O Dart ainda não trata esses prefixos na UI da falta |
-| `separar.progresso` / resumo | Este app **não** emite `separar.progresso.consulta` | Totais na tela são da grade local; `QE` não deve somar no físico |
+| `QuantidadeFaltaEstoque` em `separar.item.consulta` | `ExpedicaoSepararItemConsultaModel` **não** mapeia | Teto no modal e no F12 usa grade local + linhas `QE`, não a coluna |
+| `separar.progresso.consulta` | Este app **não** emite | Totais na tela são da grade; servidor também devolve `QuantidadeItensFaltaEstoque` |
+| F12 com ocorrência **ativa** (regra 33) | Lote `FN` como hoje | Documento pode permanecer `SEPARANDO` **sem** `[50090]` e **sem** `Conferir`. Ocorrência cancelada (lixeira) volta ao F12 legado. Não tratar silêncio como fechamento |
+| Conferência | Continua só com físico | Falta total não deve abrir conferência vazia; `[50014]` já recusa carrinho sem `ItemConferir` |
+| Homologação neste repo | Não executada | Aceite 7+3, falta total, duplo toque, dois operadores: nenhum cenário rodou aqui |
+| V000010 | Rascunho no servidor | Sem o pacote, 7+3 com `QE` **não fecha**. O agente Flutter **não** aplica migração |
 
-`aplicarSituacao` grava a string que veio no listen. **Não** traduzir para `SEPARADO`. Quando implementar, acrescentar constantes e rótulos; tratar desconhecido como incompatível, não como concluído.
+`aplicarSituacao` grava a string do listen. **Não** traduzir para `SEPARADO`. Desconhecido = incompatível, não concluído.
 
-## Pontos para a implementação futura (primeira entrega)
-
-Ordem sugerida, só após contrato **liberado**:
-
-1. Modelos: `QE`, `SEPARADO PARCIAL`, `PENDENCIA ESTOQUE`. Display separado de físico e falta. Não reusar `NÃO LOCALIZADO`.
-2. `queryMapped` / `mutateMapped` nos eventos `separacao.falta.*` (mesmo `AppSocketConfig`). Guardar UUID + conteúdo da operação em trânsito (retry). Sem fila offline nesta entrega.
-3. UI na **separação** (linha do pedido, não no scan do carrinho): modal com total + motivo. F12 confirma, ESC fecha. Impedir duplo toque.
-4. `[50092]`: recarregar contexto e mostrar estado novo; o operador confirma de novo.
-5. Depois do sucesso: reler consulta Socket (`separacao.item.consulta` / documento). Não depender de listen novo — o servidor **não** emite `separacao.item.insert.listen` neste comando.
-6. Conferência: continuar só com físico. Carrinho sem `ItemConferir` já recusa `[50014]`; falta total não deve abrir conferência vazia.
-7. F12 do carrinho: lote `FN` como hoje. Não filtrar `QE` no cliente para “ajudar”; o servidor preserva.
-8. Erros: `AppError.display` / prefixos. Documentar `[50090]` / `[50091]` / `[50092]` / `[NOT_FOUND]` em [erros](../../contratos/erros.md) quando o código tratar.
-9. Gate: flag/build de teste interno, **desligada** no instalador de cliente. Sem o toggle no servidor, `[NOT_FOUND]` e UI ocultada.
-
-Fora desta lista: correção da ocorrência, histórico paginado, `/scans` como escritor do picking, atendimento posterior.
-
-## Homologação (ainda não executada neste repo)
-
-O servidor lista aceite dos coletores em `docs/socket/falta-estoque-cliente.md` (7+3, falta total, duplo toque, 409, dois operadores, venda reduzida, sem atendimento posterior). Nenhum cenário rodou neste desktop.
-
-Dependência SQL: sem V000010, 7+3 com `QE` **não fecha**. O agente Flutter **não** aplica migração.
-
-## Código relacionado (legado, não é a feature)
+## Código
 
 | Papel | Dart |
 | --- | --- |
-| Situação do documento | `ExpedicaoSituacaoModel` |
-| Situação do item | `ExpedicaoItemSituacaoModel` |
-| Finalizar separação (não cria Conferir) | `SepararFinalizarService` |
-| Itens a conferir com `CodCarrinho` | `ConferirConsultaServices` |
+| Gate | `FaltaEstoqueFeature` |
+| Situação do documento | `ExpedicaoSituacaoModel` (`separadoParcial`, `pendenciaEstoque`, `fechadaComFalta`) |
+| Situação do item | `ExpedicaoItemSituacaoModel` (`quebraEstoque`, `isQuebra`) |
+| Lookup + setor | `FaltaEstoqueItemLookup` / `AppHelper.setorPermitido` |
+| Quantidades / teto | `FaltaEstoqueQuantidade` |
+| Modal | `FaltaEstoqueDialogView` / `FaltaEstoqueDialogController` |
+| Socket | `SeparacaoFaltaRepository` / `SeparacaoFaltaEstoqueService` |
+| Validação no salvar | `SeparacaoCarrinhoValidacao.inconsistenciaFaltaEstoque` |
+| Excluir `QE` sem descontar físico | `SeparacaoCarrinhoValidacao.quantidadeSeparacaoAposRemover` |
+| Lixeira / reconferir | `SeparacaoRemoverItemService.remove` (inclui `QE`); `removeAllItensCart` **exclui** `QE` |
+| Grade: só lixeira na `QE` | `SeparacaoCarrinhoGridSource._actions` |
+| Finalizar (não cria Conferir) | `SepararFinalizarService` |
 | HTTP atual | `AppClientHttp.ping` → `/health` |

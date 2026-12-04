@@ -76,13 +76,13 @@ Resposta: `Session`, `ResponseIn`, `Mutation`. Em seguida o servidor emite `*.li
 
 `Mutation` vazia: vários handlers respondem `Mutation: []` sem gravar.
 
-`separacao.item.insert` / `update` com `Situacao = QE` **não** é contrato. O servidor recusa `[50090]`. Falta: `separacao.falta.contexto` + `separacao.falta.registro` (transação SERIALIZABLE, não o CRUD autocommit). [Consultas](./consultas.md), [erros](./erros.md).
+`separacao.item.insert` / `update` com `Situacao = QE` **não** é contrato. O servidor recusa `[50090]`. Registro da falta: `separacao.falta.contexto` + `separacao.falta.registro` (transação SERIALIZABLE, não o CRUD autocommit). Exclusão da marca com o carrinho ainda `SEPARANDO`: o mesmo `separacao.item.delete` (o servidor lê a situação no banco e também usa SERIALIZABLE). Depois do F12 continua `[50090]`. Não há `separacao.falta.delete`. [Consultas](./consultas.md), [erros](./erros.md), [excluir item](./excluir-cancelar-item.md).
 
 ### Repetição e resultado incerto
 
 O dedup do servidor cobre apenas `*.consulta` iguais no mesmo socket (evento, `Where`, página e ordem). Cada UUID recebe a resposta. **Não cobre mutações**; `ResponseIn` correlaciona a resposta, não é chave de idempotência.
 
-As gravações **legadas** são autocommit. Lote em `Mutation` não garante transação única; cancelar estágio e cancelar itens são commits distintos (regras 8 e 16 do servidor). Não enviar `transacao: true` como se já estivesse implementado. Exceção: `separacao.falta.registro` já usa transação SERIALIZABLE no servidor.
+As gravações **legadas** são autocommit. Lote em `Mutation` não garante transação única; cancelar estágio e cancelar itens são commits distintos (regras 8 e 16 do servidor). Não enviar `transacao: true` como se já estivesse implementado. Exceção: `separacao.falta.registro` e a exclusão da `QE` via `separacao.item.delete` já usam transação SERIALIZABLE no servidor.
 
 Revisão do código do servidor: [concorrência e idempotência](./concorrencia-idempotencia.md). `Session`, `SessionId`, `ResponseIn` e `RequestId` não são chaves duráveis de execução única. O dedup de consultas não se aplica às mutações nem a dois coletores; mesmo uma resposta de erro pode ocorrer após commits, durante o refresh.
 

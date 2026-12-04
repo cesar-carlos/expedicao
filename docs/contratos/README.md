@@ -14,9 +14,9 @@ Fonte no servidor: `D:\Developer\Node\data7-api-pix Campo\docs\contratos`. Comun
 4. [Consultas](./consultas.md) — eventos `*.consulta` / `*.select` / `*.listen` usados aqui
 5. [Conversão de unidade](./conversao-unidade.md) — `Codigo` no banco, `CodigoBarras` no JSON; carga do documento; bip
 6. [Listen da situação](./listen-situacao.md) — inventário de todos os `*.listen`; insert/quantidade `allEvent: false`; faixa `allEvent: true`
-7. [Proteções do servidor](./protecoes-servidor.md) — já no ar; emergência **já neste desktop**; ainda não. Fonte: `docs/socket/protecoes-cliente.md`. Regras 26–27. Falta de estoque (28–32) **não** é proteção de lista: [feature](../feature/falta-estoque/README.md)
+7. [Proteções do servidor](./protecoes-servidor.md) — já no ar; emergência **já neste desktop**; ainda não. Fonte: `docs/socket/protecoes-cliente.md`. Regras 26–27. Falta de estoque (28–33) **não** é proteção de lista: [feature](../feature/falta-estoque/README.md)
 8. [Chave de Item](./item-chave.md) — `itemSequenceKey` / `sameGridItem`; excluir e separar/conferir tudo
-9. [Setor de estoque](./setor-estoque.md) — separação `CodSetorEstoque`; conferência `CodSetorConferencia`; `null`/`0` libera
+9. [Setor de estoque](./setor-estoque.md) — bind `CodSetorEstoque` usuário × produto (conferência: `CodSetorConferencia`); só se os dois forem `> 0`; `null`/`0` libera. Vale no scan, excluir e registrar falta
 10. [Recuperar carrinho](./recuperar-carrinho.md) — F11 tela inicial (último estágio cancelado) vs F11 no carrinho (penúltimo)
 11. [Agrupar carrinho](./agrupar-carrinho.md) — F6 destino / F7 assistente; só conferência; não move item
 12. [Modais](./modais.md) — `Navigator.pop` / `DialogCloseGuard`; `Get.back()` não fecha loading
@@ -48,7 +48,7 @@ Fonte no servidor: `D:\Developer\Node\data7-api-pix Campo\docs\contratos`. Comun
 | Situação + `allEvent` | `lib/src/app/app_socket_listen_log.dart`, `aplicarSituacao` em `SepararController` / `ConferirController` |
 | `Item` `00001` vs `1` | `lib/src/app/app_helper.dart` (`itemSequenceKey`, `sameGridItem`) |
 | Conversão `Codigo` | `AppHelper.conversaoCodigo` / `sameBarCode`; `_itemUnids` no grid |
-| Setor estoque / conferência | `AppHelper.setorPermitido`; usuário `codSetorEstoque` ou `codSetorConferencia` |
+| Setor estoque / conferência | `AppHelper.setorPermitido`; usuário `codSetorEstoque` ou `codSetorConferencia` × item `codSetorEstoque`; falta: `FaltaEstoqueItemLookup` |
 | Recuperar carrinho / itens | `SeparacaoAdicionarItemService.addRecuperados`; F11 tela vs F11 no carrinho |
 | Agrupar carrinho | `CarrinhoPercursoEstagioAgruparService`; F6 destino, F7 assistente |
 | Fechar modal | `lib/src/app/app_dialog_close.dart` — não usar `Get.back()` no loading |
@@ -66,4 +66,4 @@ Fonte no servidor: `D:\Developer\Node\data7-api-pix Campo\docs\contratos`. Comun
 
 A conexão **não** exige token (regra 26). HTTP e Socket.IO aceitam qualquer origem. Não preencher `handshakeAuth` até o servidor migrar. Emergência: [proteções](./protecoes-servidor.md).
 
-Revisão de contratos: 2026-12-01 contra `docs/contratos/` e `docs/expedicao/erros.md` do servidor. Envelope (`Where` lista, página 1500, Socket JSON string, HTTP login/health) **alinhado**. Inclusões: `[50090]` / `[50091]` / `[50092]`, par Socket `separacao.falta.*` (build de teste), HTTP `/expedicao/falta-estoque` **não** é este desktop, `separacao.item` não lança falta. Plano de feature **não** é contrato: [falta-estoque](../feature/falta-estoque/README.md).
+Revisão de contratos: 2026-12-02 contra `docs/contratos/` e `docs/expedicao/erros.md` do servidor. Envelope (`Where` lista, página 1500, Socket JSON string, HTTP login/health) **alinhado**. Inclusões: `[50090]` / `[50091]` / `[50092]`, par Socket `separacao.falta.*` (build de teste; `Mutation.SessionId` da sessão do operador), HTTP `/expedicao/falta-estoque` **não** é este desktop, `separacao.item` não lança falta, lixeira (`separacao.item.delete`) cancela `QE` só com o carrinho ainda `SEPARANDO` (o coletor confirma, relê e não desconta o físico; reconferir não apaga a marca), regra 33 (F12 com ocorrência **ativa** não gera `Conferir` enquanto a procedure exigir `EM SEPARACAO`). Plano de feature **não** é contrato: [falta-estoque](../feature/falta-estoque/README.md).

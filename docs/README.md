@@ -12,9 +12,9 @@ Achados incorporados:
 
 - [Erros após gravação](./contratos/erros-pos-gravacao.md): distinção entre commit no banco e confirmação no app; classificação incompleta de erro individual, limites dos testes existentes e proposta de reconciliação conservadora. Sem mudança funcional nesta revisão.
 
-- [Excluir/cancelar item](./contratos/excluir-cancelar-item.md): desconto da quantidade antiga na primeira linha do produto, ausência de controle de versão e lacuna de classificação de erro após commit individual. Revisão documental, sem implementação ou teste real.
+- [Excluir/cancelar item](./contratos/excluir-cancelar-item.md): desconto da quantidade antiga na primeira linha do produto no scan físico; linha `QE` relê o documento e não desconta o físico. Ausência de controle de versão e lacuna de classificação de erro após commit individual.
 
-- [Reconferir tudo](./contratos/reconferir-tudo.md): exclusão física em vez de CA, zeragem visual indevida, limites da recuperação parcial e risco de apagar bipagens posteriores na repetição. Revisão estática; propostas não implementadas.
+- [Reconferir tudo](./contratos/reconferir-tudo.md): exclusão física em vez de CA; `QE` **não** entra no lote da separação. Zeragem visual indevida no físico, limites da recuperação parcial e risco de apagar bipagens posteriores na repetição.
 
 - [Separar tudo / conferir tudo](./contratos/separar-conferir-tudo.md): abatimento repetido da quantidade ativa por linha, mistura de unidades, concentração do total na primeira linha do produto e diferenças de escopo na conferência. Revisão estática; correções propostas, sem execução real.
 
@@ -45,7 +45,7 @@ Leia nesta ordem:
 7. [Listen da situação](./contratos/listen-situacao.md) — inventário dos listens (separação, conferência e binds sem tela)
 8. [Proteções do servidor](./contratos/protecoes-servidor.md) — já no ar; emergência **já neste desktop**; ainda não (regras 26–27)
 9. [Chave de Item](./contratos/item-chave.md) — `00001` na tabela, `1` na grade; excluir / separar tudo / conferir tudo
-10. [Setor de estoque](./contratos/setor-estoque.md) — separação usa `CodSetorEstoque`; conferência usa `CodSetorConferencia`; `null` ou `0` no usuário ou no item libera
+10. [Setor de estoque](./contratos/setor-estoque.md) — bind `CodSetorEstoque` do usuário × do produto (conferência: `CodSetorConferencia`); só se os dois forem `> 0`; `null` ou `0` em qualquer lado libera. Scan, excluir e registrar falta
 11. [Recuperar carrinho](./contratos/recuperar-carrinho.md) — F11 na tela inicial vs F11 dentro do carrinho; último/penúltimo estágio cancelado
 12. [Agrupar carrinho](./contratos/agrupar-carrinho.md) — F6 destino / F7 assistente na conferência; origem `AGRUPADO`, cadastro `LIBERADO`
 13. [Modais](./contratos/modais.md) — não usar `Get.back()` no overlay de carregamento
@@ -62,7 +62,7 @@ Leia nesta ordem:
 Pasta `docs/feature/`: regras de negócio e pontos de implementação **deste desktop**. Não é contrato vigente e não significa tela no app.
 
 - [Índice](./feature/README.md)
-- [Falta de estoque](./feature/falta-estoque/README.md) — D1–D4, 7+3; Socket `separacao.falta.*` para build de teste; **não** na build de cliente. Fonte: `docs/socket/falta-estoque-cliente.md` e regras 28–32 no servidor.
+- [Falta de estoque](./feature/falta-estoque/README.md) — modal F9 no carrinho (debug / define de teste); Socket `separacao.falta.*`; lixeira cancela `QE` com o carrinho aberto; **não** na build de cliente. Fonte: `docs/socket/falta-estoque-cliente.md` e regras 28–33 no servidor.
 
 ## Domínio (servidor)
 
@@ -72,7 +72,7 @@ Regras, situações, triggers, comunicação e proteções ficam na documentaç�
 - `docs/socket/README.md` — catálogo; item 7 = proteções para os coletores
 - `docs/socket/listen.md` — o que o servidor emite; canal `servidor.emergencia.listen`
 - `docs/socket/protecoes-cliente.md` — guia para agentes deste Flutter e do `exp`
-- `docs/expedicao/regras.md` — regras 26–27 (lista / emergência) e 28–32 (falta de estoque)
+- `docs/expedicao/regras.md` — regras 26–27 (lista / emergência) e 28–33 (falta de estoque)
 - `docs/socket/falta-estoque-cliente.md` — guia dos coletores; par Socket `separacao.falta.*`, sem liberação operacional no cliente
 - `docs/expedicao/situacoes.md`
 - `docs/expedicao/fluxo-separacao-conferencia.md`

@@ -2,9 +2,29 @@
 
 Documento para o time da API (`data7-api-pix Campo`). Origem: coletor desktop `app_expedicao`, 2026-12-01.
 
-**Contrato publicado no servidor (teste interno).** Este app **ainda não** liga botão nem emula `QE` em `separacao.item` até o build de teste consumir os eventos abaixo. Liberação operacional de cliente continua bloqueada (V000010, correio, homologação).
+**Contrato publicado no servidor (teste interno).** Este desktop **já** consome o par Socket no build de teste (modal F9 no carrinho). **Não** emula `QE` em `separacao.item`. Liberação operacional de cliente continua bloqueada (V000010, correio, homologação). O restante deste arquivo é o pedido original + a resposta de 2026-12-01; o contrato vigente está na seção abaixo e em [implementacao.md](./implementacao.md).
 
-Fonte no servidor: `docs/socket/separar.md` (par `separacao.falta.*`), `docs/socket/falta-estoque-cliente.md`, regras 28–29 em `docs/expedicao/regras.md`, `docs/expedicao/erros.md`. HTTP `/expedicao/falta-estoque` **não** é este coletor.
+Fonte no servidor: `docs/socket/separar.md` (par `separacao.falta.*`), `docs/socket/falta-estoque-cliente.md`, regras 28–33 em `docs/expedicao/regras.md`, `docs/expedicao/erros.md`. HTTP `/expedicao/falta-estoque` **não** é este coletor.
+
+**Setor (coletor, contrato 1.1.19):** o coletor envia `CodSetorEstoqueUsuario` (`ProcessoExecutavelModel.codSetorEstoque`; `0` se não houver) no `Where` de `separacao.falta.contexto` e na `Mutation` de `separacao.falta.registro`. O `CodSetorEstoque` do produto **não** vai no payload. Bind só se os dois forem `> 0`. Sem o campo: `[INVALID_PAYLOAD]`. [Setor](../../contratos/setor-estoque.md), [regras](./regras.md#setor-bind). Os §5 e §7 abaixo são o snapshot do pedido original.
+
+## Contrato vigente — 2026-12-02
+
+Atualização no servidor (`e494bc1`): a marca `QE` deixa de usar `SessionId` inventado `falta-qe:<UUID>`.
+
+Exclusão da falta (mesmo dia): a lixeira do coletor (`separacao.item.delete`) **apaga** a marca `QE` quando o estágio SE ainda é `SEPARANDO`. Não há `separacao.falta.delete`. O ramo `QE` não usa o SQL legado do carrinho: lote SERIALIZABLE `falta.estoque.excluir.sql` zera `QuantidadeFalta`, grava `CANCELAMENTO`, suprime a fila pendente e dá `DELETE` na marca. O servidor lê a situação **do banco**, não do payload. Depois do F12 (estágio `SEPARADO`), flag desligada, ocorrência ambígua, autor diverge ou já existe `Conferir` → `[50090] Quebra de estoque nao pode ser apagada pelo carrinho.` F9 de novo, com ocorrência zerada e último histórico `CANCELAMENTO`, **revive** a mesma linha. Ocorrência cancelada (quantidade 0) volta ao F12 legado (regra 33 só desvia com `QuantidadeFalta > 0`). Não usar `CA` na exclusão: o coletor espera a linha sumir. Listens: os mesmos do scan (`separacao.item.delete.listen`, `separar.item.consulta.update.listen`).
+
+| Campo | Contrato |
+| --- | --- |
+| `Mutation.SessionId` | Sessão do operador, **mesmo valor** dos scans `SP`/`FN` (`AppSocketConfig.sessionId`). 1–1000 caracteres |
+| Omitido na Mutation | Servidor usa `Session` do envelope |
+| Sem os dois | `[INVALID_PAYLOAD]` |
+| Idempotência | `SessionId` **não** entra no hash. Retry continua UUID + conteúdo |
+| Identidade | `Session` / `SessionId` **não** provam autoria. Autor continua `CodUsuario` |
+
+`separar.item.consulta` (e o progresso) passam a expor `QuantidadeFaltaEstoque` (rascunho V000012). Item completo = `QuantidadeSeparacao + QuantidadeFaltaEstoque`. Este coletor **ainda não** mapeia a coluna; o teto no modal e no F12 usa a grade local + `QE`.
+
+Regra **33**: F12 com ocorrência **ativa** (`QuantidadeFalta > 0`) **não** gera `Conferir`/`Armazenar` enquanto `TentarFecharSeparacaoComFalta` exigir `EM SEPARACAO` no cabeçalho (`SEPARANDO` no Data7). Não chega `[50090]`; o documento permanece aberto. Ocorrência cancelada pela lixeira volta ao F12 legado.
 
 ---
 
@@ -18,7 +38,7 @@ Atendido. Sem JWT / LoginApp / senha neste caminho. Sem `/token`, `/contexto`, `
 
 ### §2 O que não mudou
 
-Mantido: handshake sem token; F12 preserva `QE`; delete de `QE` recusado; trigger 02 não copia `QE`; soma/resumo sem `QE`; destinatário no servidor; fechamento pela trigger + `TentarFecharSeparacaoComFalta`; D1–D4; V000010 ainda rascunho; `/scans` e `/vinculos` fora deste pedido.
+Mantido: handshake sem token; F12 preserva `QE`; insert/update `QE` recusado; trigger 02 não copia `QE`; soma/resumo sem `QE`; destinatário no servidor; fechamento pela trigger + `TentarFecharSeparacaoComFalta`; D1–D4; V000010 ainda rascunho; `/scans` e `/vinculos` fora deste pedido. **Superado em 2026-12-02:** a lixeira (`separacao.item.delete`) apaga `QE` com o estágio ainda `SEPARANDO`.
 
 ### §3 Eventos
 
@@ -58,13 +78,13 @@ Quantidades: **string** decimal 14+4. Linha inexistente / fechada / já com ocor
 
 ### §6 `separacao.falta.registro`
 
-Um objeto em `Mutation`: `CodEmpresa`, `CodSepararEstoque`, `Item`, `Operacao` (UUID), `Total` (string decimal positiva), `RevisaoEsperada`, `Motivo`, `CodUsuario`. Extras (`Situacao`, `QE`, carrinho, destinatário, senha, token, `NomeUsuario`…) → `[INVALID_PAYLOAD]`.
+Um objeto em `Mutation`: `CodEmpresa`, `CodSepararEstoque`, `Item`, `Operacao` (UUID), `Total` (string decimal positiva), `RevisaoEsperada`, `Motivo`, `CodUsuario`, `CodSetorEstoqueUsuario`, `SessionId` (sessão do operador, igual aos scans `SP`). Sem `SessionId` o servidor usa `Session` do envelope; sem os dois → `[INVALID_PAYLOAD]`. Extras (`Situacao`, `QE`, carrinho, destinatário, senha, token, `NomeUsuario`…) → `[INVALID_PAYLOAD]`.
 
 Sucesso: `Ocorrencia`, eco da chave, `Operacao`, `Falta`. Retry mesmo UUID + mesmo conteúdo = mesma ocorrência, sem segunda `QE`. UUID divergente → `[50091]`. Revisão mudou → `[50092]`. Linha já com ocorrência e UUID novo → `[50090]`. `ResponseIn` não é chave de idempotência.
 
 ### §7 Autoria sem token
 
-Atendido. Servidor: `CodUsuario` > 0; `Usuario` ativo `Grupo='N'`; setores em `SeparacaoUsuarioSetor`. **Não** usa `FaltaEstoquePermissao` nem LoginApp. Nome resolvido no SQL no insert da marca `QE`. Destinatário do correio continua o lançador da venda.
+Atendido. Autoria = `CodUsuario` do processo, gravado na ocorrência. **Não** usa `FaltaEstoquePermissao`, LoginApp nem `SeparacaoUsuarioSetor`. Bind de setor: `CodSetorEstoqueUsuario` × setor da linha, só se os dois forem `> 0`. `SessionId` na marca `QE` é a sessão do operador, não prova identidade. Destinatário do correio continua o lançador da venda.
 
 ### §8 Quantidades
 
@@ -76,9 +96,10 @@ Envelope `Error: ["[prefixo] mensagem"]`. `Code` = `BUSINESS_RULE_VIOLATION` nos
 
 | Situação | Prefixo |
 | --- | --- |
-| `separacao.item` com `QE` | `[50090]` |
+| `separacao.item` insert/update com `QE` | `[50090]` |
+| Lixeira `QE` depois do F12 / flag desligada / ocorrência ambígua / autor diverge | `[50090]` Quebra de estoque nao pode ser apagada pelo carrinho. |
 | Sem estágio / usuário inválido / sem permissão | `[50090]` |
-| Payload extra / Where SQL / item malformado | `[INVALID_PAYLOAD]` |
+| Payload extra / Where SQL / item malformado / sem `SessionId` e sem `Session` | `[INVALID_PAYLOAD]` |
 | Revisão divergente | `[50092]` |
 | Mesmo UUID, conteúdo diferente | `[50091]` |
 | Físico + falta > demanda | `[50091]` |
@@ -99,9 +120,9 @@ Sem canal novo. Este handler **não** emite `separacao.item.insert.listen`. O co
 
 Desligado por padrão no processo sem toggle. Desktop de teste com “Falta de estoque (teste interno)” liga o registro Socket. Handler sempre registrado; desligado responde `[NOT_FOUND]`. Não usar “o evento existe” como prova de feature completa. V000010 continua pré-requisito do 7+3.
 
-### §13 Regras 28–29
+### §13 Regras 28–33
 
-Texto pedido publicado em `docs/expedicao/regras.md`. Regras 30–32 mantidas.
+Texto pedido publicado em `docs/expedicao/regras.md`. Regra 30: `SessionId` da marca `QE` é o do operador; lixeira com estágio `SEPARANDO` apaga a marca e cancela a ocorrência. Regra 33: F12 com ocorrência **ativa** não fecha enquanto a procedure exigir `EM SEPARACAO` no cabeçalho.
 
 ### §14 Arquivos do servidor
 
@@ -112,7 +133,7 @@ Código: `src/socket/separacao.falta/separacao.falta.event.ts`, `src/services/fa
 ### §15 Aceite (servidor)
 
 1. Contexto devolve `Revisao` + saldos da linha `00001` sem JWT — **sim** (com `CodUsuario` no Where).
-2. Registro com `CodUsuario`, `Total`, `Operacao`, `RevisaoEsperada`, `Motivo` grava ocorrência + uma `QE` na mesma transação — **sim**.
+2. Registro com `CodUsuario`, `CodSetorEstoqueUsuario`, `SessionId`, `Total`, `Operacao`, `RevisaoEsperada`, `Motivo` grava ocorrência + uma `QE` na mesma transação — **sim**.
 3. Retry mesmo `Operacao` + conteúdo — **sim**.
 4. `separacao.item.insert` com `QE` → `[50090]` — **sim**.
 5. F12 `FN` preserva `QE` — **já estava**.
@@ -124,15 +145,15 @@ Código: `src/socket/separacao.falta/separacao.falta.event.ts`, `src/services/fa
 
 ### §16 Fora deste pedido
 
-Mantido fora: correção/cancelamento, atendimento posterior, `/scans` como escritor, handshake autenticado, admin LoginApp, listen dedicado, fila offline, UI de conferência para registrar falta.
+Mantido fora: UPDATE de quantidade da ocorrência, atendimento posterior, `/scans` como escritor, handshake autenticado, admin LoginApp, listen dedicado, fila offline, UI de conferência para registrar falta. Exclusão com carrinho aberto passou a ser a lixeira (`separacao.item.delete`) em 2026-12-02.
 
 ### §17 O que o coletor pode fazer agora
 
-Implementar o modal na linha do pedido: `queryMapped` em `separacao.falta.contexto` (Where com as **quatro** chaves) → `mutateMapped` em `separacao.falta.registro`. Guardar `Operacao` + conteúdo para retry. Conflito `[50092]`: recarregar contexto, não somar. Constantes `QE`, `SEPARADO PARCIAL`, `PENDENCIA ESTOQUE`. Só em **build de teste**.
+**Feito no desktop de teste** (2026-12-02): modal F9 no carrinho, `queryMapped` em `separacao.falta.contexto` (Where com as **cinco** chaves) → `mutateMapped` em `separacao.falta.registro` (`SessionId` da sessão). Guardar `Operacao` + conteúdo para retry. Conflito `[50092]`: recarregar contexto, não somar. Constantes `QE`, `SEPARADO PARCIAL`, `PENDENCIA ESTOQUE`. Lixeira da `QE` = o mesmo `separacao.item.delete` (confirmação, sem desconto no físico, relê documento/grade). Reconferir tudo **não** inclui `QE`. Estado atual: [implementacao.md](./implementacao.md).
 
 ### §18 Resumo
 
-**Par Socket `separacao.falta.contexto` + `separacao.falta.registro` publicado, transação única, `CodUsuario` do processo, sem JWT, sem `QE` em `separacao.item`. Liberado para implementação do coletor em servidor de teste; não é release de cliente.**
+**Par Socket `separacao.falta.contexto` + `separacao.falta.registro` publicado, transação única, `CodUsuario` do processo, sem JWT, sem `QE` em insert/update de `separacao.item`. Exclusão da marca: lixeira `separacao.item.delete` com o carrinho ainda `SEPARANDO`. Liberado para implementação do coletor em servidor de teste; não é release de cliente.**
 
 ---
 
@@ -156,9 +177,9 @@ O HTTP candidato (TLS, origens, rate limit, Bearer) não cabe neste desktop: o o
 | Item | Manter |
 | --- | --- |
 | Handshake Socket | Sem `handshakeAuth`. Não exigir token na conexão. |
-| `separacao.item.*` | Só produto físico (`SP`/`FN`). Insert/update com `QE` → `[50090]`. |
+| `separacao.item.*` | Só produto físico (`SP`/`FN`) no insert/update. Insert/update com `QE` → `[50090]`. Delete da linha `QE` com estágio `SEPARANDO` cancela a ocorrência (contrato 2026-12-02). |
 | F12 do carrinho | Lote `FN` **preserva** `QE`. Não transformar quebra em físico. |
-| Delete de `QE` pelo carrinho | Recusado. |
+| Delete de `QE` pelo carrinho | Com estágio `SEPARANDO`: apaga a marca e cancela a ocorrência. Depois do F12: `[50090]`. |
 | Trigger 02 | `QE` **não** vira `ItemConferir`. Conferência só do físico. |
 | Soma / resumo | `QuantidadeSeparacao` e resumo do carrinho **não** incluem `QE`. |
 | Destinatário do correio | Servidor resolve `UsuarioAbertura` → `NomeLegivel` → `CodUsuario`. Coletor **não** envia. |
@@ -254,7 +275,9 @@ Um objeto em `Mutation` (não lote de várias linhas nesta entrega).
 
 ### Campos recusados (extras → erro de payload)
 
-`Situacao`, `QE`, `CodCarrinho`, `ItemCarrinhoPercurso`, destinatário, `CodUsuarioDestino`, lista de permissões, atestado de venda, hash de itens, `NomeUsuario` como prova de autoria, `Session` / `SessionId` como chave de negócio, `CodLoginApp`, senha, token.
+`Situacao`, `QE`, `CodCarrinho`, `ItemCarrinhoPercurso`, destinatário, `CodUsuarioDestino`, lista de permissões, atestado de venda, hash de itens, `NomeUsuario` como prova de autoria, `CodLoginApp`, senha, token.
+
+**Atualização 2026-12-02:** `SessionId` **passa a ser campo aceito** na Mutation (sessão do operador gravada na marca `QE`, igual aos scans `SP`). Continua **sem** provar identidade. Sem o campo, o servidor usa `Session` do envelope.
 
 O servidor **grava** `QE` no `ItemSeparacaoEstoque`. O coletor **não** envia a situação.
 
@@ -485,4 +508,4 @@ Até o servidor publicar e liberar: nenhuma chamada nova neste app.
 
 ## 18. Resumo em uma frase
 
-**Novo par Socket `separacao.falta.contexto` + `separacao.falta.registro`, transação única, `CodUsuario` do processo, sem JWT, sem `QE` em `separacao.item`.**
+**Novo par Socket `separacao.falta.contexto` + `separacao.falta.registro`, transação única, `CodUsuario` do processo, sem JWT, sem `QE` em insert/update de `separacao.item`.** (Pedido original. Exclusão da marca pela lixeira: ver [contrato vigente](#contrato-vigente--2026-12-02).)

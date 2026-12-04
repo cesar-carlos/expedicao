@@ -1,4 +1,5 @@
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
+import 'package:app_expedicao/src/model/falta_estoque_quantidade.dart';
 
 typedef SeparacaoQuantidadeItem = ({
   int codProduto,
@@ -30,6 +31,42 @@ abstract class SeparacaoCarrinhoValidacao {
     return true;
   }
 
+  /// Falta (`QE`) nunca pode passar da quantidade do item, somando o físico.
+  static String? inconsistenciaFaltaEstoque({
+    required Iterable<SeparacaoQuantidadeItem> aSeparar,
+    required Iterable<SeparacaoQuantidadeItem> fisico,
+    required Iterable<SeparacaoQuantidadeItem> faltas,
+  }) {
+    final totaisFalta = _somarPorProdutoUnidade(faltas);
+    if (totaisFalta.isEmpty) return null;
+
+    final totaisPedido = _somarPorProdutoUnidade(aSeparar);
+    final totaisFisico = _somarPorProdutoUnidade(fisico);
+
+    for (final chave in totaisFalta.keys) {
+      final demanda = totaisPedido[chave] ?? 0.00;
+      final separado = totaisFisico[chave] ?? 0.00;
+      final falta = totaisFalta[chave] ?? 0.00;
+      if (FaltaEstoqueQuantidade.cabeNaLinhaNumeros(
+        demanda: demanda,
+        fisico: separado,
+        falta: falta,
+      )) {
+        continue;
+      }
+      return FaltaEstoqueQuantidade.motivoExcesso(
+        demanda: FaltaEstoqueQuantidade.paraContrato(
+          demanda.toStringAsFixed(4),
+        ),
+        fisico: FaltaEstoqueQuantidade.paraContrato(
+          separado.toStringAsFixed(4),
+        ),
+      );
+    }
+
+    return null;
+  }
+
   static Map<(int, String), double> _somarPorProdutoUnidade(
     Iterable<SeparacaoQuantidadeItem> itens,
   ) {
@@ -47,5 +84,16 @@ abstract class SeparacaoCarrinhoValidacao {
   }) {
     return situacaoSeparacao == ExpedicaoSituacaoModel.separando &&
         situacaoCarrinho == ExpedicaoSituacaoModel.separado;
+  }
+
+  /// `QE` nunca entra em `QuantidadeSeparacao`. Remover a marca não altera o físico.
+  static double quantidadeSeparacaoAposRemover({
+    required double quantidadeSeparacao,
+    required double quantidadeItem,
+    required bool ehQuebra,
+  }) {
+    if (ehQuebra) return quantidadeSeparacao;
+    final restante = quantidadeSeparacao - quantidadeItem;
+    return restante < 0 ? 0.00 : restante;
   }
 }

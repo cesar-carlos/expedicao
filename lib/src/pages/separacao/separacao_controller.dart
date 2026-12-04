@@ -14,6 +14,9 @@ import 'package:app_expedicao/src/model/expedicao_separar_consulta_model.dart';
 import 'package:app_expedicao/src/pages/separar/separar_controller.dart';
 import 'package:app_expedicao/src/service/separacao_carrinho_validacao.dart';
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
+import 'package:app_expedicao/src/model/expedicao_item_situacao_model.dart';
+import 'package:app_expedicao/src/model/falta_estoque_feature.dart';
+import 'package:app_expedicao/src/pages/separar/falta_estoque/falta_estoque_dialog_view.dart';
 import 'package:app_expedicao/src/service/separacao_consulta_service.dart';
 import 'package:app_expedicao/src/service/separar_consultas_services.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_item_model.dart';
@@ -208,6 +211,12 @@ class SeparacaoController extends GetxController {
         return KeyEventResult.handled;
       }
 
+      if (event.logicalKey == LogicalKeyboardKey.f9 &&
+          FaltaEstoqueFeature.habilitada) {
+        btnRegistrarFalta();
+        return KeyEventResult.handled;
+      }
+
       if (event.logicalKey == LogicalKeyboardKey.f11) {
         onRecuperarItens();
         return KeyEventResult.handled;
@@ -337,6 +346,16 @@ class SeparacaoController extends GetxController {
     return _viewMode.value;
   }
 
+  bool get podeRegistrarFalta {
+    if (!FaltaEstoqueFeature.habilitada) return false;
+    if (viewMode) return false;
+    if (Get.isRegistered<ExpedicaoSepararConsultaModel>()) {
+      final situacao = Get.find<ExpedicaoSepararConsultaModel>().situacao;
+      if (ExpedicaoSituacaoModel.encerrada(situacao)) return false;
+    }
+    return true;
+  }
+
   bool get canReopenCarrinho {
     if (!Get.isRegistered<ExpedicaoSepararConsultaModel>()) {
       return false;
@@ -346,6 +365,32 @@ class SeparacaoController extends GetxController {
       situacaoSeparacao: Get.find<ExpedicaoSepararConsultaModel>().situacao,
       situacaoCarrinho: percursoEstagioConsulta.situacao,
     );
+  }
+
+  Future<void> btnRegistrarFalta() async {
+    if (!podeRegistrarFalta) {
+      await MessageDialogView.show(
+        context: Get.context!,
+        message: 'Não é possível registrar falta',
+        detail: viewMode
+            ? 'O carrinho está em modo de visualização.'
+            : 'Não é possível registrar falta nesta situação.',
+      );
+      return;
+    }
+
+    final gravou = await FaltaEstoqueDialogView.show(
+      context: Get.context!,
+      codUsuario: _processoExecutavel.codUsuario,
+      codSetorEstoque: _processoExecutavel.codSetorEstoque,
+    );
+
+    if (gravou == true) {
+      if (Get.isRegistered<SepararController>()) {
+        await Get.find<SepararController>().recarregarDocumento();
+      }
+      if (!isClosed) await _fillGridSeparacaoItens();
+    }
   }
 
   Future<void> onSubmittedScan(String? value) async {
@@ -472,14 +517,26 @@ class SeparacaoController extends GetxController {
       }
     }
 
-    if ((qtdConferencia + itemSepararConsulta.quantidadeSeparacao) >
+    final faltaProduto = _separacaoGridController.itens
+        .where(
+          (el) =>
+              ExpedicaoItemSituacaoModel.isQuebra(el.situacao) &&
+              el.codProduto == itemSepararConsulta.codProduto &&
+              el.codUnidadeMedida == itemSepararConsulta.codUnidadeMedida,
+        )
+        .fold<double>(0.00, (acm, el) => acm + el.quantidade);
+
+    if ((qtdConferencia +
+            itemSepararConsulta.quantidadeSeparacao +
+            faltaProduto) >
         itemSepararConsulta.quantidade) {
       AppAudioHelper().play('/error.wav');
       await MessageDialogView.show(
         context: Get.context!,
         message: 'Quantidade invalida!',
-        detail:
-            '''A quantidade informada ${qtdConferencia.toStringAsFixed(3)}, é maior que a quantidade a separar! ''',
+        detail: faltaProduto > 0
+            ? 'A quantidade informada ${qtdConferencia.toStringAsFixed(3)} mais a falta de estoque ultrapassa a quantidade a separar.'
+            : 'A quantidade informada ${qtdConferencia.toStringAsFixed(3)}, é maior que a quantidade a separar!',
       );
 
       quantidadeController.text = '1,000';
@@ -609,10 +666,15 @@ class SeparacaoController extends GetxController {
         return;
       }
 
+      final ehQuebra = ExpedicaoItemSituacaoModel.isQuebra(el.situacao);
       final bool? confirmation = await ConfirmationDialogView.show(
         context: Get.context!,
-        message: 'Deseja realmente excluir o item?',
-        detail: 'O item será removido do carrinho.',
+        message: ehQuebra
+            ? 'Excluir falta de estoque?'
+            : 'Deseja realmente excluir o item?',
+        detail: ehQuebra
+            ? 'A quebra será cancelada e a linha sairá do carrinho. Só é possível com o carrinho ainda aberto.'
+            : 'O item será removido do carrinho.',
       );
 
       if (confirmation != null && confirmation) {
@@ -625,17 +687,26 @@ class SeparacaoController extends GetxController {
                   percursoEstagioConsulta: percursoEstagioConsulta,
                 ).remove(item: el.item);
 
+                if (ehQuebra) {
+                  if (Get.isRegistered<SepararController>()) {
+                    await Get.find<SepararController>().recarregarDocumento();
+                  }
+                  if (!isClosed) await _fillGridSeparacaoItens();
+                  return true;
+                }
+
                 _separacaoGridController.removeGrid(el);
 
                 final itemSeparar = _findItemSepararGrid(el.codProduto);
                 if (itemSeparar != null) {
-                  final quantidadeSeparacao =
-                      itemSeparar.quantidadeSeparacao - el.quantidade;
                   _separarGridController.updateGrid(
                     itemSeparar.copyWith(
-                      quantidadeSeparacao: quantidadeSeparacao < 0
-                          ? 0.00
-                          : quantidadeSeparacao,
+                      quantidadeSeparacao:
+                          SeparacaoCarrinhoValidacao.quantidadeSeparacaoAposRemover(
+                        quantidadeSeparacao: itemSeparar.quantidadeSeparacao,
+                        quantidadeItem: el.quantidade,
+                        ehQuebra: false,
+                      ),
                     ),
                   );
                 }
@@ -754,7 +825,11 @@ class SeparacaoController extends GetxController {
       return;
     }
 
-    if (_separacaoGridController.totalQuantity() == 0) {
+    final itensFisicos = _separacaoGridController.itens
+        .where((el) => !ExpedicaoItemSituacaoModel.isQuebra(el.situacao))
+        .toList();
+
+    if (itensFisicos.isEmpty) {
       await MessageDialogView.show(
         context: Get.context!,
         message: 'Não existe itens no carrinho!',
@@ -780,7 +855,7 @@ class SeparacaoController extends GetxController {
             ).removeAllItensCart();
 
             final atualizados = <int, ExpedicaoSepararItemConsultaModel>{};
-            for (final el in List.of(_separacaoGridController.itens)) {
+            for (final el in itensFisicos) {
               final itemSeparar = _findItemSepararGrid(el.codProduto);
               if (itemSeparar == null) {
                 continue;
@@ -791,7 +866,9 @@ class SeparacaoController extends GetxController {
             }
 
             _separarGridController.updateAllGrid(atualizados.values.toList());
-            _separacaoGridController.removeAllGrid();
+            for (final el in itensFisicos) {
+              _separacaoGridController.removeGrid(el);
+            }
             return true;
           },
         );

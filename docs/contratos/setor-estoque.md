@@ -55,11 +55,12 @@ Eventos do servidor que este coletor **não** emite: `separar.usuario.setor.cons
 | Bipar na separação | `SeparacaoController._addItemSeparacao` | *Produto fora do setor estoque!* / *Este produto não esta no seu setor de setor estoque!* |
 | Excluir na separação | `SeparacaoController._onRemoveItemSeparacaoGrid` | *Não é possivel remover!* / *O produto não esta no seu setor estoque!* |
 | Ícone da grade a separar | `SepararGridController.iconIndicator` | Ícone `ban` vermelho (não impede sozinho) |
+| Registrar falta (modal do carrinho) | `FaltaEstoqueItemLookup` | *Este item não pertence ao setor do processo.* — bind só se usuário **e** produto tiverem `CodSetorEstoque` **> 0** |
 | Bipar na conferência | `ConferenciaController._addItemConferencia` | *Produto fora do setor conferência!* / *Este produto não esta no seu setor de conferência!* — **TESTE: comentada. Só descomentar se for pedido explicitamente.** |
 | Excluir na conferência | `ConferenciaController._onRemoveItemConferenciaGrid` | *Não é possivel remover!* / *O produto não esta no seu setor conferência!* — **TESTE: comentada. Só descomentar se for pedido explicitamente.** |
 | Ícone da grade a conferir | `ConferirGridController.iconIndicator` | Ícone `ban` vermelho (não impede sozinho) — **TESTE: comentada. Só descomentar se for pedido explicitamente.** |
 
-A lista da tela mostra **todos** os itens. O recorte é na hora de bipar / excluir.
+A lista da tela mostra **todos** os itens. O recorte é na hora de bipar / excluir / registrar falta.
 
 ## O que não aplica
 
@@ -74,23 +75,24 @@ Se o servidor filtrar `separar.consulta` por setor: `CodSetorEstoque =` vira `EX
 | Papel | Dart |
 | --- | --- |
 | Helper | `AppHelper.setorDefinido`, `AppHelper.setorPermitido` |
-| Teste | `test/src/app/app_helper_grid_item_test.dart` |
+| Teste | `test/src/app/app_helper_grid_item_test.dart`, `test/src/model/falta_estoque_item_lookup_test.dart` |
 | Processo | `ProcessoExecutavelModel.codSetorEstoque` / `codSetorConferencia` |
 | Item a separar | `ExpedicaoSepararItemConsultaModel.codSetorEstoque` |
 | Item no carrinho (separação) | `ExpedicaSeparacaoItemConsultaModel.codSetorEstoque` |
 | Item a conferir | `ExpedicaoConferirItemConsultaModel.codSetorEstoque` |
 | Scan / excluir | `separacao_controller.dart`, `conferencia_controller.dart` |
+| Registrar falta | `FaltaEstoqueItemLookup` no modal; `CodSetorEstoqueUsuario` no Socket (`0` se o processo não tiver setor). Bind usuário × produto só se os dois forem `> 0` |
 | Ícone | `SepararGridController`, `ConferirGridController` |
 
-Páginas: [Separação](../separacao/separacao_estoque_documentation.md). Conferência: [conferência](../conferencia/README.md). Listen: [listen da situação](./listen-situacao.md). `Item`: [chave de Item](./item-chave.md).
+Páginas: [Separação](../separacao/separacao_estoque_documentation.md). Conferência: [conferência](../conferencia/README.md). Falta: [regras](../feature/falta-estoque/regras.md#setor-bind). Listen: [listen da situação](./listen-situacao.md). `Item`: [chave de Item](./item-chave.md).
 
 ## Teste manual
 
-1. Separação, usuário **com** `CodSetorEstoque`, item **do mesmo** setor: bipar, separar, excluir.
-2. Separação, item **de outro** setor: bipar recusa. Excluir recusa. Ícone `ban`.
-3. Separação, usuário **sem** setor (`null` ou `0`): bipar qualquer setor.
+1. Separação, usuário **com** `CodSetorEstoque`, item **do mesmo** setor: bipar, separar, excluir. Registrar falta no carrinho também.
+2. Separação, item **de outro** setor: bipar recusa. Excluir recusa. Ícone `ban`. Registrar falta recusa.
+3. Separação, usuário **sem** setor (`null` ou `0`): bipar qualquer setor. Registrar falta também não recorta.
 4. Conferência, usuário **com** `CodSetorConferencia` igual ao `CodSetorEstoque` do item (ambos `> 0`): bipar, conferir, excluir.
 5. Conferência, códigos diferentes e `> 0`: bipar recusa. Excluir recusa. Ícone `ban`.
 6. Conferência, usuário **sem** setor (`null` ou `0`): bipar qualquer setor.
-7. Item **sem** setor (`null` ou `0`), usuário setorizado (os dois fluxos): bipar e operar.
+7. Item **sem** setor (`null` ou `0`), usuário setorizado (os dois fluxos): bipar e operar. Registrar falta também não recorta.
 8. Separar tudo / conferir tudo: hoje **não** recusa item de outro setor.

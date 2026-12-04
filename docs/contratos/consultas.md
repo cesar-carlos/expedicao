@@ -12,16 +12,16 @@ Repositórios em `lib/src/repository/`. Listen em `*_event_repository.dart` — 
 | --- | --- | --- |
 | `separar.consulta` | `SepararConsultaRepository` | Este app **não** filtra pelo setor do usuário. Se filtrar: `CodSetorEstoque =` vira `EXISTS`. Não usar `LIKE` em `CodSetoresEstoque`. [Setor](./setor-estoque.md) |
 | `separar.select` | `SepararRepository` | Tabela `SepararEstoque` |
-| `separar.item.consulta` | `SepararItemConsultaRepository` | Lista paginada com `allRows()`. Unidades vêm em `separar.item.unidade.medida.consulta` |
+| `separar.item.consulta` | `SepararItemConsultaRepository` | Lista paginada com `allRows()`. Unidades vêm em `separar.item.unidade.medida.consulta`. O servidor também devolve `QuantidadeFaltaEstoque` (V000012); este DTO **ainda não** mapeia a coluna |
 | `separar.item.unidade.medida.consulta` | `SepararItemUnidadeConsultaRepository` | Documento inteiro (`CodEmpresa` + `CodSepararEstoque`), `allRows(thenBy: ItemUnidadeMedida)`, memória. [Conversão](./conversao-unidade.md) |
 | `separar.item.select` | `SepararItemRepository` | Tabela `ItemSepararEstoque` |
-| `separacao.item.consulta` | `SeparacaoItemConsultaRepository` | O que já foi para o carrinho. Depois de `separacao.falta.registro`, a marca `QE` **pode** aparecer aqui. Não converter em `FN`/`SP` nem somar no físico |
+| `separacao.item.consulta` | `SeparacaoItemConsultaRepository` | O que já foi para o carrinho. Depois de `separacao.falta.registro`, a marca `QE` **pode** aparecer aqui. Não converter em `FN`/`SP` nem somar no físico. Lixeira (`delete`) com estágio `SEPARANDO` faz a linha sumir |
 | `separacao.item.resumo.consulta` | `SeparacaoItemResumoConsultaRepository` | Quantidade agregada por produto. `QuantidadeSeparacao` **não** inclui `QE` |
-| `separacao.item.select` | `SeparacaoItemRepository` | Tabela `ItemSeparacaoEstoque`. Mutação é produto **físico** (`SP`/`FN`). **Não** enviar `Situacao = QE` — o servidor recusa `[50090]` |
-| `separacao.falta.contexto` | a criar (`queryMapped`) | Where: `CodEmpresa`, `CodSepararEstoque`, `Item`, `CodUsuario`. Sem SQL cru. Flag desligada → `[NOT_FOUND]` |
-| `separacao.falta.registro` | a criar (`mutateMapped`) | Um objeto em `Mutation`. Transação SERIALIZABLE. Relê consultas depois; sem listen novo |
+| `separacao.item.select` | `SeparacaoItemRepository` | Tabela `ItemSeparacaoEstoque`. Insert/update é produto **físico** (`SP`/`FN`). **Não** enviar `Situacao = QE` — o servidor recusa `[50090]`. Delete da linha `QE` com estágio `SEPARANDO` cancela a ocorrência (sem `separacao.falta.delete`) |
+| `separacao.falta.contexto` | `SeparacaoFaltaRepository.consultar` | Where: `CodEmpresa`, `CodSepararEstoque`, `Item`, `CodUsuario`, `CodSetorEstoqueUsuario`. Sem SQL cru. Flag desligada → `[NOT_FOUND]`. Bind de setor no servidor: usuário × produto só se os dois forem `> 0`. [Setor](./setor-estoque.md) |
+| `separacao.falta.registro` | `SeparacaoFaltaRepository.registrar` | Mutation inclui `CodUsuario`, `CodSetorEstoqueUsuario` e `SessionId` (sessão do operador, igual aos scans `SP`). Sem `SessionId` o servidor usa `Session` do envelope. Transação SERIALIZABLE. Relê consultas depois; sem listen novo. F9 depois de cancelar pela lixeira revive a mesma ocorrência |
 
-Eventos do servidor que este coletor **não** emite hoje: `separar.progresso.consulta` (totais físicos; também não inclui `QE`), `separar.estoque.item.impresso.consulta`, `separar.usuario.setor.consulta` / `select`. `separacao.falta.contexto` / `separacao.falta.registro` estão publicados no servidor de teste e **ainda não** têm repositório Dart. Recusa de setor do usuário logado é no app, não nessa consulta. [Setor](./setor-estoque.md). Falta: [feature](../feature/falta-estoque/README.md).
+Eventos do servidor que este coletor **não** emite hoje: `separar.progresso.consulta` (totais físicos; também não inclui `QE`; com V000012 soma `QuantidadeItensFaltaEstoque`), `separar.estoque.item.impresso.consulta`, `separar.usuario.setor.consulta` / `select`. Bind de setor da falta: o coletor manda `CodSetorEstoqueUsuario` (setor do processo; `0` se não houver); o `CodSetorEstoque` do produto o servidor lê na linha. Só compara se os dois forem `> 0`. [Setor](./setor-estoque.md). Falta: [feature](../feature/falta-estoque/README.md).
 
 Escuta periódica **sem pedido**: `separar.consulta.listen`. Página padrão 20. Este desktop **não** escuta esse canal e **não** refaz `separar.consulta` no mesmo tick. Emergência: [proteções](./protecoes-servidor.md).
 
@@ -167,7 +167,7 @@ Usar em `conferir.item.consulta` e `conferencia.item.consulta`. Sem `CodCarrinho
 - Broadcast `*.listen` depois de gravar — o cliente só escuta
 - `separar.consulta.listen` — poll do processo, não usa o envelope de pedido
 - Rotas HTTP `/usuarios` e login — [consulta HTTP](./consulta-http.md)
-- Prefixo HTTP `/expedicao/falta-estoque` — teste interno da API; este desktop **não** consome. Falta: `separacao.falta.contexto` / `separacao.falta.registro`. Não inventar `separacao.item` com `QE`
+- Prefixo HTTP `/expedicao/falta-estoque` — teste interno da API; este desktop **não** consome. Falta: `separacao.falta.contexto` / `separacao.falta.registro`. Não inventar insert/update `separacao.item` com `QE`. Excluir a marca com o carrinho aberto: `separacao.item.delete`
 
 ## Revisão dos serviços e parâmetros — 2026-11-13
 

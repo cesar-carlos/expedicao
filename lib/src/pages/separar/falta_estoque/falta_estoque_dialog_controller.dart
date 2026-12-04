@@ -7,46 +7,51 @@ import 'package:app_expedicao/src/app/app_error.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_falta_contexto_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_item_consulta_model.dart';
+import 'package:app_expedicao/src/model/falta_estoque_item_lookup.dart';
 import 'package:app_expedicao/src/model/falta_estoque_quantidade.dart';
 import 'package:app_expedicao/src/pages/common/message_dialog/message_dialog_view.dart';
+import 'package:app_expedicao/src/pages/separar/grid/separar_grid_controller.dart';
 import 'package:app_expedicao/src/service/separacao_falta_estoque_service.dart';
 
 class FaltaEstoqueDialogController extends GetxController {
   FaltaEstoqueDialogController({
-    required this.linha,
     required this.codUsuario,
+    this.codSetorEstoque,
+    this._grid,
     SeparacaoFaltaEstoqueService? service,
   }) : _service = service ?? SeparacaoFaltaEstoqueService();
 
-  final ExpedicaoSepararItemConsultaModel linha;
   final int codUsuario;
+  final int? codSetorEstoque;
+  final SepararGridController? _grid;
   final SeparacaoFaltaEstoqueService _service;
   final _closeGuard = DialogCloseGuard();
 
   late FocusNode formFocusNode;
+  late FocusNode codigoFocusNode;
   late FocusNode totalFocusNode;
   late FocusNode motivoFocusNode;
+  late TextEditingController codigoController;
   late TextEditingController totalController;
   late TextEditingController motivoController;
 
+  ExpedicaoSepararItemConsultaModel? linha;
   ExpedicaoSeparacaoFaltaContextoModel? contexto;
+  String? codigoErro;
   String? erroCarregar;
-  bool carregando = true;
+  String? _codigoValidado;
+  bool carregando = false;
   bool enviando = false;
 
+  bool get itemValidado => linha != null;
+  bool get podeEditarDados => itemValidado && !enviando && !jaTemOcorrencia;
+
   String get tituloProduto {
+    if (linha == null) return '';
     final descricao = contexto?.descricaoProduto?.trim();
     if (descricao != null && descricao.isNotEmpty) return descricao;
-    return linha.nomeProduto;
+    return linha!.nomeProduto;
   }
-
-  String get unidade =>
-      contexto?.codUnidadeMedida.isNotEmpty == true
-          ? contexto!.codUnidadeMedida
-          : linha.codUnidadeMedida;
-
-  String get localDisplay =>
-      contexto == null ? '${linha.codLocalArmazenagem}' : '${contexto!.local}';
 
   bool get jaTemOcorrencia {
     final falta = contexto?.falta;
@@ -55,27 +60,37 @@ class FaltaEstoqueDialogController extends GetxController {
     return FaltaEstoqueQuantidade.positiva(contrato);
   }
 
+  SepararGridController get _gridAtual {
+    return _grid ?? Get.find<SepararGridController>();
+  }
+
   @override
   void onInit() {
     super.onInit();
     formFocusNode = FocusNode();
+    codigoFocusNode = FocusNode();
     totalFocusNode = FocusNode();
     motivoFocusNode = FocusNode();
+    codigoController = TextEditingController();
     totalController = TextEditingController();
     motivoController = TextEditingController();
+    codigoController.addListener(_onCodigoDigitado);
   }
 
   @override
   void onReady() {
     super.onReady();
-    carregarContexto();
+    codigoFocusNode.requestFocus();
   }
 
   @override
   void onClose() {
+    codigoController.removeListener(_onCodigoDigitado);
     formFocusNode.dispose();
+    codigoFocusNode.dispose();
     totalFocusNode.dispose();
     motivoFocusNode.dispose();
+    codigoController.dispose();
     totalController.dispose();
     motivoController.dispose();
     super.onClose();
@@ -97,17 +112,67 @@ class FaltaEstoqueDialogController extends GetxController {
     return KeyEventResult.ignored;
   }
 
+  void _onCodigoDigitado() {
+    if (!itemValidado) return;
+    if (codigoController.text.trim() == _codigoValidado) return;
+    linha = null;
+    contexto = null;
+    erroCarregar = null;
+    codigoErro = null;
+    _codigoValidado = null;
+    totalController.clear();
+    update();
+  }
+
+  Future<void> onSubmittedCodigo(String? value) async {
+    await validarCodigo();
+  }
+
+  Future<bool> validarCodigo() async {
+    if (enviando) return false;
+
+    final resultado = FaltaEstoqueItemLookup.encontrar(
+      codigo: codigoController.text,
+      itens: _gridAtual.itens,
+      codSetorEstoque: codSetorEstoque,
+      porBarras: _gridAtual.findBarCode,
+    );
+
+    if (!resultado.ok) {
+      linha = null;
+      contexto = null;
+      erroCarregar = null;
+      codigoErro = resultado.mensagem;
+      _codigoValidado = null;
+      update();
+      codigoFocusNode.requestFocus();
+      return false;
+    }
+
+    linha = resultado.linha;
+    codigoErro = null;
+    _codigoValidado = codigoController.text.trim();
+    _gridAtual.highlightItem(linha!.item, scrollMain: false);
+    update();
+    await carregarContexto();
+    return contexto != null;
+  }
+
   Future<void> carregarContexto() async {
+    final atual = linha;
+    if (atual == null) return;
+
     carregando = true;
     erroCarregar = null;
     update();
 
     try {
       contexto = await _service.consultar(
-        codEmpresa: linha.codEmpresa,
-        codSepararEstoque: linha.codSepararEstoque,
-        item: linha.item,
+        codEmpresa: atual.codEmpresa,
+        codSepararEstoque: atual.codSepararEstoque,
+        item: atual.item,
         codUsuario: codUsuario,
+        codSetorEstoque: codSetorEstoque,
       );
       _sugerirTotal();
       carregando = false;
@@ -136,10 +201,17 @@ class FaltaEstoqueDialogController extends GetxController {
 
   Future<void> confirmar() async {
     if (enviando || _closeGuard.isClosing || carregando) return;
+
+    if (!itemValidado) {
+      final ok = await validarCodigo();
+      if (!ok) return;
+    }
+
     if (contexto == null) {
       await carregarContexto();
-      return;
+      if (contexto == null) return;
     }
+
     if (jaTemOcorrencia) {
       await _mostrarErro(
         AppError('[50090] Esta linha já tem falta registrada.'),
@@ -156,6 +228,7 @@ class FaltaEstoqueDialogController extends GetxController {
         totalDisplay: totalController.text,
         motivo: motivoController.text,
         codUsuario: codUsuario,
+        codSetorEstoque: codSetorEstoque,
       );
       _closeGuard.close(result: true, context: formFocusNode.context);
     } catch (e) {

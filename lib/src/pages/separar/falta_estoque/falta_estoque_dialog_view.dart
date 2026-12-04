@@ -1,9 +1,9 @@
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:bootstrap_icons/bootstrap_icons.dart';
 
 import 'package:app_expedicao/src/app/app_event_state.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
-import 'package:app_expedicao/src/model/expedicao_separar_item_consulta_model.dart';
 import 'package:app_expedicao/src/model/falta_estoque_quantidade.dart';
 import 'package:app_expedicao/src/pages/common/form_element/bar_head_form_element.dart';
 import 'package:app_expedicao/src/pages/common/form_element/button_form_element.dart';
@@ -11,14 +11,12 @@ import 'package:app_expedicao/src/pages/common/widget/quantity_widget.dart';
 import 'package:app_expedicao/src/pages/separar/falta_estoque/falta_estoque_dialog_controller.dart';
 
 class FaltaEstoqueDialogView {
-  static const double _barHeadHeight = 30;
   static const double _widthForm = 640;
-  static const double _heightForm = 430;
 
   static Future<bool?> show({
     required BuildContext context,
-    required ExpedicaoSepararItemConsultaModel linha,
     required int codUsuario,
+    int? codSetorEstoque,
     bool canCloseWindow = false,
   }) async {
     return showDialog<bool>(
@@ -30,8 +28,8 @@ class FaltaEstoqueDialogView {
 
         return GetBuilder<FaltaEstoqueDialogController>(
           init: FaltaEstoqueDialogController(
-            linha: linha,
             codUsuario: codUsuario,
+            codSetorEstoque: codSetorEstoque,
           ),
           builder: (controller) {
             return AppKeyboardListener(
@@ -43,8 +41,8 @@ class FaltaEstoqueDialogView {
                 ),
                 child: SizedBox(
                   width: _widthForm,
-                  height: _heightForm,
                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       BarHeadFormElement(
                         widthBar: _widthForm,
@@ -53,7 +51,6 @@ class FaltaEstoqueDialogView {
                       ),
                       Container(
                         width: _widthForm,
-                        height: _heightForm - _barHeadHeight,
                         decoration: BoxDecoration(
                           borderRadius: const BorderRadius.vertical(
                             bottom: Radius.circular(10),
@@ -61,10 +58,8 @@ class FaltaEstoqueDialogView {
                           color: Color(Colors.white.toARGB32()),
                         ),
                         child: Column(
-                          children: [
-                            Expanded(child: _body(controller)),
-                            _footer(controller),
-                          ],
+                          mainAxisSize: MainAxisSize.min,
+                          children: [_body(controller), _footer(controller)],
                         ),
                       ),
                     ],
@@ -79,47 +74,76 @@ class FaltaEstoqueDialogView {
   }
 
   static Widget _body(FaltaEstoqueDialogController controller) {
-    if (controller.carregando) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    if (controller.erroCarregar != null) {
-      return Padding(
-        padding: const EdgeInsets.all(30),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+    return Padding(
+      padding: const EdgeInsets.only(left: 30, top: 12, right: 30, bottom: 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Código do item',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 5),
+          TextField(
+            enabled: !controller.enviando,
+            controller: controller.codigoController,
+            focusNode: controller.codigoFocusNode,
+            onSubmitted: controller.onSubmittedCodigo,
+            textInputAction: TextInputAction.next,
+            decoration: InputDecoration(
+              contentPadding: const EdgeInsets.only(left: 10, right: 10),
+              prefixIcon: const Icon(
+                size: 20,
+                BootstrapIcons.upc,
+                color: Colors.black87,
+              ),
+              border: const OutlineInputBorder(),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(
+                  color: controller.codigoErro == null
+                      ? Colors.black38
+                      : Colors.red,
+                ),
+                borderRadius: BorderRadius.circular(5),
+              ),
+              labelText: 'Item, produto ou código de barras',
+              labelStyle: const TextStyle(fontSize: 12, color: Colors.black87),
+            ),
+          ),
+          if (controller.codigoErro != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              controller.codigoErro!,
+              style: const TextStyle(color: Colors.red),
+            ),
+          ],
+          if (controller.itemValidado) ...[
+            const SizedBox(height: 12),
+            Text(
+              '${controller.linha!.codProduto}  ${controller.tituloProduto}',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+          ],
+          if (controller.carregando) ...[
+            const SizedBox(height: 12),
+            const LinearProgressIndicator(),
+          ],
+          if (controller.erroCarregar != null) ...[
+            const SizedBox(height: 8),
             Text(controller.erroCarregar!),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
             ButtonFormElement(
               name: 'Tentar de novo',
               onPressed: controller.carregarContexto,
             ),
           ],
-        ),
-      );
-    }
-
-    final contexto = controller.contexto;
-    return Padding(
-      padding: const EdgeInsets.only(left: 30, top: 12, right: 30),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${controller.linha.codProduto}  ${controller.tituloProduto}',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Item ${controller.linha.item}  ·  UN ${controller.unidade}  ·  Local ${controller.localDisplay}',
-          ),
-          if (contexto != null) ...[
-            const SizedBox(height: 12),
+          if (controller.contexto != null) ...[
+            const SizedBox(height: 8),
             Text(
-              'Pedida ${FaltaEstoqueQuantidade.paraExibicao(contexto.demanda)}'
-              '  ·  Separada ${FaltaEstoqueQuantidade.paraExibicao(contexto.fisico)}'
-              '  ·  Falta ${FaltaEstoqueQuantidade.paraExibicao(contexto.falta)}',
+              'Pedida ${FaltaEstoqueQuantidade.paraExibicao(controller.contexto!.demanda)}'
+              '  ·  Separada ${FaltaEstoqueQuantidade.paraExibicao(controller.contexto!.fisico)}'
+              '  ·  Falta ${FaltaEstoqueQuantidade.paraExibicao(controller.contexto!.falta)}',
             ),
           ],
           if (controller.jaTemOcorrencia) ...[
@@ -131,19 +155,19 @@ class FaltaEstoqueDialogView {
           ],
           const SizedBox(height: 16),
           const Text(
-            'Total não encontrado',
+            'Quantidade faltando',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 5),
           QuantityWidget(
-            viewMode: !controller.enviando && !controller.jaTemOcorrencia,
+            viewMode: controller.podeEditarDados,
             qtdController: controller.totalController,
             qtdFocusNode: controller.totalFocusNode,
             onSubmittedQtd: (_) => controller.motivoFocusNode.requestFocus(),
           ),
           const SizedBox(height: 12),
           const Text(
-            'Motivo',
+            'Observação',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 5),
@@ -153,7 +177,7 @@ class FaltaEstoqueDialogView {
             child: TextField(
               maxLines: 4,
               maxLength: 1000,
-              enabled: !controller.enviando,
+              enabled: controller.podeEditarDados,
               focusNode: controller.motivoFocusNode,
               controller: controller.motivoController,
               decoration: InputDecoration(

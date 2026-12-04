@@ -34,20 +34,27 @@ void main() {
       revisaoEsperada: 'a' * 64,
       motivo: 'Não encontrado',
       codUsuario: 4,
+      codSetorEstoqueUsuario: 0,
+      sessionId: 'socket-abc',
     ).toJson();
 
     expect(json.keys.toList()..sort(), [
       'CodEmpresa',
       'CodSepararEstoque',
+      'CodSetorEstoqueUsuario',
       'CodUsuario',
       'Item',
       'Motivo',
       'Operacao',
       'RevisaoEsperada',
+      'SessionId',
       'Total',
     ]);
     expect(json.containsKey('Situacao'), isFalse);
     expect(json.containsKey('QE'), isFalse);
+    expect(json.containsKey('CodSetorEstoque'), isFalse);
     expect(json['Total'], '3.0000');
+    expect(json['CodSetorEstoqueUsuario'], 0);
+    expect(json['SessionId'], 'socket-abc');
   });
 }

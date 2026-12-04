@@ -47,6 +47,46 @@ abstract final class FaltaEstoqueQuantidade {
     return _deEscala4Int(resto);
   }
 
+  /// `falta <= demanda` e `físico + falta <= demanda`.
+  static bool cabeNaLinha({
+    required String demanda,
+    required String fisico,
+    required String falta,
+  }) {
+    final d = _paraEscala4Int(demanda);
+    final f = _paraEscala4Int(fisico);
+    final q = _paraEscala4Int(falta);
+    if (d == null || f == null || q == null) return false;
+    if (q > d) return false;
+    if (f + q > d) return false;
+    return true;
+  }
+
+  static bool cabeNaLinhaNumeros({
+    required double demanda,
+    required double fisico,
+    required double falta,
+  }) {
+    return cabeNaLinha(
+      demanda: paraContrato(demanda.toStringAsFixed(4)),
+      fisico: paraContrato(fisico.toStringAsFixed(4)),
+      falta: paraContrato(falta.toStringAsFixed(4)),
+    );
+  }
+
+  static String motivoExcesso({
+    required String demanda,
+    required String fisico,
+  }) {
+    final resto = restante(demanda, fisico);
+    if (resto == null) {
+      return 'Não há quantidade restante neste item para registrar falta.';
+    }
+    return 'A quantidade faltando não pode ser maior que a quantidade a separar '
+        '(${paraExibicao(demanda)}), considerando o já separado '
+        '(${paraExibicao(fisico)}). Máximo: ${paraExibicao(resto)}.';
+  }
+
   static String _escala4(String texto) {
     if (texto.isEmpty) return '';
     final ponto = texto.indexOf('.');

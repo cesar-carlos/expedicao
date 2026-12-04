@@ -1,6 +1,6 @@
 ---
 description: Setor — estoque na separação, conferência no conferir
-globs: "**/{separacao_controller.dart,conferencia_controller.dart,separar_grid_controller.dart,conferir_grid_controller.dart,*adicionar*service.dart,processo_executavel_model.dart,app_helper.dart}"
+globs: "**/{separacao_controller.dart,conferencia_controller.dart,separar_grid_controller.dart,conferir_grid_controller.dart,*adicionar*service.dart,processo_executavel_model.dart,app_helper.dart,falta_estoque_item_lookup.dart}"
 alwaysApply: false
 ---
 
@@ -22,7 +22,7 @@ Setor válido é **maior que zero**. `null` e `0` são indefinido (`setorDefinid
 | Conferência | `ProcessoExecutavelModel.codSetorConferencia` | `item.codSetorEstoque` |
 
 - Setor do usuário vem do processo (`processo.executavel.select`), não do cadastro de usuário.
-- Vale no scan e no excluir. Na conferência o item do carrinho não tem setor: buscar o produto na lista a conferir.
+- Vale no scan, no excluir e no **Registrar falta** (`FaltaEstoqueItemLookup`: `CodSetorEstoque` do usuário × do produto). Na conferência o item do carrinho não tem setor: buscar o produto na lista a conferir.
 - TESTE: as validações de setor de conferência (scan, excluir, ícone `ban`) estão comentadas. A separação continua filtrando. Só descomentar se for pedido explicitamente.
 - A grade mostra todos os itens. Não filtrar `separar.consulta` / `conferir.item.consulta` com o setor do usuário.
 - Conferir tudo / separar tudo hoje **não** filtram. Qualquer filtro novo no lote usa `setorPermitido`.

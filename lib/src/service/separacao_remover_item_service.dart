@@ -4,6 +4,7 @@ import 'package:app_expedicao/src/model/expedicao_separacao_item_model.dart';
 import 'package:app_expedicao/src/repository/expedicao_separacao_item/separacao_item_consulta_repository.dart';
 import 'package:app_expedicao/src/repository/expedicao_separacao_item/separacao_item_repository.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
+import 'package:app_expedicao/src/model/expedicao_item_situacao_model.dart';
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
 import 'package:app_expedicao/src/app/app_helper.dart';
@@ -73,10 +74,12 @@ class SeparacaoRemoverItemService {
         final separacaoItensConsulta = await separacaoItemConsultaRepository
             .select(queryBuilder);
 
-        final itensDel = separacaoItensConsulta.map((el) {
-          return ExpedicaoSeparacaoItemModel.fromConsulta(el);
-        }).toList();
+        final itensDel = separacaoItensConsulta
+            .where((el) => !ExpedicaoItemSituacaoModel.isQuebra(el.situacao))
+            .map(ExpedicaoSeparacaoItemModel.fromConsulta)
+            .toList();
 
+        if (itensDel.isEmpty) return;
         await separacaoItemRepository.deleteAll(itensDel);
       } catch (e) {
         throw AppError.fromUnknown(e);

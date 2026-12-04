@@ -2,7 +2,6 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:bootstrap_icons/bootstrap_icons.dart';
 
-import 'package:app_expedicao/src/model/falta_estoque_feature.dart';
 import 'package:app_expedicao/src/pages/separar/separar_controller.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_consulta_model.dart';
 import 'package:app_expedicao/src/pages/separarado_carrinhos/separarado_carrinhos_page.dart';
@@ -73,19 +72,6 @@ class SepararPage extends StatelessWidget {
                         ),
                       ),
 
-                      if (FaltaEstoqueFeature.habilitada)
-                        ButtonHeadForm(
-                          title: 'Registrar falta',
-                          shortCut: 'F8',
-                          shortCutActive: true,
-                          onPressed: controller.btnRegistrarFalta,
-                          icon: const Icon(
-                            BootstrapIcons.exclamation_triangle_fill,
-                            color: Colors.white,
-                            size: 33,
-                          ),
-                        ),
-
                       ButtonHeadForm(
                         title: 'Recuperar Carrinho',
                         shortCut: 'F11',
@@ -122,18 +108,12 @@ class SepararPage extends StatelessWidget {
                     ],
                   ),
                   SepararItensWidget(
-                    size: Size(
-                      size.width,
-                      ((size.height - 81) * .6),
-                    ),
+                    size: Size(size.width, ((size.height - 81) * .6)),
                   ),
                   SeparadoCarrinhoPage(
-                    size: Size(
-                      size.width,
-                      ((size.height - 81) * .4),
-                    ),
+                    size: Size(size.width, ((size.height - 81) * .4)),
                   ),
-                  const FooterPage()
+                  const FooterPage(),
                 ],
               ),
             ),

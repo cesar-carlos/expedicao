@@ -395,6 +395,16 @@ class SeparadoCarrinhosController extends GetxController {
       return false;
     }
 
+    final erroFalta = await _inconsistenciaFaltaEstoque();
+    if (erroFalta != null) {
+      await MessageDialogView.show(
+        context: Get.context!,
+        message: 'Falta de estoque inválida!',
+        detail: erroFalta,
+      );
+      return false;
+    }
+
     final bool? confirmation = await ConfirmationDialogView.show(
       context: Get.context!,
       message: 'Deseja salvar?',
@@ -480,6 +490,15 @@ class SeparadoCarrinhosController extends GetxController {
       return const _SaveCartResultado.erro(
         'Carrinho vazio!',
         'Adicione itens ao carrinho para finalizar!',
+      );
+    }
+
+    final erroFalta = await _inconsistenciaFaltaEstoque();
+    if (erroFalta != null) {
+      return _SaveCartResultado.erro(
+        'Falta de estoque inválida!',
+        erroFalta,
+        atualizarItens: true,
       );
     }
 
@@ -791,6 +810,42 @@ class SeparadoCarrinhosController extends GetxController {
     }
 
     return (carrinho: carrinho.last, estagio: carrinhosPercursoEstagio.last);
+  }
+
+  Future<String?> _inconsistenciaFaltaEstoque() async {
+    final itens = await _separarConsultaServices.itensSeparacao();
+    final pedido = await _separarConsultaServices.itensSaparar();
+    final ativos = itens.where(
+      (el) => el.situacao != ExpedicaoItemSituacaoModel.cancelado,
+    );
+
+    return SeparacaoCarrinhoValidacao.inconsistenciaFaltaEstoque(
+      aSeparar: pedido.map(
+        (el) => (
+          codProduto: el.codProduto,
+          codUnidadeMedida: el.codUnidadeMedida,
+          quantidade: el.quantidade,
+        ),
+      ),
+      fisico: ativos
+          .where((el) => !ExpedicaoItemSituacaoModel.isQuebra(el.situacao))
+          .map(
+            (el) => (
+              codProduto: el.codProduto,
+              codUnidadeMedida: el.codUnidadeMedida,
+              quantidade: el.quantidade,
+            ),
+          ),
+      faltas: ativos
+          .where((el) => ExpedicaoItemSituacaoModel.isQuebra(el.situacao))
+          .map(
+            (el) => (
+              codProduto: el.codProduto,
+              codUnidadeMedida: el.codUnidadeMedida,
+              quantidade: el.quantidade,
+            ),
+          ),
+    );
   }
 
   Future<List<ExpedicaSeparacaoItemConsultaModel>>

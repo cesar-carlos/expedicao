@@ -12,12 +12,25 @@ class _FakeRepo extends SeparacaoFaltaRepository {
 
   Object? erro;
   ExpedicaoSeparacaoFaltaRegistroModel? ultimo;
+  QueryBuilder? ultimaConsulta;
 
   @override
   Future<ExpedicaoSeparacaoFaltaContextoModel> consultar(
     QueryBuilder queryBuilder,
-  ) {
-    throw UnimplementedError();
+  ) async {
+    ultimaConsulta = queryBuilder;
+    return ExpedicaoSeparacaoFaltaContextoModel(
+      codEmpresa: 1,
+      codSepararEstoque: 2,
+      item: '00001',
+      revisao: 'a' * 64,
+      codProduto: 10,
+      codUnidadeMedida: 'UN',
+      local: 1,
+      demanda: '10.0000',
+      fisico: '7.0000',
+      falta: '0.0000',
+    );
   }
 
   @override
@@ -71,6 +84,7 @@ void main() {
         if (indice < uuids.length - 1) indice++;
         return valor;
       },
+      sessaoOperador: () => 'socket-abc',
     );
   });
 
@@ -97,6 +111,35 @@ void main() {
     expect(resultado.operacao, '11111111-1111-1111-1111-111111111111');
     expect(repo.ultimo!.total, '3.0000');
     expect(repo.ultimo!.codUsuario, 4);
+    expect(repo.ultimo!.codSetorEstoqueUsuario, 0);
+    expect(repo.ultimo!.sessionId, 'socket-abc');
+  });
+
+  test('contexto e registro mandam CodSetorEstoqueUsuario', () async {
+    await service.consultar(
+      codEmpresa: 1,
+      codSepararEstoque: 2,
+      item: '1',
+      codUsuario: 4,
+      codSetorEstoque: 3,
+    );
+    expect(repo.ultimaConsulta!.buildWhereList(), [
+      {'key': 'CodEmpresa', 'operator': '=', 'value': 1},
+      {'key': 'CodSepararEstoque', 'operator': '=', 'value': 2},
+      {'key': 'Item', 'operator': '=', 'value': '00001'},
+      {'key': 'CodUsuario', 'operator': '=', 'value': 4},
+      {'key': 'CodSetorEstoqueUsuario', 'operator': '=', 'value': 3},
+    ]);
+
+    await service.registrar(
+      contexto: _contexto(),
+      totalDisplay: '3,000',
+      motivo: 'Sem produto',
+      codUsuario: 4,
+      codSetorEstoque: 3,
+    );
+    expect(repo.ultimo!.codSetorEstoqueUsuario, 3);
+    expect(repo.ultimo!.sessionId, 'socket-abc');
   });
 
   test('[50092] descarta o UUID para a próxima decisão', () async {
@@ -120,6 +163,21 @@ void main() {
     );
 
     expect(resultado.operacao, '22222222-2222-2222-2222-222222222222');
+  });
+
+  test('recusa falta maior que o restante da linha', () async {
+    await expectLater(
+      service.registrar(
+        contexto: _contexto(),
+        totalDisplay: '4,000',
+        motivo: 'Sem produto',
+        codUsuario: 4,
+      ),
+      throwsA(
+        isA<AppError>().having((e) => e.identifier, 'identifier', '50091'),
+      ),
+    );
+    expect(repo.ultimo, isNull);
   });
 
   test('recusa linha que já tem ocorrência', () async {

@@ -38,6 +38,16 @@ class SepararGridController extends GetxController {
   int get selectedIndex => dataGridController.selectedIndex;
 
   ExpedicaoSepararItemConsultaModel? get selectedItem {
+    if (highlightedItem != null) {
+      final match = _itensSort.where((el) => el.item == highlightedItem);
+      if (match.isNotEmpty) return match.first;
+    }
+
+    final indexSeparacao = dataGridControllerSeparacao.selectedIndex;
+    if (indexSeparacao >= 0 && indexSeparacao < _itensSort.length) {
+      return _itensSort[indexSeparacao];
+    }
+
     final index = dataGridController.selectedIndex;
     if (index < 0 || index >= _itensSort.length) return null;
     return _itensSort[index];

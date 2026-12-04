@@ -332,6 +332,7 @@ abstract class ExpedicaoItemSituacaoModel {
 
 - **F7**: Separar tudo
 - **F8**: Reconferir tudo
+- **F9**: Registrar falta (só debug / `FALTA_ESTOQUE_TESTE`; badge no botão)
 - **F11**: Recuperar itens
 - **F12**: Finalizar carrinho
 - **ESC**: Fechar modal
@@ -365,6 +366,7 @@ abstract class ExpedicaoItemSituacaoModel {
 
 - **Separar Tudo (F7)**: Separa todos os itens pendentes automaticamente (**não** filtra setor)
 - **Reconferir Tudo (F8)**: Remove todos os itens do carrinho para reconferência
+- **Registrar falta (F9)**: Modal no carrinho (build de teste). Código do item, quantidade faltando e observação. A lixeira da linha `QE` (`separacao.item.delete`) cancela a ocorrência só com o carrinho ainda `SEPARANDO`; reconferir tudo **não** apaga a marca. [Falta de estoque](../feature/falta-estoque/README.md)
 - **Recuperar Itens (F11)**: Recupera itens de carrinhos cancelados
 
 ### **5. Finalização**
@@ -401,7 +403,7 @@ Contrato: [setor-estoque.md](../contratos/setor-estoque.md).
 - Usuário só separa produtos do próprio setor (`ProcessoExecutavelModel.codSetorEstoque`)
 - Conferência usa a mesma regra com `codSetorConferencia` no usuário e `codSetorEstoque` no item
 - Libera se o usuário **ou** o item estiver sem setor (`null` ou `0`; só `> 0` conta)
-- Vale no scan e na exclusão do item no carrinho (`AppHelper.setorPermitido`)
+- Vale no scan, na exclusão do item no carrinho e no **Registrar falta** (`AppHelper.setorPermitido`: usuário × produto, só se os dois forem `> 0`)
 - *Separar tudo* / *Conferir tudo* **não** filtram setor hoje
 
 ### **4. Controle de Sessão**
