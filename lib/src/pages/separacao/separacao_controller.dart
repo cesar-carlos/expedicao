@@ -307,7 +307,14 @@ class SeparacaoController extends GetxController {
       final separacaoItens = await _separarConsultaServices.itensSeparacao();
 
       final separacaoItensFiltrados = separacaoItens
-          .where(_itemPertenceAoCarrinho)
+          .where(
+            (el) => el.pertenceAoEstagio(
+              codEmpresa: percursoEstagioConsulta.codEmpresa,
+              codCarrinhoPercurso: percursoEstagioConsulta.codCarrinhoPercurso,
+              item: percursoEstagioConsulta.item,
+              codCarrinho: percursoEstagioConsulta.codCarrinho,
+            ),
+          )
           .toList();
 
       if (isClosed) return;
@@ -350,21 +357,6 @@ class SeparacaoController extends GetxController {
     return _viewMode.value;
   }
 
-  bool _itemPertenceAoCarrinho(ExpedicaSeparacaoItemConsultaModel el) {
-    if (el.codEmpresa != percursoEstagioConsulta.codEmpresa) return false;
-    if (el.codCarrinhoPercurso != percursoEstagioConsulta.codCarrinhoPercurso) {
-      return false;
-    }
-    if (AppHelper.sameGridItem(
-      el.itemCarrinhoPercurso,
-      percursoEstagioConsulta.item,
-    )) {
-      return true;
-    }
-    return el.codCarrinho > 0 &&
-        el.codCarrinho == percursoEstagioConsulta.codCarrinho;
-  }
-
   bool get podeRegistrarFalta {
     if (!FaltaEstoqueFeature.habilitada) return false;
     if (viewMode) return false;
@@ -402,6 +394,9 @@ class SeparacaoController extends GetxController {
       context: Get.context!,
       codUsuario: _processoExecutavel.codUsuario,
       codSetorEstoque: _processoExecutavel.codSetorEstoque,
+      codCarrinho: percursoEstagioConsulta.codCarrinho,
+      codCarrinhoPercurso: percursoEstagioConsulta.codCarrinhoPercurso,
+      itemCarrinhoPercurso: percursoEstagioConsulta.item,
     );
 
     if (gravou == true) {

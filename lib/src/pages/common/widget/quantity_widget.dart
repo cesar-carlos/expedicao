@@ -19,34 +19,48 @@ class QuantityWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      enabled: viewMode,
-      cursorHeight: 22,
-      controller: qtdController,
-      focusNode: qtdFocusNode,
-      onSubmitted: onSubmittedQtd,
-      keyboardType: TextInputType.number,
-      inputFormatters: [
-        NumberTextInputFormatter(
-          integerDigits: 10,
-          decimalDigits: 3,
-          decimalSeparator: ',',
-          groupDigits: 3,
-          groupSeparator: '.',
-          allowNegative: false,
-          overrideDecimalPoint: true,
-          insertDecimalPoint: false,
-          insertDecimalDigits: true,
-        ),
-      ],
-      textAlign: TextAlign.right,
-      decoration: const InputDecoration(
-        contentPadding: EdgeInsets.only(left: 10, right: 10),
-        border: OutlineInputBorder(),
-        labelText: 'Quantidade',
-        labelStyle: TextStyle(
-          fontSize: 12,
-          color: Colors.black87,
+    const outline = OutlineInputBorder(
+      borderRadius: BorderRadius.all(Radius.circular(5)),
+      borderSide: BorderSide(color: Colors.black38),
+    );
+
+    return SizedBox(
+      width: double.infinity,
+      child: TextField(
+        enabled: viewMode,
+        cursorHeight: 22,
+        controller: qtdController,
+        focusNode: qtdFocusNode,
+        onSubmitted: onSubmittedQtd,
+        keyboardType: TextInputType.number,
+        inputFormatters: [
+          NumberTextInputFormatter(
+            integerDigits: 10,
+            decimalDigits: 3,
+            decimalSeparator: ',',
+            groupDigits: 3,
+            groupSeparator: '.',
+            allowNegative: false,
+            overrideDecimalPoint: true,
+            insertDecimalPoint: false,
+            insertDecimalDigits: true,
+          ),
+        ],
+        textAlign: TextAlign.right,
+        decoration: const InputDecoration(
+          contentPadding: EdgeInsets.only(left: 10, right: 10),
+          border: outline,
+          enabledBorder: outline,
+          disabledBorder: outline,
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(5)),
+            borderSide: BorderSide(color: Colors.black87),
+          ),
+          labelText: 'Quantidade',
+          labelStyle: TextStyle(
+            fontSize: 12,
+            color: Colors.black87,
+          ),
         ),
       ),
     );

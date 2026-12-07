@@ -19,7 +19,7 @@ Também não confundir com [Reconferir tudo](./reconferir-tudo.md): essa ação 
 
 Permite só se **todas** forem verdadeiras:
 
-1. Documento **não** está `SEPARADO` nem `CANCELADA`
+1. Documento **aberto**: não está `SEPARADO`, `SEPARADO PARCIAL`, `PENDENCIA ESTOQUE` nem `CANCELADA`. O F11 recusa **antes** de abrir o modal `CarrinhoDialogView`.
 2. Cadastro do carrinho existe e está `LIBERADO`
 3. O carrinho já teve estágio (`carrinho.percurso.estagio.select` por `CodEmpresa` + `CodCarrinho`, `OrderBy` percurso + `Item`)
 4. O **último** estágio está `CANCELADA`
@@ -30,7 +30,7 @@ Depois: abrir estágio novo `SEPARANDO` (cadastro `EM SEPARACAO`) → `addRecupe
 
 | Recusa | Mensagem |
 | --- | --- |
-| Documento `SEPARADO` | *Separação já finalizada, não é possível recuperar carrinho.* |
+| Documento `SEPARADO`, `SEPARADO PARCIAL` ou `PENDENCIA ESTOQUE` | *Separação já finalizada, não é possível recuperar carrinho.* — o modal Recuperar Carrinho **não** abre |
 | Documento `CANCELADA` | *Separação cancelada, não é possível recuperar carrinho.* |
 | Sem cadastro | *Carrinho não encontrado* |
 | Cadastro ≠ `LIBERADO` | *Carrinho não liberado* |
@@ -93,6 +93,7 @@ Produto fora da lista, de outro setor ou já completo: **pula**, não recusa o l
 | Estágios | `CarrinhoPercursoEstagioServices.select` (`CodEmpresa` + `CodCarrinho`) |
 | Cancelar (origem da recuperação) | `CarrinhoPercursoEstagioCancelarService` + `SeparacaoCancelarItemService.cancelarAllItensCart` |
 | Teste quantidade | `test/src/app/app_helper_grid_item_test.dart` |
+| Recusa de documento encerrado | `SeparacaoCarrinhoValidacao.podeRecuperarCarrinho` em `test/src/service/separacao_carrinho_validacao_test.dart` |
 | Repetição e retomada | `test/src/service/separacao_recuperacao_service_test.dart` e `separacao_recuperacao_quantidade_test.dart` |
 
 Setor: [setor-estoque.md](./setor-estoque.md). `Item`: [chave de Item](./item-chave.md).
@@ -130,7 +131,7 @@ Complemento de cobertura: adicionados 19 casos isolados, totalizando 33 testes a
 ## Roteiro manual (não executado nesta revisão)
 
 1. Separar itens, cancelar o carrinho (Del). Cadastro volta `LIBERADO`. F11 na tela inicial, bipar o mesmo código: abre estágio novo com os itens. Qtd. Separada volta.
-2. Documento `SEPARADO` (como na foto): F11 recusa. Não é recuperação de documento finalizado.
+2. Documento `SEPARADO`, `SEPARADO PARCIAL` ou `PENDENCIA ESTOQUE`: F11 recusa **sem** abrir o modal. Não é recuperação de documento finalizado (inclusive fechado com falta).
 3. Abrir um carrinho novo do mesmo código, F11 **Recuperar Itens**: traz o penúltimo cancelado. Visualização recusa.
 4. Carrinho que só existiu em conferência (`Origem = CO`): F11 na separação recusa origem.
 5. Item de outro setor, usuário setorizado: o item **não** volta no carrinho recuperado.

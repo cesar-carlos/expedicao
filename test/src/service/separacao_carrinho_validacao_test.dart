@@ -199,4 +199,51 @@ void main() {
       );
     });
   });
+
+  group('SeparacaoCarrinhoValidacao.podeRecuperarCarrinho', () {
+    test('permite com documento SEPARANDO', () {
+      expect(
+        SeparacaoCarrinhoValidacao.podeRecuperarCarrinho(
+          situacaoSeparacao: ExpedicaoSituacaoModel.separando,
+        ),
+        isTrue,
+      );
+    });
+
+    test('bloqueia SEPARADO PARCIAL antes de abrir o modal', () {
+      expect(
+        SeparacaoCarrinhoValidacao.podeRecuperarCarrinho(
+          situacaoSeparacao: ExpedicaoSituacaoModel.separadoParcial,
+        ),
+        isFalse,
+      );
+    });
+
+    test('bloqueia PENDENCIA ESTOQUE', () {
+      expect(
+        SeparacaoCarrinhoValidacao.podeRecuperarCarrinho(
+          situacaoSeparacao: ExpedicaoSituacaoModel.pendenciaEstoque,
+        ),
+        isFalse,
+      );
+    });
+
+    test('bloqueia SEPARADO', () {
+      expect(
+        SeparacaoCarrinhoValidacao.podeRecuperarCarrinho(
+          situacaoSeparacao: ExpedicaoSituacaoModel.separado,
+        ),
+        isFalse,
+      );
+    });
+
+    test('bloqueia CANCELADA', () {
+      expect(
+        SeparacaoCarrinhoValidacao.podeRecuperarCarrinho(
+          situacaoSeparacao: ExpedicaoSituacaoModel.cancelada,
+        ),
+        isFalse,
+      );
+    });
+  });
 }

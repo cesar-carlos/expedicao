@@ -5,6 +5,8 @@ import 'package:app_expedicao/src/app/app_error.dart';
 import 'package:app_expedicao/src/app/app_helper.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_falta_contexto_model.dart';
+import 'package:app_expedicao/src/model/expedicao_separacao_falta_correcao_contexto_model.dart';
+import 'package:app_expedicao/src/model/expedicao_separacao_falta_correcao_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_falta_registro_model.dart';
 import 'package:app_expedicao/src/model/falta_estoque_quantidade.dart';
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
@@ -27,15 +29,17 @@ class SeparacaoFaltaEstoqueService {
 
   String? _operacaoEmTransito;
   _RegistroFaltaConteudo? _conteudoEmTransito;
+  String? _correcaoEmTransito;
+  _CorrecaoFaltaConteudo? _conteudoCorrecaoEmTransito;
 
-  Future<ExpedicaoSeparacaoFaltaContextoModel> consultar({
+  QueryBuilder _whereContexto({
     required int codEmpresa,
     required int codSepararEstoque,
     required String item,
     required int codUsuario,
     int? codSetorEstoque,
   }) {
-    final queryBuilder = QueryBuilder()
+    return QueryBuilder()
         .equals('CodEmpresa', codEmpresa)
         .equals('CodSepararEstoque', codSepararEstoque)
         .equals('Item', AppHelper.itemSequenceKey(item))
@@ -44,8 +48,57 @@ class SeparacaoFaltaEstoqueService {
           'CodSetorEstoqueUsuario',
           AppHelper.setorEstoqueUsuario(codSetorEstoque),
         );
+  }
 
-    return _repository.consultar(queryBuilder);
+  Future<ExpedicaoSeparacaoFaltaContextoModel> consultar({
+    required int codEmpresa,
+    required int codSepararEstoque,
+    required String item,
+    required int codUsuario,
+    int? codSetorEstoque,
+  }) {
+    return _repository.consultar(
+      _whereContexto(
+        codEmpresa: codEmpresa,
+        codSepararEstoque: codSepararEstoque,
+        item: item,
+        codUsuario: codUsuario,
+        codSetorEstoque: codSetorEstoque,
+      ),
+    );
+  }
+
+  Future<ExpedicaoSeparacaoFaltaCorrecaoContextoModel> consultarCorrecao({
+    required int codEmpresa,
+    required int codSepararEstoque,
+    required String item,
+    required int codUsuario,
+    int? codSetorEstoque,
+  }) async {
+    final contexto = await _repository.consultarCorrecao(
+      _whereContexto(
+        codEmpresa: codEmpresa,
+        codSepararEstoque: codSepararEstoque,
+        item: item,
+        codUsuario: codUsuario,
+        codSetorEstoque: codSetorEstoque,
+      ),
+    );
+    if (!contexto.pronta) {
+      throw AppError(
+        '[INVALID_PAYLOAD] Contexto da correção incompleto ou sem vínculo da QE.',
+      );
+    }
+    if (!contexto.correspondeA(
+      codEmpresa: codEmpresa,
+      codSepararEstoque: codSepararEstoque,
+      item: item,
+    )) {
+      throw AppError(
+        '[INVALID_PAYLOAD] Contexto da correção não corresponde à linha pedida.',
+      );
+    }
+    return contexto;
   }
 
   /// Retry de timeout reusa o mesmo UUID. `[50092]` (revisão mudou) exige
@@ -55,6 +108,9 @@ class SeparacaoFaltaEstoqueService {
     required String totalDisplay,
     required String motivo,
     required int codUsuario,
+    required int codCarrinho,
+    required int codCarrinhoPercurso,
+    required String itemCarrinhoPercurso,
     int? codSetorEstoque,
   }) async {
     final motivoLimpo = motivo.trim();
@@ -83,7 +139,16 @@ class SeparacaoFaltaEstoqueService {
 
     final faltaAtual = FaltaEstoqueQuantidade.paraContrato(contexto.falta);
     if (FaltaEstoqueQuantidade.positiva(faltaAtual)) {
-      throw AppError('[50090] Esta linha já tem falta registrada.');
+      throw AppError('[50090] Linha já possui ocorrência.');
+    }
+
+    final itemEstagio = AppHelper.itemSequenceKey(itemCarrinhoPercurso);
+    if (codCarrinho <= 0 ||
+        codCarrinhoPercurso <= 0 ||
+        itemEstagio == AppHelper.itemSequenceKey(0)) {
+      throw AppError(
+        '[INVALID_PAYLOAD] Informe o carrinho e o estágio da quebra.',
+      );
     }
 
     final conteudo = _RegistroFaltaConteudo(
@@ -93,6 +158,9 @@ class SeparacaoFaltaEstoqueService {
       revisaoEsperada: contexto.revisao,
       codUsuario: codUsuario,
       codSetorEstoqueUsuario: AppHelper.setorEstoqueUsuario(codSetorEstoque),
+      codCarrinho: codCarrinho,
+      codCarrinhoPercurso: codCarrinhoPercurso,
+      itemCarrinhoPercurso: itemEstagio,
     );
     final operacao = _operacaoEmTransito != null &&
             _conteudoEmTransito == conteudo
@@ -107,6 +175,9 @@ class SeparacaoFaltaEstoqueService {
           codEmpresa: contexto.codEmpresa,
           codSepararEstoque: contexto.codSepararEstoque,
           item: conteudo.item,
+          codCarrinho: conteudo.codCarrinho,
+          codCarrinhoPercurso: conteudo.codCarrinhoPercurso,
+          itemCarrinhoPercurso: conteudo.itemCarrinhoPercurso,
           operacao: operacao,
           total: conteudo.total,
           revisaoEsperada: conteudo.revisaoEsperada,
@@ -128,6 +199,102 @@ class SeparacaoFaltaEstoqueService {
       throw error;
     }
   }
+
+  /// Retry de timeout reusa o mesmo UUID. `[50092]` (revisão/vínculo) exige
+  /// nova decisão — UUID novo na próxima confirmação. Destino da QE vem do
+  /// contexto, não do carrinho aberto na tela.
+  Future<ExpedicaoSeparacaoFaltaRegistroResultadoModel> corrigir({
+    required ExpedicaoSeparacaoFaltaCorrecaoContextoModel contexto,
+    required String totalDisplay,
+    required String motivo,
+    required int codUsuario,
+    int? codSetorEstoque,
+  }) async {
+    if (!contexto.pronta) {
+      throw AppError(
+        '[INVALID_PAYLOAD] Contexto da correção incompleto ou sem vínculo da QE.',
+      );
+    }
+
+    final motivoLimpo = motivo.trim();
+    if (motivoLimpo.isEmpty || motivoLimpo.length > 1000) {
+      throw AppError(
+        '[INVALID_PAYLOAD] Informe o motivo (1 a 1000 caracteres).',
+      );
+    }
+
+    final total = FaltaEstoqueQuantidade.paraContrato(totalDisplay);
+    if (FaltaEstoqueQuantidade.zero(total)) {
+      throw AppError(
+        '[INVALID_PAYLOAD] Quantidade zero cancela pela lixeira, não pela correção.',
+      );
+    }
+    if (!FaltaEstoqueQuantidade.positiva(total)) {
+      throw AppError('[INVALID_PAYLOAD] Informe o novo total da falta.');
+    }
+
+    if (!FaltaEstoqueQuantidade.cabeNaLinha(
+      demanda: contexto.demanda,
+      fisico: contexto.fisico,
+      falta: total,
+    )) {
+      throw AppError(
+        '[50091] ${FaltaEstoqueQuantidade.motivoExcesso(demanda: contexto.demanda, fisico: contexto.fisico)}',
+      );
+    }
+
+    final conteudo = _CorrecaoFaltaConteudo(
+      item: AppHelper.itemSequenceKey(contexto.item),
+      ocorrencia: contexto.ocorrencia,
+      itemMarca: contexto.itemMarca,
+      total: total,
+      motivo: motivoLimpo,
+      revisaoEsperada: contexto.revisao,
+      codUsuario: codUsuario,
+      codSetorEstoqueUsuario: AppHelper.setorEstoqueUsuario(codSetorEstoque),
+      codCarrinho: contexto.codCarrinho,
+      codCarrinhoPercurso: contexto.codCarrinhoPercurso,
+      itemCarrinhoPercurso: contexto.itemCarrinhoPercurso,
+    );
+    final operacao = _correcaoEmTransito != null &&
+            _conteudoCorrecaoEmTransito == conteudo
+        ? _correcaoEmTransito!
+        : _novaOperacao();
+    _correcaoEmTransito = operacao;
+    _conteudoCorrecaoEmTransito = conteudo;
+
+    try {
+      final resultado = await _repository.corrigir(
+        ExpedicaoSeparacaoFaltaCorrecaoModel(
+          codEmpresa: contexto.codEmpresa,
+          codSepararEstoque: contexto.codSepararEstoque,
+          item: conteudo.item,
+          ocorrencia: conteudo.ocorrencia,
+          itemMarca: conteudo.itemMarca,
+          codCarrinho: conteudo.codCarrinho,
+          codCarrinhoPercurso: conteudo.codCarrinhoPercurso,
+          itemCarrinhoPercurso: conteudo.itemCarrinhoPercurso,
+          operacao: operacao,
+          total: conteudo.total,
+          revisaoEsperada: conteudo.revisaoEsperada,
+          motivo: conteudo.motivo,
+          codUsuario: conteudo.codUsuario,
+          codSetorEstoqueUsuario: conteudo.codSetorEstoqueUsuario,
+          sessionId: _sessaoOperador(),
+        ),
+      );
+      _correcaoEmTransito = null;
+      _conteudoCorrecaoEmTransito = null;
+      return resultado;
+    } catch (e) {
+      final error = AppError.fromUnknown(e);
+      if (error.identifier == '50092') {
+        _correcaoEmTransito = null;
+        _conteudoCorrecaoEmTransito = null;
+      }
+      throw error;
+    }
+  }
 }
 
 class _RegistroFaltaConteudo {
@@ -138,6 +305,9 @@ class _RegistroFaltaConteudo {
     required this.revisaoEsperada,
     required this.codUsuario,
     required this.codSetorEstoqueUsuario,
+    required this.codCarrinho,
+    required this.codCarrinhoPercurso,
+    required this.itemCarrinhoPercurso,
   });
 
   final String item;
@@ -146,6 +316,9 @@ class _RegistroFaltaConteudo {
   final String revisaoEsperada;
   final int codUsuario;
   final int codSetorEstoqueUsuario;
+  final int codCarrinho;
+  final int codCarrinhoPercurso;
+  final String itemCarrinhoPercurso;
 
   @override
   bool operator ==(Object other) {
@@ -155,7 +328,10 @@ class _RegistroFaltaConteudo {
         other.motivo == motivo &&
         other.revisaoEsperada == revisaoEsperada &&
         other.codUsuario == codUsuario &&
-        other.codSetorEstoqueUsuario == codSetorEstoqueUsuario;
+        other.codSetorEstoqueUsuario == codSetorEstoqueUsuario &&
+        other.codCarrinho == codCarrinho &&
+        other.codCarrinhoPercurso == codCarrinhoPercurso &&
+        other.itemCarrinhoPercurso == itemCarrinhoPercurso;
   }
 
   @override
@@ -166,5 +342,67 @@ class _RegistroFaltaConteudo {
     revisaoEsperada,
     codUsuario,
     codSetorEstoqueUsuario,
+    codCarrinho,
+    codCarrinhoPercurso,
+    itemCarrinhoPercurso,
+  );
+}
+
+class _CorrecaoFaltaConteudo {
+  const _CorrecaoFaltaConteudo({
+    required this.item,
+    required this.ocorrencia,
+    required this.itemMarca,
+    required this.total,
+    required this.motivo,
+    required this.revisaoEsperada,
+    required this.codUsuario,
+    required this.codSetorEstoqueUsuario,
+    required this.codCarrinho,
+    required this.codCarrinhoPercurso,
+    required this.itemCarrinhoPercurso,
+  });
+
+  final String item;
+  final String ocorrencia;
+  final String itemMarca;
+  final String total;
+  final String motivo;
+  final String revisaoEsperada;
+  final int codUsuario;
+  final int codSetorEstoqueUsuario;
+  final int codCarrinho;
+  final int codCarrinhoPercurso;
+  final String itemCarrinhoPercurso;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _CorrecaoFaltaConteudo &&
+        other.item == item &&
+        other.ocorrencia == ocorrencia &&
+        other.itemMarca == itemMarca &&
+        other.total == total &&
+        other.motivo == motivo &&
+        other.revisaoEsperada == revisaoEsperada &&
+        other.codUsuario == codUsuario &&
+        other.codSetorEstoqueUsuario == codSetorEstoqueUsuario &&
+        other.codCarrinho == codCarrinho &&
+        other.codCarrinhoPercurso == codCarrinhoPercurso &&
+        other.itemCarrinhoPercurso == itemCarrinhoPercurso;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    item,
+    ocorrencia,
+    itemMarca,
+    total,
+    motivo,
+    revisaoEsperada,
+    codUsuario,
+    codSetorEstoqueUsuario,
+    codCarrinho,
+    codCarrinhoPercurso,
+    itemCarrinhoPercurso,
   );
 }

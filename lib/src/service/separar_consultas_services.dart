@@ -167,7 +167,10 @@ class SepararConsultaServices {
         final mesmoCarrinho = el.codCarrinho == codCarrinho;
         final mesmoPercurso =
             itemCarrinhoPercurso == null ||
-            el.itemCarrinhoPercurso == itemCarrinhoPercurso;
+            AppHelper.sameGridItem(
+              el.itemCarrinhoPercurso,
+              itemCarrinhoPercurso,
+            );
         return mesmoCarrinho && mesmoPercurso;
       }).toList();
 

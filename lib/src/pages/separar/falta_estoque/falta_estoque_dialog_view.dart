@@ -4,7 +4,6 @@ import 'package:bootstrap_icons/bootstrap_icons.dart';
 
 import 'package:app_expedicao/src/app/app_event_state.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
-import 'package:app_expedicao/src/model/falta_estoque_quantidade.dart';
 import 'package:app_expedicao/src/pages/common/form_element/bar_head_form_element.dart';
 import 'package:app_expedicao/src/pages/common/form_element/button_form_element.dart';
 import 'package:app_expedicao/src/pages/common/widget/quantity_widget.dart';
@@ -16,6 +15,9 @@ class FaltaEstoqueDialogView {
   static Future<bool?> show({
     required BuildContext context,
     required int codUsuario,
+    required int codCarrinho,
+    required int codCarrinhoPercurso,
+    required String itemCarrinhoPercurso,
     int? codSetorEstoque,
     bool canCloseWindow = false,
   }) async {
@@ -30,6 +32,9 @@ class FaltaEstoqueDialogView {
           init: FaltaEstoqueDialogController(
             codUsuario: codUsuario,
             codSetorEstoque: codSetorEstoque,
+            codCarrinho: codCarrinho,
+            codCarrinhoPercurso: codCarrinhoPercurso,
+            itemCarrinhoPercurso: itemCarrinhoPercurso,
           ),
           builder: (controller) {
             return AppKeyboardListener(
@@ -46,7 +51,7 @@ class FaltaEstoqueDialogView {
                     children: [
                       BarHeadFormElement(
                         widthBar: _widthForm,
-                        title: 'Registrar falta',
+                        title: controller.titulo,
                         onPressedCloseBar: controller.cancelar,
                       ),
                       Container(
@@ -138,32 +143,37 @@ class FaltaEstoqueDialogView {
               onPressed: controller.carregarContexto,
             ),
           ],
-          if (controller.contexto != null) ...[
+          if (controller.resumoSaldos != null) ...[
             const SizedBox(height: 8),
-            Text(
-              'Pedida ${FaltaEstoqueQuantidade.paraExibicao(controller.contexto!.demanda)}'
-              '  ·  Separada ${FaltaEstoqueQuantidade.paraExibicao(controller.contexto!.fisico)}'
-              '  ·  Falta ${FaltaEstoqueQuantidade.paraExibicao(controller.contexto!.falta)}',
-            ),
+            Text(controller.resumoSaldos!),
           ],
-          if (controller.jaTemOcorrencia) ...[
+          if (controller.modoLegadoComOcorrencia) ...[
             const SizedBox(height: 8),
             const Text(
-              'Esta linha já tem falta registrada.',
+              'Linha já possui ocorrência.',
               style: TextStyle(color: Colors.red),
             ),
           ],
+          if (controller.modoCorrecao) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'O total substitui a falta atual, não soma. Zero cancela pela lixeira.',
+              style: TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+          ],
           const SizedBox(height: 16),
-          const Text(
-            'Quantidade faltando',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          Text(
+            controller.modoCorrecao
+                ? 'Novo total da falta'
+                : 'Quantidade faltando',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 5),
           QuantityWidget(
             viewMode: controller.podeEditarDados,
             qtdController: controller.totalController,
             qtdFocusNode: controller.totalFocusNode,
-            onSubmittedQtd: (_) => controller.motivoFocusNode.requestFocus(),
+            onSubmittedQtd: (_) => controller.focarObservacao(),
           ),
           const SizedBox(height: 12),
           const Text(
@@ -180,6 +190,8 @@ class FaltaEstoqueDialogView {
               enabled: controller.podeEditarDados,
               focusNode: controller.motivoFocusNode,
               controller: controller.motivoController,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => controller.confirmar(),
               decoration: InputDecoration(
                 contentPadding: const EdgeInsets.all(10),
                 border: const OutlineInputBorder(),
@@ -218,9 +230,7 @@ class FaltaEstoqueDialogView {
           ButtonFormElement(
             name: '  Confirmar  ',
             padding: const EdgeInsets.only(left: 5),
-            onPressed: controller.enviando || controller.jaTemOcorrencia
-                ? null
-                : controller.confirmar,
+            onPressed: controller.enviando ? null : controller.confirmar,
           ),
         ],
       ),

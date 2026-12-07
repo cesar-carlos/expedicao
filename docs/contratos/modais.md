@@ -25,3 +25,9 @@ Código: `lib/src/app/app_dialog_close.dart`, `lib/src/pages/common/widget/loadi
 ## ESC
 
 ESC fecha só o modal atual, mesmo efeito do X. Consumir o evento para não fechar a tela de trás.
+
+## Registrar falta (F9)
+
+Enter no modal: código → quantidade (restante da linha) → observação → confirma e fecha. F12 confirma (sem badge). ESC fecha.
+
+Se a linha pedida já tem ocorrência (`QuantidadeFaltaEstoque > 0` ou `[50090] Linha já possui ocorrência.` no contexto inicial), o F9 tenta `separacao.falta.correcao.contexto` (V15). Com sucesso: título **Alterar falta de estoque**, quantidade = total atual, Enter segue quantidade → observação → confirma a correção. Sem V15: Enter/Confirmar/F12 só reconhecem o aviso e fecham com `DialogCloseGuard`. Não abrir segundo diálogo de concorrência (`[50092]` é outra coisa). Total igual não envia. Zero não corrige (lixeira). Fonte: `docs/socket/falta-estoque-cliente.md#bloqueio-por-ocorrência-da-linha-contrato-do-coletor` e `#correção-do-total-sem-excluir-qe--v000015`.

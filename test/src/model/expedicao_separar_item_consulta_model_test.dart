@@ -52,6 +52,11 @@ void main() {
       final linha = _linha(sep: 0, falta: 10);
       expect(linha.isCompleto, isTrue);
       expect(linha.aindaPendente, isFalse);
+      expect(linha.temFaltaRegistrada, isTrue);
+    });
+
+    test('sem quebra não tem falta registrada', () {
+      expect(_linha(sep: 8).temFaltaRegistrada, isFalse);
     });
 
     test('físico sem quebra suficiente permanece pendente', () {

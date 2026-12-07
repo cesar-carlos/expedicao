@@ -37,6 +37,12 @@ abstract final class FaltaEstoqueQuantidade {
     return normalizado == '0.0000';
   }
 
+  /// Campo vazio, lixo do formatador (`0,000`) ou zero de contrato.
+  static bool semValorDigitado(String display) {
+    final contrato = paraContrato(display);
+    return contrato.isEmpty || zero(contrato);
+  }
+
   /// Sugestão: demanda − físico, se positivo.
   static String? restante(String demanda, String fisico) {
     final d = _paraEscala4Int(demanda);

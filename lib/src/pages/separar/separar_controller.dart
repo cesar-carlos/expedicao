@@ -45,6 +45,7 @@ import 'package:app_expedicao/src/service/separar_finalizar_service.dart';
 import 'package:app_expedicao/src/model/processo_executavel_model.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_model.dart';
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
+import 'package:app_expedicao/src/service/separacao_carrinho_validacao.dart';
 import 'package:app_expedicao/src/service/separar_services.dart';
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 import 'package:app_expedicao/src/app/app_socket_listen_log.dart';
@@ -397,22 +398,23 @@ class SepararController extends GetxController {
   }
 
   FutureOr<void> recuperarCarrinho() async {
-    if (_expedicaoSituacao == ExpedicaoSituacaoModel.separado) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Separação já finalizada!',
-        detail: 'Separação já finalizada, não é possível recuperar carrinho.',
-      );
-
-      return;
-    }
-
-    if (_expedicaoSituacao == ExpedicaoSituacaoModel.cancelada) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Separação cancelada!',
-        detail: 'Separação cancelada, não é possível recuperar carrinho.',
-      );
+    if (!SeparacaoCarrinhoValidacao.podeRecuperarCarrinho(
+      situacaoSeparacao: _expedicaoSituacao,
+    )) {
+      if (_expedicaoSituacao == ExpedicaoSituacaoModel.cancelada) {
+        await MessageDialogView.show(
+          context: Get.context!,
+          message: 'Separação cancelada!',
+          detail: 'Separação cancelada, não é possível recuperar carrinho.',
+        );
+      } else {
+        await MessageDialogView.show(
+          context: Get.context!,
+          message: 'Separação já finalizada!',
+          detail:
+              'Separação já finalizada, não é possível recuperar carrinho.',
+        );
+      }
 
       return;
     }
@@ -516,8 +518,7 @@ class SepararController extends GetxController {
               process: () => runSocketMutation(() async {
                 final documento = await _separarConsultaServices.separar();
                 if (documento == null ||
-                    documento.situacao == ExpedicaoSituacaoModel.separado ||
-                    documento.situacao == ExpedicaoSituacaoModel.cancelada) {
+                    ExpedicaoSituacaoModel.encerrada(documento.situacao)) {
                   throw AppError('Documento não permite recuperar carrinho.');
                 }
                 if (separacaoItens.isEmpty) {

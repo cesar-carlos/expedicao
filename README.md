@@ -1,16 +1,21 @@
-# app_expedicao
+# Coletor de expedição Data7
 
-A new Flutter project.
+Aplicativo Flutter para Windows usado na separação e na conferência de estoque por carrinho. O coletor consulta documentos, registra bipagens e acompanha mudanças de situação via Socket.IO. A configuração da API usa `GET /health` para testar a conexão.
 
-## Getting Started
+## Executar em desenvolvimento
 
-This project is a starting point for a Flutter application.
+Com o Flutter para Windows e um SDK Dart compatível com o [pubspec.yaml](./pubspec.yaml), execute na raiz do projeto.
 
-A few resources to get you started if this is your first Flutter project:
+```powershell
+flutter pub get
+flutter run -d windows
+```
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+O F9 de falta de estoque está habilitado em debug. Nas demais compilações, `--dart-define=FALTA_ESTOQUE_TESTE=true` é reservado a testes. A distribuição ao cliente mantém o recurso desabilitado.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Documentação
+
+- [Contratos do coletor](./docs/contratos/README.md) — eventos, consultas, paginação, erros e recuperação de conexão.
+- [Separação](./docs/separacao/separacao_estoque_documentation.md) e [conferência](./docs/conferencia/README.md) — telas, atalhos e regras por processo.
+- [Falta de estoque](./docs/feature/falta-estoque/README.md) — registro, correção do total com V15 e cancelamento da ocorrência.
+- [Índice de documentação](./docs/README.md) e [orientações para manutenção](./AGENTS.md).

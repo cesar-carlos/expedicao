@@ -2,6 +2,10 @@
 
 Contratos de comunicação, consulta, mutação e erro deste aplicativo Flutter desktop (`app_expedicao`) contra o servidor de expedição (HTTP + Socket.IO).
 
+## Por onde começar
+
+Para trabalhar na integração, comece pelo [índice de contratos](./contratos/README.md). Os guias de [separação](./separacao/separacao_estoque_documentation.md) e [conferência](./conferencia/README.md) descrevem as telas e os atalhos. Para testar o F9 no carrinho, consulte os [fluxos de registro, correção e cancelamento de falta](./feature/falta-estoque/implementacao.md).
+
 ## Revisão de integração — 2026-11-13
 
 Comparação com `comunicacao.md`, contratos HTTP/Socket/Where, `socket/listen.md`, `socket/protecoes-cliente.md` e regras de expedição do servidor, conferida com `AppSocketConfig` e `AppClientHttp` deste app. O outro Flutter, `app/exp`, é um consumidor separado; seu estado citado pelo servidor não foi auditado nesta revisão.
@@ -50,7 +54,7 @@ Leia nesta ordem:
 12. [Agrupar carrinho](./contratos/agrupar-carrinho.md) — F6 destino / F7 assistente na conferência; origem `AGRUPADO`, cadastro `LIBERADO`
 13. [Modais](./contratos/modais.md) — não usar `Get.back()` no overlay de carregamento
 14. [Erros](./contratos/erros.md) — prefixo `[50014]` / `[SQL-CONN]`, `AppError`, snackbar
-15. [Consulta HTTP](./contratos/consulta-http.md) — login, usuários e versão (não usam Socket.IO)
+15. [Consulta HTTP](./contratos/consulta-http.md) — teste de conexão com `GET /health` e rotas disponíveis no servidor
 
 ## Domínio (já neste repositório)
 
@@ -62,7 +66,7 @@ Leia nesta ordem:
 Pasta `docs/feature/`: regras de negócio e pontos de implementação **deste desktop**. Não é contrato vigente e não significa tela no app.
 
 - [Índice](./feature/README.md)
-- [Falta de estoque](./feature/falta-estoque/README.md) — modal F9 no carrinho (debug / define de teste); Socket `separacao.falta.*`; lixeira cancela `QE` com o carrinho aberto; **não** na build de cliente. Fonte: `docs/socket/falta-estoque-cliente.md` e regras 28–33 no servidor. V000013 (Carpello 1.1.29) é SQL, não evento novo.
+- [Falta de estoque](./feature/falta-estoque/README.md) — modal F9 no carrinho (debug / define de teste); Socket `separacao.falta.*` (registro e correção V15); lixeira cancela `QE` com o carrinho aberto; **não** na build de cliente. Fonte: `docs/socket/falta-estoque-cliente.md` e regras 28–39 no servidor.
 
 ## Domínio (servidor)
 
@@ -72,8 +76,8 @@ Regras, situações, triggers, comunicação e proteções ficam na documentaç�
 - `docs/socket/README.md` — catálogo; item 7 = proteções para os coletores
 - `docs/socket/listen.md` — o que o servidor emite; canal `servidor.emergencia.listen`
 - `docs/socket/protecoes-cliente.md` — guia para agentes deste Flutter e do `exp`
-- `docs/expedicao/regras.md` — regras 26–27 (lista / emergência) e 28–33 (falta de estoque)
-- `docs/socket/falta-estoque-cliente.md` — guia dos coletores; par Socket `separacao.falta.*`, sem liberação operacional no cliente
+- `docs/expedicao/regras.md` — regras 26–27 (lista / emergência) e 28–39 (falta de estoque)
+- `docs/socket/falta-estoque-cliente.md` — guia dos coletores; eventos Socket `separacao.falta.*`, sem liberação operacional no cliente
 - `docs/expedicao/situacoes.md`
 - `docs/expedicao/fluxo-separacao-conferencia.md`
 - `docs/expedicao/triggers.md`

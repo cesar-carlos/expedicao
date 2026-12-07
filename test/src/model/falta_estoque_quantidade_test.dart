@@ -28,6 +28,13 @@ void main() {
       expect(FaltaEstoqueQuantidade.restante('7.0000', '7.0000'), isNull);
     });
 
+    test('semValorDigitado trata vazio e zero do formatador', () {
+      expect(FaltaEstoqueQuantidade.semValorDigitado(''), isTrue);
+      expect(FaltaEstoqueQuantidade.semValorDigitado('0,000'), isTrue);
+      expect(FaltaEstoqueQuantidade.semValorDigitado('0.0000'), isTrue);
+      expect(FaltaEstoqueQuantidade.semValorDigitado('3,000'), isFalse);
+    });
+
     test('cabeNaLinha recusa falta maior que o restante e que a demanda', () {
       expect(
         FaltaEstoqueQuantidade.cabeNaLinha(

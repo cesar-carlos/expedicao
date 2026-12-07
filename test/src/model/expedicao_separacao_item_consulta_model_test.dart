@@ -43,6 +43,41 @@ void main() {
     expect(AppHelper.sameGridItem(linha.itemCarrinhoPercurso, '7'), isTrue);
   });
 
+  test('pertenceAoEstagio trata 7 e 00007 como o mesmo estágio', () {
+    final linha = ExpedicaSeparacaoItemConsultaModel.fromJson(_json());
+    expect(
+      linha.pertenceAoEstagio(
+        codEmpresa: 1,
+        codCarrinhoPercurso: 100,
+        item: '00007',
+        codCarrinho: 6,
+      ),
+      isTrue,
+    );
+    expect(
+      linha.pertenceAoEstagio(
+        codEmpresa: 1,
+        codCarrinhoPercurso: 100,
+        item: '7',
+        codCarrinho: 6,
+      ),
+      isTrue,
+    );
+  });
+
+  test('pertenceAoEstagio não mistura outro percurso', () {
+    final linha = ExpedicaSeparacaoItemConsultaModel.fromJson(_json());
+    expect(
+      linha.pertenceAoEstagio(
+        codEmpresa: 1,
+        codCarrinhoPercurso: 99,
+        item: '00007',
+        codCarrinho: 7,
+      ),
+      isFalse,
+    );
+  });
+
   test('fromJson não quebra se o JOIN do carrinho vier nulo', () {
     final linha = ExpedicaSeparacaoItemConsultaModel.fromJson(
       _json()

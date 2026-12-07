@@ -365,8 +365,8 @@ abstract class ExpedicaoItemSituacaoModel {
 ### **4. Operações em Lote**
 
 - **Separar Tudo (F7)**: Separa todos os itens pendentes automaticamente (**não** filtra setor)
-- **Reconferir Tudo (F8)**: Remove todos os itens do carrinho para reconferência
-- **Registrar falta (F9)**: Modal no carrinho (build de teste). Código do item, quantidade faltando e observação. A lixeira da linha `QE` (`separacao.item.delete`) cancela a ocorrência só com o carrinho ainda `SEPARANDO`; reconferir tudo **não** apaga a marca. [Falta de estoque](../feature/falta-estoque/README.md)
+- **Reconferir Tudo (F8)**: Remove os scans físicos do carrinho e preserva as marcas de falta (`QE`)
+- **Registrar falta (F9)**: Na build de teste, o F9 sugere o saldo restante da linha pedida. Se ela já possui ocorrência ativa, a V15 abre **Alterar falta de estoque** com o total atual. Confirmar substitui esse total e preserva a marca `QE`. A lixeira da linha `QE` (`separacao.item.delete`) cancela a ocorrência só com o carrinho ainda `SEPARANDO`; reconferir tudo **não** apaga a marca. [Falta de estoque](../feature/falta-estoque/README.md)
 - **Recuperar Itens (F11)**: Recupera itens de carrinhos cancelados
 
 ### **5. Finalização**
@@ -377,7 +377,7 @@ abstract class ExpedicaoItemSituacaoModel {
 4. Usuário pode finalizar separação completa
 5. Sistema verifica se todos os itens foram separados
 6. Sistema verifica se não há carrinhos em aberto
-7. Sistema finaliza separação e direciona para próximas etapas
+7. O coletor relê a situação do documento. Com ocorrência ativa, o servidor decide o fechamento e a criação de `Conferir` conforme a versão SQL. Se a situação continuar `SEPARANDO`, o documento continua aberto.
 
 ## 🔧 Funcionalidades Especiais
 

@@ -861,9 +861,12 @@ class SeparadoCarrinhosController extends GetxController {
     return itensSeparacao
         .where(
           (el) =>
-              el.codEmpresa == item.codEmpresa &&
-              el.codCarrinho == item.codCarrinho &&
-              el.itemCarrinhoPercurso == item.item &&
+              el.pertenceAoEstagio(
+                codEmpresa: item.codEmpresa,
+                codCarrinhoPercurso: item.codCarrinhoPercurso,
+                item: item.item,
+                codCarrinho: item.codCarrinho,
+              ) &&
               el.situacao != ExpedicaoItemSituacaoModel.cancelado,
         )
         .toList();

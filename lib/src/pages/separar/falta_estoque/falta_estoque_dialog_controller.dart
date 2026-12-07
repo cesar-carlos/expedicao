@@ -6,6 +6,7 @@ import 'package:app_expedicao/src/app/app_dialog_close.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_falta_contexto_model.dart';
+import 'package:app_expedicao/src/model/expedicao_separacao_falta_correcao_contexto_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_item_consulta_model.dart';
 import 'package:app_expedicao/src/model/falta_estoque_item_lookup.dart';
 import 'package:app_expedicao/src/model/falta_estoque_quantidade.dart';
@@ -16,14 +17,23 @@ import 'package:app_expedicao/src/service/separacao_falta_estoque_service.dart';
 class FaltaEstoqueDialogController extends GetxController {
   FaltaEstoqueDialogController({
     required this.codUsuario,
+    required this.codCarrinho,
+    required this.codCarrinhoPercurso,
+    required this.itemCarrinhoPercurso,
     this.codSetorEstoque,
     this._grid,
+    this.temOcorrenciaLocal,
     SeparacaoFaltaEstoqueService? service,
   }) : _service = service ?? SeparacaoFaltaEstoqueService();
 
   final int codUsuario;
+  final int codCarrinho;
+  final int codCarrinhoPercurso;
+  final String itemCarrinhoPercurso;
   final int? codSetorEstoque;
   final SepararGridController? _grid;
+  final bool Function(ExpedicaoSepararItemConsultaModel linha)?
+      temOcorrenciaLocal;
   final SeparacaoFaltaEstoqueService _service;
   final _closeGuard = DialogCloseGuard();
 
@@ -37,27 +47,103 @@ class FaltaEstoqueDialogController extends GetxController {
 
   ExpedicaoSepararItemConsultaModel? linha;
   ExpedicaoSeparacaoFaltaContextoModel? contexto;
+  ExpedicaoSeparacaoFaltaCorrecaoContextoModel? contextoCorrecao;
   String? codigoErro;
   String? erroCarregar;
   String? _codigoValidado;
+  String? _totalSugeridoContrato;
   bool carregando = false;
   bool enviando = false;
+  bool _fechado = false;
+  bool _ocorrenciaExistente = false;
+  bool _correcaoTentada = false;
+  Future<void> _consultaAtual = Future.value();
 
   bool get itemValidado => linha != null;
-  bool get podeEditarDados => itemValidado && !enviando && !jaTemOcorrencia;
+  bool get modoCorrecao => contextoCorrecao != null;
+  bool get modoLegadoComOcorrencia => jaTemOcorrencia && !modoCorrecao;
+  bool get podeEditarDados =>
+      itemValidado && !enviando && !modoLegadoComOcorrencia;
+
+  String get titulo =>
+      modoCorrecao ? 'Alterar falta de estoque' : 'Registrar falta';
 
   String get tituloProduto {
     if (linha == null) return '';
-    final descricao = contexto?.descricaoProduto?.trim();
+    final descricao =
+        contextoCorrecao?.descricaoProduto?.trim() ??
+        contexto?.descricaoProduto?.trim();
     if (descricao != null && descricao.isNotEmpty) return descricao;
     return linha!.nomeProduto;
   }
 
+  String? get resumoSaldos {
+    final correcao = contextoCorrecao;
+    if (correcao != null) {
+      return _resumoSaldos(
+        demanda: correcao.demanda,
+        fisico: correcao.fisico,
+        falta: correcao.falta,
+      );
+    }
+    final atual = contexto;
+    if (atual == null) return null;
+    return _resumoSaldos(
+      demanda: atual.demanda,
+      fisico: atual.fisico,
+      falta: atual.falta,
+    );
+  }
+
   bool get jaTemOcorrencia {
+    if (_ocorrenciaExistente) return true;
+    if (linha != null && _detectarOcorrenciaLocal(linha!)) return true;
     final falta = contexto?.falta;
     if (falta == null) return false;
     final contrato = FaltaEstoqueQuantidade.paraContrato(falta);
     return FaltaEstoqueQuantidade.positiva(contrato);
+  }
+
+  bool _detectarOcorrenciaLocal(ExpedicaoSepararItemConsultaModel atual) {
+    if (temOcorrenciaLocal != null) return temOcorrenciaLocal!(atual);
+    return atual.temFaltaRegistrada;
+  }
+
+  static bool recusaPorOcorrenciaExistente(Object error) {
+    final app = AppError.fromUnknown(error);
+    if (app.identifier != '50090') return false;
+    final n = app.userMessage.toLowerCase();
+    return n.contains('já possui ocorrência') ||
+        n.contains('ja possui ocorrencia') ||
+        n.contains('já tem falta') ||
+        n.contains('ja tem falta');
+  }
+
+  static bool recusaCorrecaoIndisponivel(Object error) {
+    final app = AppError.fromUnknown(error);
+    if (app.identifier == 'NOT_FOUND') return true;
+    if (app.isConnectionFailure) return true;
+    final n = '${app.message} ${app.userMessage}'.toLowerCase();
+    if (n.contains('timeout') || n.contains('timed out')) return true;
+    if (app.identifier != '50090') return false;
+    return n.contains('v000015') ||
+        n.contains('v15') ||
+        n.contains('migra') ||
+        n.contains('nao homologad') ||
+        n.contains('não homologad') ||
+        n.contains('correcao nao') ||
+        n.contains('correção não') ||
+        n.contains('correcao exig');
+  }
+
+  static String _resumoSaldos({
+    required String demanda,
+    required String fisico,
+    required String falta,
+  }) {
+    return 'Pedida ${FaltaEstoqueQuantidade.paraExibicao(demanda)}'
+        '  ·  Separada ${FaltaEstoqueQuantidade.paraExibicao(fisico)}'
+        '  ·  Falta ${FaltaEstoqueQuantidade.paraExibicao(falta)}';
   }
 
   SepararGridController get _gridAtual {
@@ -85,6 +171,7 @@ class FaltaEstoqueDialogController extends GetxController {
 
   @override
   void onClose() {
+    _fechado = true;
     codigoController.removeListener(_onCodigoDigitado);
     formFocusNode.dispose();
     codigoFocusNode.dispose();
@@ -109,7 +196,53 @@ class FaltaEstoqueDialogController extends GetxController {
       return KeyEventResult.handled;
     }
 
+    if (event.logicalKey == LogicalKeyboardKey.enter ||
+        event.logicalKey == LogicalKeyboardKey.numpadEnter) {
+      return _onEnter();
+    }
+
     return KeyEventResult.ignored;
+  }
+
+  KeyEventResult _onEnter() {
+    if (enviando) return KeyEventResult.handled;
+
+    if (modoLegadoComOcorrencia) {
+      confirmar();
+      return KeyEventResult.handled;
+    }
+
+    if (motivoFocusNode.hasFocus) {
+      confirmar();
+      return KeyEventResult.handled;
+    }
+
+    if (totalFocusNode.hasFocus) {
+      focarObservacao();
+      return KeyEventResult.handled;
+    }
+
+    if (codigoFocusNode.hasFocus) {
+      validarCodigo();
+      return KeyEventResult.handled;
+    }
+
+    return KeyEventResult.ignored;
+  }
+
+  void focarQuantidade() {
+    _focarDepoisDoFrame(totalFocusNode);
+  }
+
+  void focarObservacao() {
+    _focarDepoisDoFrame(motivoFocusNode);
+  }
+
+  void _focarDepoisDoFrame(FocusNode node) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_fechado || !node.canRequestFocus) return;
+      node.requestFocus();
+    });
   }
 
   void _onCodigoDigitado() {
@@ -117,9 +250,13 @@ class FaltaEstoqueDialogController extends GetxController {
     if (codigoController.text.trim() == _codigoValidado) return;
     linha = null;
     contexto = null;
+    contextoCorrecao = null;
     erroCarregar = null;
     codigoErro = null;
     _codigoValidado = null;
+    _totalSugeridoContrato = null;
+    _ocorrenciaExistente = false;
+    _correcaoTentada = false;
     totalController.clear();
     update();
   }
@@ -141,9 +278,12 @@ class FaltaEstoqueDialogController extends GetxController {
     if (!resultado.ok) {
       linha = null;
       contexto = null;
+      contextoCorrecao = null;
       erroCarregar = null;
       codigoErro = resultado.mensagem;
       _codigoValidado = null;
+      _ocorrenciaExistente = false;
+      _correcaoTentada = false;
       update();
       codigoFocusNode.requestFocus();
       return false;
@@ -153,17 +293,61 @@ class FaltaEstoqueDialogController extends GetxController {
     codigoErro = null;
     _codigoValidado = codigoController.text.trim();
     _gridAtual.highlightItem(linha!.item, scrollMain: false);
+
+    if (_detectarOcorrenciaLocal(linha!)) {
+      _ocorrenciaExistente = true;
+      contexto = null;
+      erroCarregar = null;
+      carregando = false;
+      update();
+      await _carregarContextoCorrecao();
+      if (modoCorrecao) focarQuantidade();
+      return true;
+    }
+
+    _sugerirTotalDaLinha();
     update();
+    focarQuantidade();
     await carregarContexto();
-    return contexto != null;
+    return true;
   }
 
   Future<void> carregarContexto() async {
     final atual = linha;
     if (atual == null) return;
 
+    if (_ocorrenciaExistente || _detectarOcorrenciaLocal(atual)) {
+      _ocorrenciaExistente = true;
+      erroCarregar = null;
+      carregando = false;
+      update();
+      await _carregarContextoCorrecao();
+      return;
+    }
+
+    final consulta = _consultarContexto(atual);
+    _consultaAtual = consulta;
+    await consulta;
+  }
+
+  Future<void> carregarContextoCorrecao() async {
+    await _carregarContextoCorrecao(forcar: true);
+  }
+
+  Future<void> _carregarContextoCorrecao({bool forcar = false}) async {
+    final atual = linha;
+    if (atual == null) return;
+    if (_correcaoTentada && !forcar) return;
+
+    final consulta = _consultarContextoCorrecao(atual);
+    _consultaAtual = consulta;
+    await consulta;
+  }
+
+  Future<void> _consultarContexto(ExpedicaoSepararItemConsultaModel atual) async {
     carregando = true;
     erroCarregar = null;
+    _ocorrenciaExistente = false;
     update();
 
     try {
@@ -174,24 +358,100 @@ class FaltaEstoqueDialogController extends GetxController {
         codUsuario: codUsuario,
         codSetorEstoque: codSetorEstoque,
       );
-      _sugerirTotal();
+      _sugerirTotalDoContexto();
       carregando = false;
+      _ocorrenciaExistente = false;
       update();
-      totalFocusNode.requestFocus();
     } catch (e) {
       carregando = false;
+      if (recusaPorOcorrenciaExistente(e)) {
+        _ocorrenciaExistente = true;
+        erroCarregar = null;
+        update();
+        await _carregarContextoCorrecao();
+        return;
+      }
       erroCarregar = AppError.display(e);
       update();
     }
   }
 
-  void _sugerirTotal() {
+  Future<void> _consultarContextoCorrecao(
+    ExpedicaoSepararItemConsultaModel atual,
+  ) async {
+    carregando = true;
+    erroCarregar = null;
+    update();
+
+    try {
+      final carregado = await _service.consultarCorrecao(
+        codEmpresa: atual.codEmpresa,
+        codSepararEstoque: atual.codSepararEstoque,
+        item: atual.item,
+        codUsuario: codUsuario,
+        codSetorEstoque: codSetorEstoque,
+      );
+      _correcaoTentada = true;
+      if (!carregado.correspondeA(
+        codEmpresa: atual.codEmpresa,
+        codSepararEstoque: atual.codSepararEstoque,
+        item: atual.item,
+      )) {
+        contextoCorrecao = null;
+        carregando = false;
+        update();
+        return;
+      }
+      contextoCorrecao = carregado;
+      _sugerirTotalDaCorrecao();
+      carregando = false;
+      update();
+    } catch (e) {
+      _correcaoTentada = true;
+      contextoCorrecao = null;
+      carregando = false;
+      if (!recusaCorrecaoIndisponivel(e)) {
+        erroCarregar = AppError.display(e);
+      }
+      update();
+    }
+  }
+
+  void _sugerirTotalDaLinha() {
+    final atual = linha;
+    if (atual == null) return;
+    final resto = FaltaEstoqueQuantidade.restante(
+      FaltaEstoqueQuantidade.paraContrato(atual.quantidade.toStringAsFixed(4)),
+      FaltaEstoqueQuantidade.paraContrato(
+        (atual.quantidadeSeparacao + atual.quantidadeFaltaEstoque)
+            .toStringAsFixed(4),
+      ),
+    );
+    _aplicarSugestao(resto);
+  }
+
+  void _sugerirTotalDoContexto() {
     final atual = contexto;
     if (atual == null) return;
-    final resto = FaltaEstoqueQuantidade.restante(atual.demanda, atual.fisico);
-    if (resto == null) return;
-    if (totalController.text.trim().isNotEmpty) return;
-    totalController.text = FaltaEstoqueQuantidade.paraExibicao(resto);
+    _aplicarSugestao(
+      FaltaEstoqueQuantidade.restante(atual.demanda, atual.fisico),
+    );
+  }
+
+  void _sugerirTotalDaCorrecao() {
+    final atual = contextoCorrecao;
+    if (atual == null) return;
+    _aplicarSugestao(FaltaEstoqueQuantidade.paraContrato(atual.falta));
+  }
+
+  void _aplicarSugestao(String? restoContrato) {
+    if (restoContrato == null || restoContrato.isEmpty) return;
+    final atual = FaltaEstoqueQuantidade.paraContrato(totalController.text);
+    final usuarioEditou =
+        FaltaEstoqueQuantidade.positiva(atual) && atual != _totalSugeridoContrato;
+    if (usuarioEditou) return;
+    totalController.text = FaltaEstoqueQuantidade.paraExibicao(restoContrato);
+    _totalSugeridoContrato = restoContrato;
   }
 
   void cancelar() {
@@ -200,23 +460,56 @@ class FaltaEstoqueDialogController extends GetxController {
   }
 
   Future<void> confirmar() async {
-    if (enviando || _closeGuard.isClosing || carregando) return;
+    if (enviando || _closeGuard.isClosing) return;
+
+    if (carregando) {
+      await _consultaAtual;
+      if (_fechado || enviando || _closeGuard.isClosing) return;
+    }
 
     if (!itemValidado) {
       final ok = await validarCodigo();
-      if (!ok) return;
+      if (!ok || _fechado) return;
+    }
+
+    if (modoCorrecao) {
+      await _confirmarCorrecao();
+      return;
+    }
+
+    if (jaTemOcorrencia) {
+      if (!_correcaoTentada) {
+        await _carregarContextoCorrecao();
+        if (_fechado) return;
+        if (modoCorrecao) {
+          await _confirmarCorrecao();
+          return;
+        }
+      }
+      await _encerrarPorOcorrenciaExistente();
+      return;
     }
 
     if (contexto == null) {
       await carregarContexto();
-      if (contexto == null) return;
-    }
-
-    if (jaTemOcorrencia) {
-      await _mostrarErro(
-        AppError('[50090] Esta linha já tem falta registrada.'),
-      );
-      return;
+      if (_fechado) return;
+      if (modoCorrecao) {
+        await _confirmarCorrecao();
+        return;
+      }
+      if (jaTemOcorrencia) {
+        await _encerrarPorOcorrenciaExistente();
+        return;
+      }
+      if (contexto == null) {
+        await _mostrarErro(
+          erroCarregar ??
+              AppError(
+                '[50090] Não foi possível carregar o contexto da falta.',
+              ),
+        );
+        return;
+      }
     }
 
     enviando = true;
@@ -229,6 +522,9 @@ class FaltaEstoqueDialogController extends GetxController {
         motivo: motivoController.text,
         codUsuario: codUsuario,
         codSetorEstoque: codSetorEstoque,
+        codCarrinho: codCarrinho,
+        codCarrinhoPercurso: codCarrinhoPercurso,
+        itemCarrinhoPercurso: itemCarrinhoPercurso,
       );
       _closeGuard.close(result: true, context: formFocusNode.context);
     } catch (e) {
@@ -244,6 +540,54 @@ class FaltaEstoqueDialogController extends GetxController {
 
       await _mostrarErro(error);
     }
+  }
+
+  Future<void> _confirmarCorrecao() async {
+    final atual = contextoCorrecao;
+    if (atual == null) {
+      await _encerrarPorOcorrenciaExistente();
+      return;
+    }
+
+    final novoTotal = FaltaEstoqueQuantidade.paraContrato(totalController.text);
+    final totalAtual = FaltaEstoqueQuantidade.paraContrato(atual.falta);
+    if (novoTotal == totalAtual) {
+      _closeGuard.close(result: false, context: formFocusNode.context);
+      return;
+    }
+
+    enviando = true;
+    update();
+
+    try {
+      await _service.corrigir(
+        contexto: atual,
+        totalDisplay: totalController.text,
+        motivo: motivoController.text,
+        codUsuario: codUsuario,
+        codSetorEstoque: codSetorEstoque,
+      );
+      _closeGuard.close(result: true, context: formFocusNode.context);
+    } catch (e) {
+      final error = AppError.fromUnknown(e);
+      enviando = false;
+      update();
+
+      if (error.identifier == '50092') {
+        contextoCorrecao = null;
+        _correcaoTentada = false;
+        await _carregarContextoCorrecao(forcar: true);
+        await _mostrarErro(error);
+        return;
+      }
+
+      await _mostrarErro(error);
+    }
+  }
+
+  Future<void> _encerrarPorOcorrenciaExistente() async {
+    if (_fechado || _closeGuard.isClosing) return;
+    _closeGuard.close(result: false, context: formFocusNode.context);
   }
 
   Future<void> _mostrarErro(Object error) async {

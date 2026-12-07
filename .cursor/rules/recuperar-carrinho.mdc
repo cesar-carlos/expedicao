@@ -10,7 +10,7 @@ Contrato: `docs/contratos/recuperar-carrinho.md`.
 
 Dois F11. Conferência não tem.
 
-- **Tela inicial**: cadastro `LIBERADO`; último estágio `CANCELADA` + `Origem = SE` + `CodOrigem` deste documento. Não comparar `situacao` com `ExpedicaoOrigemModel.separacao`.
+- **Tela inicial**: documento aberto (não `SEPARADO` / `SEPARADO PARCIAL` / `PENDENCIA ESTOQUE` / `CANCELADA`); recusar **antes** do modal. Cadastro `LIBERADO`; último estágio `CANCELADA` + `Origem = SE` + `CodOrigem` deste documento. Não comparar `situacao` com `ExpedicaoOrigemModel.separacao`.
 - **Dentro do carrinho**: cadastro `EM SEPARACAO`; penúltimo estágio `CANCELADA` + `SE` + mesmo documento.
 - Itens: só `CA`. Copiar com `addRecuperados` (lista, setor, teto do pedido). Não `add` cru da quantidade cancelada.
 - `ItemCarrinhoPercurso` no `select`: `itemSequenceKey`.

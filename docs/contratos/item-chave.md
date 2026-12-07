@@ -62,6 +62,10 @@ Serviços: `SeparacaoAdicionarItemService.addAll`, `ConferenciaAdicionarItemServ
 
 `ItemCarrinhoPercurso` no `WHERE` do estágio também usa `itemSequenceKey`. Agrupar: `CarrinhoPercursoEstagio.Item` e `CarrinhoPercursoAgrupamento.Item` (`ItemAgrupamento` na view) idem; insert do agrupamento manda `'00000'`. [Agrupar](./agrupar-carrinho.md).
 
+## Itens ao reabrir o carrinho de separação
+
+Ao recarregar a grade ou listar os itens do estágio selecionado, `pertenceAoEstagio` exige a mesma empresa e o mesmo percurso. Dentro desse percurso, aceita o item cujo `ItemCarrinhoPercurso` equivale ao `Item` do estágio (`1` e `00001` são equivalentes). Se a sequência divergir, também aceita o item quando seu `CodCarrinho` é positivo e coincide com o carrinho selecionado.
+
 ## Código
 
 | Papel | Dart |
@@ -78,5 +82,5 @@ Listen e `allEvent`: [listen da situação](./listen-situacao.md). `WHERE`: [whe
 
 1. Bipar um item, excluir, fechar e abrir o carrinho: a linha **não** volta.
 2. Separar tudo: Qtd. Separada e a grade do carrinho mudam **sem** fechar o app. O mesmo em Conferir tudo.
-3. Reconferir tudo: a grade zera na hora.
+3. Ao reconferir tudo na separação, verifique se os scans físicos saíram da grade e se a marca `QE`, quando presente, foi preservada.
 4. Cancelar um carrinho com itens: reabrir não traz os itens no estágio cancelado.

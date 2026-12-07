@@ -238,6 +238,9 @@ class ExpedicaoSepararItemConsultaModel {
   double get quantidadeTratada =>
       quantidadeSeparacao + quantidadeFaltaEstoque;
 
+  /// Já existe ocorrência nesta linha pedida (`QuantidadeFaltaEstoque > 0`).
+  bool get temFaltaRegistrada => quantidadeFaltaEstoque > 0;
+
   /// Item completo quando físico + falta cobrem a demanda (regra 31).
   bool get isCompleto => quantidade == quantidadeTratada;
 

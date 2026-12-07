@@ -10,7 +10,7 @@ Fonte no servidor: `D:\Developer\Node\data7-api-pix Campo\docs\feature`. Contrat
 
 | Feature | Pasta | Estado neste desktop |
 | --- | --- | --- |
-| Falta de estoque | [falta-estoque](./falta-estoque/README.md) | Modal F9 + Socket no **build de teste**. Lixeira cancela `QE` com o carrinho aberto. **Não** na versão distribuída ao cliente. [Implementação](./falta-estoque/implementacao.md) |
+| Falta de estoque | [falta-estoque](./falta-estoque/README.md) | Modal F9 + Socket no **build de teste** (registro e correção V15). Lixeira cancela `QE` com o carrinho aberto. **Não** na versão distribuída ao cliente. [Implementação](./falta-estoque/implementacao.md) |
 
 ## Como manter
 

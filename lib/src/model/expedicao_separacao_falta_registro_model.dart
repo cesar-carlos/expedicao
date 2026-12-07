@@ -4,6 +4,9 @@ class ExpedicaoSeparacaoFaltaRegistroModel {
   final int codEmpresa;
   final int codSepararEstoque;
   final String item;
+  final int codCarrinho;
+  final int codCarrinhoPercurso;
+  final String itemCarrinhoPercurso;
   final String operacao;
   final String total;
   final String revisaoEsperada;
@@ -16,6 +19,9 @@ class ExpedicaoSeparacaoFaltaRegistroModel {
     required this.codEmpresa,
     required this.codSepararEstoque,
     required this.item,
+    required this.codCarrinho,
+    required this.codCarrinhoPercurso,
+    required this.itemCarrinhoPercurso,
     required this.operacao,
     required this.total,
     required this.revisaoEsperada,
@@ -30,6 +36,9 @@ class ExpedicaoSeparacaoFaltaRegistroModel {
       'CodEmpresa': codEmpresa,
       'CodSepararEstoque': codSepararEstoque,
       'Item': item,
+      'CodCarrinho': codCarrinho,
+      'CodCarrinhoPercurso': codCarrinhoPercurso,
+      'ItemCarrinhoPercurso': itemCarrinhoPercurso,
       'Operacao': operacao,
       'Total': total,
       'RevisaoEsperada': revisaoEsperada,

@@ -233,6 +233,20 @@ class ExpedicaSeparacaoItemConsultaModel {
     };
   }
 
+  bool pertenceAoEstagio({
+    required int codEmpresa,
+    required int codCarrinhoPercurso,
+    required String item,
+    required int codCarrinho,
+  }) {
+    if (this.codEmpresa != codEmpresa) return false;
+    if (this.codCarrinhoPercurso != codCarrinhoPercurso) return false;
+    if (AppHelper.sameGridItem(itemCarrinhoPercurso, item)) {
+      return true;
+    }
+    return this.codCarrinho > 0 && this.codCarrinho == codCarrinho;
+  }
+
   @override
   String toString() {
     return '''

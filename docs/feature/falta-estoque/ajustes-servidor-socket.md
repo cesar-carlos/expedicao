@@ -4,7 +4,7 @@ Documento para o time da API (`data7-api-pix Campo`). Origem: coletor desktop `a
 
 **Contrato publicado no servidor (teste interno).** Este desktop **já** consome o par Socket no build de teste (modal F9 no carrinho). **Não** emula `QE` em `separacao.item`. Liberação operacional de cliente continua bloqueada (V000010, correio, homologação). O restante deste arquivo é o pedido original + a resposta de 2026-12-01; o contrato vigente está na seção abaixo e em [implementacao.md](./implementacao.md).
 
-Fonte no servidor: `docs/socket/separar.md` (par `separacao.falta.*`), `docs/socket/falta-estoque-cliente.md`, regras 28–33 em `docs/expedicao/regras.md`, `docs/expedicao/erros.md`. HTTP `/expedicao/falta-estoque` **não** é este coletor.
+Fonte no servidor: `docs/socket/separar.md` (par `separacao.falta.*`), `docs/socket/falta-estoque-cliente.md` (seleção explícita do carrinho e correção V15), regras 28–39 em `docs/expedicao/regras.md`, `docs/expedicao/erros.md`. HTTP `/expedicao/falta-estoque` **não** é este coletor.
 
 **Setor (coletor, contrato 1.1.19):** o coletor envia `CodSetorEstoqueUsuario` (`ProcessoExecutavelModel.codSetorEstoque`; `0` se não houver) no `Where` de `separacao.falta.contexto` e na `Mutation` de `separacao.falta.registro`. O `CodSetorEstoque` do produto **não** vai no payload. Bind só se os dois forem `> 0`. Sem o campo: `[INVALID_PAYLOAD]`. [Setor](../../contratos/setor-estoque.md), [regras](./regras.md#setor-bind). Os §5 e §7 abaixo são o snapshot do pedido original.
 
@@ -22,9 +22,17 @@ Exclusão da falta (mesmo dia): a lixeira do coletor (`separacao.item.delete`) *
 | Idempotência | `SessionId` **não** entra no hash. Retry continua UUID + conteúdo |
 | Identidade | `Session` / `SessionId` **não** provam autoria. Autor continua `CodUsuario` |
 
-`separar.item.consulta` (e o progresso) podem expor `QuantidadeFaltaEstoque`. Item completo = `QuantidadeSeparacao + QuantidadeFaltaEstoque`. A coluna nasce no rascunho V000012 e, no Carpello, na V000013 (1.1.29). Este coletor mapeia a coluna (`0` se ausente); o teto do scan e o lookup usam a linha quando `> 0`. O F12 do carrinho continua na grade local + `QE`.
+`separar.item.consulta` (e o progresso) podem expor `QuantidadeFaltaEstoque`. Item completo = `QuantidadeSeparacao + QuantidadeFaltaEstoque`. No Carpello, a V000013 cria a coluna. Na Estacao, a trigger V000012 já gravava o saldo e a V000014 preserva esse comportamento (regra 31). Este coletor mapeia a coluna (`0` se ausente); o teto do scan e o lookup usam a linha quando `> 0`. O F12 do carrinho continua na grade local + `QE`.
 
 Regra **33**: F12 do documento com ocorrência **ativa** (`QuantidadeFalta > 0`) só fecha por `TentarFecharSeparacaoComFalta`. Com a procedure V000006, cabeçalho `SEPARANDO` (Data7) **não** gera `Conferir`/`Armazenar` e **não** chega `[50090]`. A V000013 (Carpello) alinha o fechamento a `SEPARANDO`; o ensaio SQL fechou 7+3. O coletor relê a situação; não cria `Conferir`. Ocorrência cancelada pela lixeira volta ao F12 legado.
+
+**Atualização 2026-12-04 (regra 38):** a Mutation de `separacao.falta.registro` **aceita** `CodCarrinho`, `CodCarrinhoPercurso` e `ItemCarrinhoPercurso` (5 dígitos) juntos. Este coletor envia os três do carrinho aberto no F9. Sem os três, o servidor permanece na regra 34. Campos parciais → `[INVALID_PAYLOAD]`. Seleção inválida **não** faz fallback (`[50090]`). O snapshot do §6 abaixo (carrinho como extra recusado) está **superado**.
+
+**Atualização 2026-12-04 (bloqueio por ocorrência da linha):** fonte `docs/socket/falta-estoque-cliente.md#bloqueio-por-ocorrência-da-linha-contrato-do-coletor`. A chave é `CodEmpresa + CodSepararEstoque + Item` da linha pedida (`ItemSolicitado` na ocorrência). **Não** inferir pelo produto, unidade, carrinho ou estágio; uma `QE` de outra linha não bloqueia a selecionada. Se `QuantidadeFaltaEstoque > 0` na linha, este coletor **não** chama `separacao.falta.contexto` nem `separacao.falta.registro`. Mostra “Linha já possui ocorrência.”; Enter/Confirmar/F12 só reconhecem e fecham o modal (`DialogCloseGuard`), sem segundo alerta de concorrência. Grade desatualizada: o servidor ainda recusa o contexto com `[50090] Linha já possui ocorrência.` quando `QuantidadeFalta ≠ 0` **ou** `QuantidadeRetiradaVenda ≠ 0`; o coletor exibe a recusa e **não** repete o contexto. Ocorrência zerada (lixeira + `CANCELAMENTO`) não causa essa recusa — F9 de novo consulta o contexto e revive. `[50092]` continua sendo concorrência de revisão; `[50090]` desta mensagem **não** é concorrência.
+
+**Atualização 2026-12-04 (Enter e quantidade do modal):** Enter segue código → quantidade → observação → confirmar e fecha. A quantidade sugere o restante da linha (`pedida − separado − falta`) mesmo quando o formatador mostra `0,000`. O campo permanece visível com borda quando desabilitado.
+
+**Atualização 2026-12-04 (regra 39 / V000015):** correção do total sem excluir a `QE`. Eventos `separacao.falta.correcao.contexto` e `separacao.falta.correcao`. Este coletor, com ocorrência ativa, consulta o contexto de correção e abre **Alterar falta de estoque**. O total substitui (não soma). Destino da marca (`CodCarrinho`, `CodCarrinhoPercurso`, `ItemCarrinhoPercurso`, `ItemMarca`, `Ocorrencia`) vem da resposta, não do carrinho aberto no F9. Zero continua lixeira. `[NOT_FOUND]`/timeout na correção preserva o aviso legado. `[50092]` recarrega só o contexto de correção. Fonte: `docs/socket/falta-estoque-cliente.md#correção-do-total-sem-excluir-qe--v000015` e `docs/socket/falta-estoque-correcao-implementacao.md`.
 
 ---
 
@@ -46,6 +54,8 @@ Mantido: handshake sem token; F12 preserva `QE`; insert/update `QE` recusado; tr
 | --- | --- | --- | --- |
 | `separacao.falta.contexto` | query | `Where` lista | `{ Session, ResponseIn, Data: [ um objeto ] }` |
 | `separacao.falta.registro` | mutation | `Mutation: [ um objeto ]` | `{ Session, ResponseIn, Mutation: [ um objeto ] }` |
+| `separacao.falta.correcao.contexto` | query | `Where` lista (iguais ao contexto) | `{ Session, ResponseIn, Data: [ um objeto ] }` — inclui `Ocorrencia`, `ItemMarca`, destino da QE |
+| `separacao.falta.correcao` | mutation | `Mutation: [ um objeto ]` | `{ Session, ResponseIn, Mutation: [ um objeto ] }` — mesma ocorrência/`QE` |
 
 Canal `${socket.id} <evento>`. Sem `separacao.falta.*.listen`. Depois do sucesso, **relê** `separacao.item.consulta` / `separar.item.consulta` / documento — o registro **não** emite `separacao.item.insert.listen`.
 
@@ -145,7 +155,7 @@ Código: `src/socket/separacao.falta/separacao.falta.event.ts`, `src/services/fa
 
 ### §16 Fora deste pedido
 
-Mantido fora: UPDATE de quantidade da ocorrência, atendimento posterior, `/scans` como escritor, handshake autenticado, admin LoginApp, listen dedicado, fila offline, UI de conferência para registrar falta. Exclusão com carrinho aberto passou a ser a lixeira (`separacao.item.delete`) em 2026-12-02.
+Mantido fora: atendimento posterior, `/scans` como escritor, handshake autenticado, admin LoginApp, listen dedicado, fila offline, UI de conferência para registrar falta. Exclusão com carrinho aberto passou a ser a lixeira (`separacao.item.delete`) em 2026-12-02. Correção do total (V15) **entrou** neste desktop de teste em 2026-12-04; não usar update genérico de `QE`.
 
 ### §17 O que o coletor pode fazer agora
 

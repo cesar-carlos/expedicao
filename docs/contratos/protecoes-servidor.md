@@ -2,7 +2,7 @@
 
 Fonte oficial (agentes dos dois Flutter): `D:\Developer\Node\data7-api-pix Campo\docs\socket\protecoes-cliente.md`.
 
-Índices no servidor: `docs/README.md`, `docs/socket/README.md`, `docs/socket/listen.md`, `docs/comunicacao.md`, regras 26–27 (lista / emergência) e 28–33 (falta de estoque) em `docs/expedicao/regras.md`, `AGENTS.md`. Falta **não** entra neste arquivo: [feature](../feature/falta-estoque/README.md).
+Índices no servidor: `docs/README.md`, `docs/socket/README.md`, `docs/socket/listen.md`, `docs/comunicacao.md`, regras 26–27 (lista / emergência) e 28–39 (falta de estoque) em `docs/expedicao/regras.md`, `AGENTS.md`. Falta **não** entra neste arquivo: [feature](../feature/falta-estoque/README.md).
 
 Envelope, `Where` e página: [consulta Socket.IO](./consulta-socket.md), [Where](./where.md), [paginação](./paginacao.md). Listen de negócio: [listen da situação](./listen-situacao.md). Erros: [erros](./erros.md).
 

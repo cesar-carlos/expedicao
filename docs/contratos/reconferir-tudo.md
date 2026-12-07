@@ -21,7 +21,7 @@ Reconferir tudo também não executa `addAll`, não repõe quantidades automatic
 
 A seleção de separação **não** manda `QE` no lote. Linhas CA ou FN retornadas pela consulta ainda entram. A grade decide se a ação pode começar (precisa haver físico) e quais produtos zerar; a lista enviada ao servidor é outra leitura, já sem `QE`. São snapshots diferentes.
 
-Marca `QE`: reconferir tudo **não** cancela a falta. A exclusão é só a lixeira da linha (`separacao.item.delete`) com o carrinho ainda `SEPARANDO`. Não zerar `QuantidadeSeparacao` pela quantidade da `QE` — a marca nunca entrou no físico. [Excluir item](./excluir-cancelar-item.md), [falta de estoque](../feature/falta-estoque/README.md).
+Marca `QE`: reconferir tudo **não** cancela a falta. A lixeira cancela a ocorrência individual com `separacao.item.delete` enquanto o estágio está `SEPARANDO`. Cancelar o carrinho também exclui suas marcas antes de fechar o estágio. Não zerar `QuantidadeSeparacao` pela quantidade da `QE` — a marca nunca entrou no físico. [Excluir item](./excluir-cancelar-item.md), [falta de estoque](../feature/falta-estoque/README.md).
 
 ## Fronteira de gravação no servidor
 
