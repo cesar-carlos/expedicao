@@ -17,7 +17,6 @@ import 'package:app_expedicao/src/service/separacao_carrinho_validacao.dart';
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
 import 'package:app_expedicao/src/model/expedicao_item_situacao_model.dart';
 import 'package:app_expedicao/src/model/falta_estoque_feature.dart';
-import 'package:app_expedicao/src/model/falta_estoque_quantidade.dart';
 import 'package:app_expedicao/src/pages/separar/falta_estoque/falta_estoque_dialog_view.dart';
 import 'package:app_expedicao/src/service/separacao_consulta_service.dart';
 import 'package:app_expedicao/src/service/separar_consultas_services.dart';
@@ -454,31 +453,16 @@ class SeparacaoController extends GetxController {
       return;
     }
 
-    if (!_separarGridController.existsBarCode(scanValue.trim()) &&
-        !_separarGridController.existsCodProduto(
-          AppHelper.tryStringToIntOrZero(scanValue.trim()),
-        )) {
-      AppAudioHelper().play('/error.wav');
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Produto não encontrado!',
-        detail: 'Este produto não esta na lista de separação!',
-      );
-
-      displayController.text = '';
-      scanFocusNode.requestFocus();
-      scanController.clear();
-      return;
-    }
-
     final scanText = scanValue.trim();
-    final codProdutoScan = AppHelper.tryStringToIntOrNull(scanText);
-
+    final digitada = AppHelper.qtdDisplayToDouble(textQuantityValue);
+    final unidade = _separarGridController.findUnidadeByCodigo(scanText);
+    final qtdConferencia = unidade == null
+        ? digitada
+        : unidade.tipoFatorConversao == 'M'
+            ? digitada * unidade.fatorConversao
+            : digitada / unidade.fatorConversao;
     final itemSepararConsulta =
-        _separarGridController.findBarCode(scanText) ??
-        (codProdutoScan == null
-            ? null
-            : _separarGridController.findCodProduto(codProdutoScan));
+        _separarGridController.linhaParaScan(scanText, qtdConferencia);
 
     if (itemSepararConsulta == null) {
       AppAudioHelper().play('/error.wav');
@@ -515,43 +499,12 @@ class SeparacaoController extends GetxController {
       percursoEstagioConsulta: percursoEstagioConsulta,
     );
 
-    double qtdConfDigitada = AppHelper.qtdDisplayToDouble(
-      quantidadeController.text,
-    );
-
-    double qtdConferencia = qtdConfDigitada;
-    final unidadeMedida = _separarGridController.findUnidadeByCodigo(scanValue);
-
-    if (unidadeMedida != null &&
-        unidadeMedida.codProduto == itemSepararConsulta.codProduto) {
-      if (unidadeMedida.tipoFatorConversao != 'M') {
-        qtdConferencia = qtdConfDigitada / unidadeMedida.fatorConversao;
-      } else {
-        qtdConferencia = qtdConfDigitada * unidadeMedida.fatorConversao;
-      }
-    }
-
-    final faltaCarrinho = _separacaoGridController.itens
-        .where(
-          (el) =>
-              ExpedicaoItemSituacaoModel.isQuebra(el.situacao) &&
-              el.codProduto == itemSepararConsulta.codProduto &&
-              el.codUnidadeMedida == itemSepararConsulta.codUnidadeMedida,
-        )
-        .fold<double>(0.00, (acm, el) => acm + el.quantidade);
-    final faltaLinha = itemSepararConsulta.quantidadeFaltaEstoque;
-    final faltaProduto = faltaLinha > 0 ? faltaLinha : faltaCarrinho;
-
-    if (!FaltaEstoqueQuantidade.cabeNaLinhaNumeros(
-      demanda: itemSepararConsulta.quantidade,
-      fisico: itemSepararConsulta.quantidadeSeparacao + qtdConferencia,
-      falta: faltaProduto,
-    )) {
+    if (!itemSepararConsulta.comportaScan(qtdConferencia)) {
       AppAudioHelper().play('/error.wav');
       await MessageDialogView.show(
         context: Get.context!,
         message: 'Quantidade invalida!',
-        detail: faltaProduto > 0
+        detail: itemSepararConsulta.temFaltaRegistrada
             ? 'A quantidade informada ${qtdConferencia.toStringAsFixed(3)} mais a falta de estoque ultrapassa a quantidade a separar.'
             : 'A quantidade informada ${qtdConferencia.toStringAsFixed(3)}, é maior que a quantidade a separar!',
       );
@@ -591,29 +544,21 @@ class SeparacaoController extends GetxController {
       displayController.text = itemSepararConsulta.nomeProduto;
       _separacaoGridController.addGrid(separacaoItemConsulta);
 
-      final itemSeparar = _findItemSepararGrid(
-        separacaoItemConsulta.codProduto,
-      );
-      if (itemSeparar == null) {
-        AppAudioHelper().play('/error.wav');
-        await MessageDialogView.show(
-          context: Get.context!,
-          message: 'Erro ao adicionar item!',
-          detail: 'Produto não encontrado na lista de separação!',
-        );
-        scanController.clear();
-        scanFocusNode.requestFocus();
-        return;
+      scanController.clear();
+      final repetido = _separarGridController.itens
+          .where((linha) => linha.codProduto == itemSepararConsulta.codProduto)
+          .length > 1;
+      if (repetido) {
+        // O scan SP identifica o produto. A distribuição física vem da API.
+        final linhas = await _separarConsultaServices.itensSaparar();
+        if (isClosed) return;
+        _separarGridController.updateAllGrid(linhas);
+      } else {
+        _separarGridController.updateGrid(itemSepararConsulta.copyWith(
+          quantidadeSeparacao: itemSepararConsulta.quantidadeSeparacao + separacaoItemConsulta.quantidade,
+        ));
       }
-
-      _separarGridController.updateGrid(
-        itemSeparar.copyWith(
-          quantidadeSeparacao:
-              itemSeparar.quantidadeSeparacao +
-              separacaoItemConsulta.quantidade,
-        ),
-      );
-      _separarGridController.highlightItem(itemSeparar.item, scrollMain: false);
+      _separarGridController.highlightItem(itemSepararConsulta.item, scrollMain: false);
 
       _separacaoGridController.setSelectedRow(
         _separacaoGridController.findIndexItem(separacaoItemConsulta.item),

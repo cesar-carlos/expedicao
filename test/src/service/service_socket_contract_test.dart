@@ -10,6 +10,9 @@ import 'package:app_expedicao/src/service/conferir_consultas_services.dart';
 import 'package:app_expedicao/src/service/separar_consultas_services.dart';
 import 'package:app_expedicao/src/service/expedicao_percurso_atualizar_service.dart';
 
+import 'package:app_expedicao/src/model/expedicao_separar_consulta_model.dart';
+import 'package:app_expedicao/src/service/separar_finalizar_service.dart';
+
 import '../app/app_socket_recovery_test.dart' show MemorySocket;
 
 void main() {
@@ -51,6 +54,35 @@ void main() {
     for (final param in body['Where'] as List)
       param['key'] as String: param['value'],
   };
+
+  for (final situacao in ['SEPARADO PARCIAL', 'PENDENCIA ESTOQUE', 'SEPARANDO', 'SEPARADO']) {
+    test('F12 relê o cabeçalho após as gravações e devolve $situacao', () async {
+      final cabecalho = {
+        'CodEmpresa': 1, 'CodSepararEstoque': 71, 'Origem': 'SE',
+        'CodOrigem': 7, 'CodTipoOperacaoExpedicao': 1, 'NomeTipoOperacaoExpedicao': 'Teste',
+        'TipoEntidade': 'C', 'CodEntidade': 2, 'NomeEntidade': 'Cliente',
+        'CodPrioridade': 1, 'NomePrioridade': 'Normal', 'HoraEmissao': '10:00:00',
+        'Situacao': 'SEPARANDO',
+      };
+      socket.respond = (body) {
+        if (body.containsKey('Mutation')) {
+          socket.reply(body, {'Mutation': body['Mutation']});
+        } else {
+          socket.reply(body, {'Data': [
+            {...cabecalho, if (socket.sent.length > 1) 'Situacao': situacao},
+          ]});
+        }
+      };
+      final resultado = await SepararFinalizarService(
+        separarConsulta: ExpedicaoSepararConsultaModel.fromJson(cabecalho),
+        carrinhoPercurso: percurso,
+      ).execute();
+      expect(socket.sent.map((b) => (b['event'] as String).split(' ').last),
+          ['separar.select', 'separar.update', 'carrinho.percurso.update', 'separar.select']);
+      expect(filters(socket.sent.last), {'CodEmpresa': 1, 'CodSepararEstoque': 71});
+      expect(resultado, situacao);
+    });
+  }
 
   CarrinhoPercursoEstagioAdicionarService abrir() =>
       CarrinhoPercursoEstagioAdicionarService(

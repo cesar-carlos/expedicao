@@ -1,5 +1,7 @@
 import 'package:app_expedicao/src/app/app_helper.dart';
 
+import 'falta_estoque_quantidade.dart';
+
 class ExpedicaoSepararItemConsultaModel {
   final int codEmpresa;
   final int codSepararEstoque;
@@ -239,6 +241,12 @@ class ExpedicaoSepararItemConsultaModel {
       quantidadeSeparacao + quantidadeFaltaEstoque;
 
   /// Já existe ocorrência nesta linha pedida (`QuantidadeFaltaEstoque > 0`).
+  bool comportaScan(double quantidadeScan) => FaltaEstoqueQuantidade.cabeNaLinhaNumeros(
+    demanda: quantidade,
+    fisico: quantidadeSeparacao + quantidadeScan,
+    falta: quantidadeFaltaEstoque,
+  );
+
   bool get temFaltaRegistrada => quantidadeFaltaEstoque > 0;
 
   /// Item completo quando físico + falta cobrem a demanda (regra 31).

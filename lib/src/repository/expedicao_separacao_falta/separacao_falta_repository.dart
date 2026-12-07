@@ -11,7 +11,7 @@ import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 class SeparacaoFaltaRepository {
   final AppSocketConfig? _socket;
 
-  SeparacaoFaltaRepository({AppSocketConfig? this._socket});
+  SeparacaoFaltaRepository({this._socket});
 
   AppSocketConfig get socket => _socket ?? Get.find<AppSocketConfig>();
 

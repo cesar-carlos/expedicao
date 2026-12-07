@@ -52,10 +52,15 @@ class AppSocketConfig extends GetxController {
   /// o cliente antigo se o token passasse a ser obrigatório sem migração.
   Map<String, dynamic>? handshakeAuth;
 
+  /// Testes podem desligar para responder `queryMapped` sem abrir conexão.
+  bool get startSocketOnInit => true;
+
   @override
   void onInit() {
     super.onInit();
-    _ensureSocketCreated();
+    if (startSocketOnInit) {
+      _ensureSocketCreated();
+    }
   }
 
   Future<void> confg() async {

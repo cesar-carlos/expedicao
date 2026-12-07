@@ -28,7 +28,7 @@ class _SocketSemMigracao extends AppSocketConfig {
   final eventos = <String>[];
 
   @override
-  void onInit() {} // O teste controla a resposta sem abrir uma conexão.
+  bool get startSocketOnInit => false;
 
   @override
   Future<List<T>> queryMapped<T>({

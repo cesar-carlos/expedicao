@@ -25,7 +25,7 @@ class SepararFinalizarService {
     required this.carrinhoPercurso,
   });
 
-  Future<void> execute() async {
+  Future<String> execute() async {
     return runSocketMutation(() async {
       try {
         //TODO: REVER CONFIGURAÇÃO
@@ -49,6 +49,8 @@ class SepararFinalizarService {
 
         await separarRepository.update(newSeparar);
         await carrinhoPercursoRepository.update(newCarrinhoPercurso);
+        final confirmado = await _getSeparar(separar.codEmpresa, separar.codSepararEstoque);
+        return confirmado.situacao;
 
         //if (tipoOperacao.fazerConferencia == 'S') {
         //  await _addConferir(newCarrinhoPercurso);

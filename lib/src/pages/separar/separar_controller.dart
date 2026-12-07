@@ -705,14 +705,14 @@ class SepararController extends GetxController {
 
   Future<void> finalizarSeparacao() async {
     try {
-      await SepararFinalizarService(
+      final situacao = await SepararFinalizarService(
         separarConsulta: _separarConsulta,
         carrinhoPercurso: _carrinhoPercurso!,
       ).execute();
 
-      _separarConsulta.situacao = ExpedicaoSituacaoModel.separado;
-      _expedicaoSituacao = ExpedicaoSituacaoModel.separado;
-      update();
+      if (isClosed) return;
+      aplicarSituacao(situacao);
+      Get.find<ExpedicaoSepararConsultaModel>().situacao = situacao;
     } catch (e) {
       await MessageDialogView.show(
         context: Get.context!,

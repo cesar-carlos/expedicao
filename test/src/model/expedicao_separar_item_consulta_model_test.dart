@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:app_expedicao/src/model/processo_executavel_model.dart';
+import 'package:app_expedicao/src/pages/separar/grid/separar_grid_controller.dart';
 
 import 'package:app_expedicao/src/model/expedicao_separar_item_consulta_model.dart';
 
@@ -32,6 +35,19 @@ ExpedicaoSepararItemConsultaModel _linha({
 }
 
 void main() {
+  test('scan usa o saldo da linha mesmo com produto e barras repetidos', () {
+    Get.put(ProcessoExecutavelModel.empty());
+    addTearDown(() => Get.reset());
+    final grid = SepararGridController();
+    final primeira = _linha(sep: 7, falta: 3).copyWith(codigoBarras: '789001');
+    final segunda = primeira.copyWith(item: '00002', quantidadeFaltaEstoque: 0);
+    grid.addAllGrid([primeira, segunda]);
+    grid.highlightedItem = primeira.item;
+    for (final codigo in ['41946', '789001']) {
+      expect(grid.linhaParaScan(codigo, 3), same(segunda));
+      expect(grid.linhaParaScan(codigo, 4)!.comportaScan(4), isFalse);
+    }
+  });
   group('ExpedicaoSepararItemConsultaModel conclusão (regra 31)', () {
     test('físico igual à demanda conclui sem quebra', () {
       final linha = _linha(sep: 10);

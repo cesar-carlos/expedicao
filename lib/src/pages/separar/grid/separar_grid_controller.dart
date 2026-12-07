@@ -395,6 +395,24 @@ class SepararGridController extends GetxController {
     return itensSort.indexWhere((el) => el.item == item);
   }
 
+  ExpedicaoSepararItemConsultaModel? linhaParaScan(String codigo, double quantidade) {
+    final unidade = findUnidadeByCodigo(codigo);
+    final porBarras = _itens.where((linha) =>
+        AppHelper.sameBarCode(linha.codigoBarras, codigo) ||
+        AppHelper.sameBarCode(linha.codigoBarras2, codigo));
+    final candidatas = unidade != null
+        ? _itens.where((linha) => linha.codProduto == unidade.codProduto)
+        : porBarras.isNotEmpty
+            ? porBarras
+            : _itens.where((linha) => linha.codProduto == int.tryParse(codigo));
+    final permitidas = candidatas.where((linha) => AppHelper.setorPermitido(
+        _processoExecutavel.codSetorEstoque, linha.codSetorEstoque));
+    final comSaldo = permitidas.where((linha) => linha.comportaScan(quantidade));
+    final selecionada = selectedItem;
+    if (selecionada != null && comSaldo.contains(selecionada)) return selecionada;
+    return comSaldo.firstOrNull ?? permitidas.firstOrNull ?? candidatas.firstOrNull;
+  }
+
   ExpedicaoSepararItemConsultaModel? findBarCode(String barCode) {
     final unidade = findUnidadeByCodigo(barCode);
     if (unidade != null) {
