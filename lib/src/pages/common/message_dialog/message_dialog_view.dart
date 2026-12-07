@@ -46,42 +46,42 @@ class MessageDialogView {
               focusNode: controller.formFocusNode,
               onKey: controller.handleKeyEvent,
               child: Dialog(
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(7),
+                ),
                 child: Container(
+                  width: _widthForm,
+                  height: _heightForm,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(7),
                     color: AppColor.foregroundColor,
                   ),
-                  child: SizedBox(
-                    width: _widthForm,
-                    height: _heightForm,
-                    child: Padding(
-                      padding: EdgeInsets.only(left: 20, top: 15, right: 10),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.start,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(message, style: const TextStyle(fontSize: 20)),
-                          const SizedBox(height: 10),
-                          SizedBox(
-                            height: _heightForm - 115,
-                            child: SingleChildScrollView(
-                              child: Text(detail),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(message, style: const TextStyle(fontSize: 20)),
+                        const SizedBox(height: 10),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            child: Text(detail),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            ButtonFormElement(
+                              name: 'Ok',
+                              padding: const EdgeInsets.only(right: 5),
+                              focusNode: controller.okFocusNode,
+                              onPressed: controller.onPressedOK,
                             ),
-                          ),
-                          const Spacer(),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              ButtonFormElement(
-                                name: 'Ok',
-                                padding: EdgeInsets.only(right: 5, bottom: 10),
-                                focusNode: controller.okFocusNode,
-                                onPressed: controller.onPressedOK,
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ),
