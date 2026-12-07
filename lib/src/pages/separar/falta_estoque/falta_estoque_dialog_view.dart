@@ -134,7 +134,8 @@ class FaltaEstoqueDialogView {
             const SizedBox(height: 12),
             const LinearProgressIndicator(),
           ],
-          if (controller.erroCarregar != null) ...[
+          if (controller.erroCarregar != null &&
+              !controller.modoLegadoComOcorrencia) ...[
             const SizedBox(height: 8),
             Text(controller.erroCarregar!),
             const SizedBox(height: 8),
@@ -149,9 +150,9 @@ class FaltaEstoqueDialogView {
           ],
           if (controller.modoLegadoComOcorrencia) ...[
             const SizedBox(height: 8),
-            const Text(
-              'Linha já possui ocorrência.',
-              style: TextStyle(color: Colors.red),
+            Text(
+              controller.erroCarregar ?? 'Linha já possui ocorrência.',
+              style: const TextStyle(color: Colors.red),
             ),
           ],
           if (controller.modoCorrecao) ...[

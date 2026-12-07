@@ -6,16 +6,41 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:app_expedicao/src/app/app_error.dart';
+import 'package:app_expedicao/src/app/app_event_state.dart';
+import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_falta_contexto_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_falta_correcao_contexto_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_falta_correcao_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_falta_registro_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_item_consulta_model.dart';
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
+import 'package:app_expedicao/src/model/processo_executavel_model.dart';
+import 'package:app_expedicao/src/pages/common/widget/scan_widget.dart';
 import 'package:app_expedicao/src/pages/common/widget/quantity_widget.dart';
 import 'package:app_expedicao/src/pages/separar/falta_estoque/falta_estoque_dialog_controller.dart';
+import 'package:app_expedicao/src/pages/separar/falta_estoque/falta_estoque_dialog_view.dart';
+import 'package:app_expedicao/src/pages/separar/grid/separar_grid_controller.dart';
 import 'package:app_expedicao/src/repository/expedicao_separacao_falta/separacao_falta_repository.dart';
 import 'package:app_expedicao/src/service/separacao_falta_estoque_service.dart';
+
+class _SocketSemMigracao extends AppSocketConfig {
+  final resposta = Completer<void>();
+  final eventos = <String>[];
+
+  @override
+  void onInit() {} // O teste controla a resposta sem abrir uma conexão.
+
+  @override
+  Future<List<T>> queryMapped<T>({
+    required String eventSuffix,
+    required QueryBuilder queryBuilder,
+    required T Function(Map<String, dynamic>) fromJson,
+  }) async {
+    eventos.add(eventSuffix);
+    await resposta.future;
+    return [];
+  }
+}
 
 class _FakeRepo extends SeparacaoFaltaRepository {
   _FakeRepo() : super(socket: null);
@@ -204,6 +229,119 @@ void main() {
       isFalse,
     );
   });
+
+  for (final saida in [
+    'Escape',
+    'Cancelar',
+    'F12',
+    'Escape durante consulta',
+  ]) {
+    testWidgets('F9 sem migração permite retomar o leitor após $saida', (
+      tester,
+    ) async {
+      final socket = _SocketSemMigracao();
+      Get.put<AppSocketConfig>(socket);
+      Get.put(AppEventState());
+      Get.put(ProcessoExecutavelModel.fromJson({'DataAbertura': '2026-12-07'}));
+      Get.put(SepararGridController()).itens.add(_linha(falta: 2));
+      final scan = TextEditingController();
+      final foco = FocusNode();
+      addTearDown(scan.dispose);
+      addTearDown(foco.dispose);
+      String? leitura;
+      bool? gravou;
+      await tester.pumpWidget(
+        GetMaterialApp(
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (carrinho) => Dialog(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ScanWidget(
+                          viewMode: true,
+                          scanController: scan,
+                          scanFocusNode: foco,
+                          onSubmittedScan: (codigo) => leitura = codigo,
+                        ),
+                        TextButton(
+                          child: const Text('Registrar falta (F9)'),
+                          onPressed: () async {
+                            gravou = await FaltaEstoqueDialogView.show(
+                              context: carrinho,
+                              codUsuario: 1,
+                              codCarrinho: 7,
+                              codCarrinhoPercurso: 100,
+                              itemCarrinhoPercurso: '00002',
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                child: const Text('Abrir carrinho'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Abrir carrinho'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Registrar falta (F9)'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Item, produto ou código de barras'),
+        '00001',
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      final fecharAntes = saida == 'Escape durante consulta';
+      final mensagem = saida == 'Escape'
+          ? 'Correcao de quebra exige migracao V000015.'
+          : 'Correcao de quebra exige migracao V000015 ou V000016 da linhagem correspondente.';
+      void recusar() => socket.resposta.completeError(
+        AppError.fromSocket({
+          'Code': 'BUSINESS_RULE_VIOLATION',
+          'Message': '[50090] $mensagem',
+        }),
+      );
+      if (!fecharAntes) {
+        recusar();
+        await tester.pumpAndSettle();
+        expect(find.text(mensagem), findsOneWidget);
+        expect(find.byType(LinearProgressIndicator), findsNothing);
+      }
+      if (saida == 'Cancelar') {
+        await tester.tap(find.text('Cancelar'));
+      } else {
+        await tester.sendKeyEvent(
+          saida == 'F12' ? LogicalKeyboardKey.f12 : LogicalKeyboardKey.escape,
+        );
+      }
+      await tester.pumpAndSettle();
+      if (fecharAntes) {
+        recusar();
+        await tester.pumpAndSettle();
+      }
+      expect(gravou, isFalse);
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(socket.eventos, ['separacao.falta.correcao.contexto']);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Leitor código de barras'),
+        '41946',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(leitura, '41946');
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('não consulta contexto se a linha já tem falta na grade', (
     tester,

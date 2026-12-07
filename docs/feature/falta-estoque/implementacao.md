@@ -27,7 +27,7 @@ Revisão: 2026-12-04 (V000015 — Alterar falta no F9; regras 28–39).
 | `SEPARADO PARCIAL` / `PENDENCIA ESTOQUE` | `ExpedicaoSituacaoModel`; faixa indigo / deepOrange; `fechadaComFalta` / `encerrada` bloqueiam novo carrinho e Recuperar Carrinho (F11) |
 | Cancelar o carrinho | `removeQuebrasDoCarrinho` exclui as marcas `QE` antes de fechar o estágio. O lote de cancelamento dos scans físicos ignora `QE` |
 | Lixeira da linha `QE` | Confirmação **Excluir falta de estoque?**; `SeparacaoRemoverItemService.remove` → `separacao.item.delete`; `quantidadeSeparacaoAposRemover` (não desconta o físico); relê documento e grade. Linha âmbar + triângulo F9. Sem lápis. Sem evento `separacao.falta.delete` |
-| Bloqueio por ocorrência da linha | `FaltaEstoqueDialogController`: chave `CodEmpresa + CodSepararEstoque + Item`. Se `QuantidadeFaltaEstoque > 0`, não chama `separacao.falta.contexto` nem `separacao.falta.registro`. Com V15 consulta `separacao.falta.correcao.contexto` e abre **Alterar falta**. Sem V15 (`[NOT_FOUND]` / timeout): aviso “Linha já possui ocorrência.”; Enter/Confirmar/F12 só fecham. `[50090]` do contexto inicial (grade desatualizada) marca ocorrência e tenta a correção **uma** vez; **não** é `[50092]`. Outro `[50090]` (setor, autoria) **não** vira correção. **Não** bloqueia pelo produto/`QE` de outra linha |
+| Bloqueio por ocorrência da linha | `FaltaEstoqueDialogController`: chave `CodEmpresa + CodSepararEstoque + Item`. Se `QuantidadeFaltaEstoque > 0`, não chama `separacao.falta.contexto` nem `separacao.falta.registro`. Com suporte à correção consulta `separacao.falta.correcao.contexto` e abre **Alterar falta**. Sem suporte à correção (`[NOT_FOUND]` / timeout): aviso “Linha já possui ocorrência.”; Enter/Confirmar/F12 só fecham. `[50090]` do contexto inicial (grade desatualizada) marca ocorrência e tenta a correção **uma** vez; **não** é `[50092]`. Outro `[50090]` (setor, autoria) **não** vira correção. **Não** bloqueia pelo produto/`QE` de outra linha |
 | Correção do total (V15) | `separacao.falta.correcao.contexto` + `separacao.falta.correcao`. Título **Alterar falta de estoque**. Quantidade = total atual (substitui, não soma). Destino da `QE` vem do contexto. Total igual não envia. Zero recusa (lixeira). `[50092]` recarrega o contexto de correção |
 
 Handshake Socket **sem** token. HTTP da falta **não** entra em `AppClientHttp` (só `GET /health`).
@@ -40,7 +40,7 @@ Handshake Socket **sem** token. HTTP da falta **não** entra em `AppClientHttp` 
 4. Depois da validação: **código + nome** do produto. Sem linha de Item / UN / Local.
 5. Saldos do contexto (registro ou correção): `Pedida · Separada · Falta`. O campo quantidade permanece visível (borda) mesmo desabilitado.
 6. Quantidade faltando (registro: restante; correção: total atual, que **substitui**) e observação (motivo, 1–1000).
-7. Confirmar: um envio, sem duplo toque. Sucesso só após a resposta. F12 confirma, ESC fecha. Se a linha já tem ocorrência e a V15 respondeu, Confirmar grava a correção (total diferente). Sem V15, Confirmar/Enter/F12 só fecham.
+7. Confirmar: um envio, sem duplo toque. Sucesso só após a resposta. F12 confirma, ESC fecha. Se a linha já tem ocorrência e a consulta de correção respondeu, Confirmar grava a correção (total diferente). Sem suporte à correção, Confirmar/Enter/F12 só fecham.
 8. Depois: relê consultas. `QE` aparece no carrinho com linha âmbar e o triângulo do F9; **não** soma no físico.
 9. Lixeira da `QE` com o carrinho ainda `SEPARANDO`: confirmação **Excluir falta de estoque?**, `separacao.item.delete`, relê documento e grade. Não desconta o físico. Depois do F12 a lixeira continua `[50090]`. F9 de novo revive a mesma ocorrência. Reconferir tudo deixa a `QE` no carrinho.
 
@@ -62,7 +62,7 @@ Quantidades: **string** decimal (`"3.0000"`), até 14 + 4 casas, sem vírgula/ex
 
 Registro: `CodEmpresa`, `CodSepararEstoque`, `Item` (5 dígitos, linha pedida), `CodCarrinho`, `CodCarrinhoPercurso`, `ItemCarrinhoPercurso` (5 dígitos, estágio do carrinho aberto), `Operacao` (UUID), `Total`, `RevisaoEsperada`, `Motivo` (1–1000), `CodUsuario`, `CodSetorEstoqueUsuario`, `SessionId` (sessão do operador). Os três campos do carrinho vão juntos (regra 38). Sem `SessionId` o servidor usa `Session` do envelope; sem os dois → `[INVALID_PAYLOAD]`. Sem os três do carrinho o servidor cai na regra 34 (estágio inequívoco). Não enviar `Situacao`, `QE` nem o `CodSetorEstoque` do produto.
 
-Erros na UI: `AppError.display` / `MessageDialogView.showError`. `[50092]` recarrega o contexto (registro ou correção) e pede de novo; **não** soma — isso **é** concorrência de revisão/vínculo. `[50090] Linha já possui ocorrência.` no **contexto inicial** **não** é concorrência: tenta a correção V15 uma vez; sem V15 o aviso fecha o modal. Outros `[50090]`: permissão/estágio/`QE` no insert/update, lixeira depois do F12, autor, conferência, retirada, V15 ausente na correção. `[50091]` UUID divergente ou excesso; `[NOT_FOUND]` flag desligada ou evento de correção indisponível.
+Erros na UI: `AppError.display` / `MessageDialogView.showError`. `[50092]` recarrega o contexto (registro ou correção) e pede de novo; **não** soma — isso **é** concorrência de revisão/vínculo. `[50090] Linha já possui ocorrência.` no **contexto inicial** **não** é concorrência: tenta a correção V15 uma vez; sem suporte à correção o aviso fecha o modal. Outros `[50090]`: permissão/estágio/`QE` no insert/update, lixeira depois do F12, autor, conferência, retirada, migração de correção ausente. `[50091]` UUID divergente ou excesso; `[NOT_FOUND]` flag desligada ou evento de correção indisponível.
 
 ## O que não fazer
 
@@ -92,7 +92,7 @@ O Socket não quebra se o servidor devolver o alfabeto novo. Falta o que está a
 | F12 do documento com ocorrência **ativa** (regra 33) | Coletor não cria `Conferir` | Com V000006: silêncio, documento fica `SEPARANDO`. V000013 (Carpello) e V000014 (Estacao) reconhecem o cabeçalho `SEPARANDO`. No Carpello, o ensaio SQL fechou 7+3 e gerou conferência das 7. Relê documento/listen; silêncio sem situação nova **não** é sucesso |
 | Conferência | Continua só com físico | Falta total não deve abrir conferência vazia; `[50014]` já recusa carrinho sem `ItemConferir` |
 | Homologação neste repo | Não executada | Aceite 7+3, falta total, duplo toque, dois operadores: nenhum cenário de tela rodou aqui. O SQL da V000013 no Carpello não substitui o teste do coletor |
-| Correção V15 na tela | Código e testes unitários | Homologação do servidor foi nas cópias Estacao/Carpello; falta o teste manual do F9 **Alterar falta** contra a base com V000015 |
+| Correção V15 na tela | Código e testes unitários | Homologação do servidor foi nas cópias Estacao/Carpello; falta o teste manual do F9 **Alterar falta** nas linhagens homologadas (V000015 ou V000016) |
 | V000010 | Rascunho no servidor | Devolução comercial / `ItemOrcamentoBalcaoAlterado`. O agente Flutter **não** aplica migração |
 
 `aplicarSituacao` grava a string do listen. **Não** traduzir para `SEPARADO`. Desconhecido = incompatível, não concluído.

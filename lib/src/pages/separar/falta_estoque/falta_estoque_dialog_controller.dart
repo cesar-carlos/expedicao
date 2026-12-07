@@ -121,19 +121,11 @@ class FaltaEstoqueDialogController extends GetxController {
 
   static bool recusaCorrecaoIndisponivel(Object error) {
     final app = AppError.fromUnknown(error);
+    if (app.identifier == '50090') return false;
     if (app.identifier == 'NOT_FOUND') return true;
     if (app.isConnectionFailure) return true;
     final n = '${app.message} ${app.userMessage}'.toLowerCase();
-    if (n.contains('timeout') || n.contains('timed out')) return true;
-    if (app.identifier != '50090') return false;
-    return n.contains('v000015') ||
-        n.contains('v15') ||
-        n.contains('migra') ||
-        n.contains('nao homologad') ||
-        n.contains('não homologad') ||
-        n.contains('correcao nao') ||
-        n.contains('correção não') ||
-        n.contains('correcao exig');
+    return n.contains('timeout') || n.contains('timed out');
   }
 
   static String _resumoSaldos({
@@ -391,6 +383,7 @@ class FaltaEstoqueDialogController extends GetxController {
         codUsuario: codUsuario,
         codSetorEstoque: codSetorEstoque,
       );
+      if (_fechado || _closeGuard.isClosing) return;
       _correcaoTentada = true;
       if (!carregado.correspondeA(
         codEmpresa: atual.codEmpresa,
@@ -407,6 +400,7 @@ class FaltaEstoqueDialogController extends GetxController {
       carregando = false;
       update();
     } catch (e) {
+      if (_fechado || _closeGuard.isClosing) return;
       _correcaoTentada = true;
       contextoCorrecao = null;
       carregando = false;

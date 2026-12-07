@@ -17,5 +17,5 @@ O F9 de falta de estoque está habilitado em debug. Nas demais compilações, `-
 
 - [Contratos do coletor](./docs/contratos/README.md) — eventos, consultas, paginação, erros e recuperação de conexão.
 - [Separação](./docs/separacao/separacao_estoque_documentation.md) e [conferência](./docs/conferencia/README.md) — telas, atalhos e regras por processo.
-- [Falta de estoque](./docs/feature/falta-estoque/README.md) — registro, correção do total com V15 e cancelamento da ocorrência.
+- [Falta de estoque](./docs/feature/falta-estoque/README.md) — registro, correção do total e cancelamento da ocorrência.
 - [Índice de documentação](./docs/README.md) e [orientações para manutenção](./AGENTS.md).
