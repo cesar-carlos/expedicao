@@ -22,6 +22,7 @@ Revisão: 2026-12-04 (V000015 — Alterar falta no F9; regras 28–39).
 | Teto no modal (`falta ≤ pedida − separado`) | `FaltaEstoqueQuantidade.cabeNaLinha` |
 | Teto no scan e no F12 do carrinho | `SeparacaoController` / `SeparacaoCarrinhoValidacao.inconsistenciaFaltaEstoque` |
 | Relê documento e grade depois do sucesso | `SepararController.recarregarDocumento` + `_fillGridSeparacaoItens` |
+| Foco no leitor ao sair do F9 | `SeparacaoController._retomarLeitor` (cancelar, ESC, F12 e após gravar) |
 | Não criar `Conferir` no Flutter | `addConferir` comentado |
 | Situação `QE` | `ExpedicaoItemSituacaoModel.quebraEstoque` / `isQuebra` |
 | `SEPARADO PARCIAL` / `PENDENCIA ESTOQUE` | `ExpedicaoSituacaoModel`; faixa indigo / deepOrange; `fechadaComFalta` / `encerrada` bloqueiam novo carrinho e Recuperar Carrinho (F11) |

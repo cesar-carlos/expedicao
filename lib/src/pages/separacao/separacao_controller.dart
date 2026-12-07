@@ -386,6 +386,7 @@ class SeparacaoController extends GetxController {
             ? 'O carrinho está em modo de visualização.'
             : 'Não é possível registrar falta nesta situação.',
       );
+      _retomarLeitor();
       return;
     }
 
@@ -404,6 +405,18 @@ class SeparacaoController extends GetxController {
       }
       if (!isClosed) await _fillGridSeparacaoItens();
     }
+    _retomarLeitor();
+  }
+
+  /// Depois do F9 o modal e a recarga da grade tiram o cursor do leitor.
+  void _retomarLeitor() {
+    if (isClosed || viewMode) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (isClosed || viewMode) return;
+      if (scanFocusNode.canRequestFocus) {
+        scanFocusNode.requestFocus();
+      }
+    });
   }
 
   Future<void> onSubmittedScan(String? value) async {

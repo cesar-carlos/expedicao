@@ -28,6 +28,6 @@ ESC fecha só o modal atual, mesmo efeito do X. Consumir o evento para não fech
 
 ## Registrar falta (F9)
 
-Enter no modal: código → quantidade (restante da linha) → observação → confirma e fecha. F12 confirma (sem badge). ESC fecha.
+Enter no modal: código → quantidade (restante da linha) → observação → confirma e fecha. F12 confirma (sem badge). ESC fecha. Ao sair (cancelar, ESC, F12 ou gravar), o foco volta para o **Leitor código de barras** do carrinho.
 
 Se a linha pedida já tem ocorrência (`QuantidadeFaltaEstoque > 0` ou `[50090] Linha já possui ocorrência.` no contexto inicial), o F9 tenta `separacao.falta.correcao.contexto` (V15). Com sucesso: título **Alterar falta de estoque**, quantidade = total atual, Enter segue quantidade → observação → confirma a correção. Sem suporte à correção: Enter/Confirmar/F12 só reconhecem o aviso e fecham com `DialogCloseGuard`. Não abrir segundo diálogo de concorrência (`[50092]` é outra coisa). Total igual não envia. Zero não corrige (lixeira). Fonte: `docs/socket/falta-estoque-cliente.md#bloqueio-por-ocorrência-da-linha-contrato-do-coletor` e `#correção-do-total-sem-excluir-qe--v000015`.

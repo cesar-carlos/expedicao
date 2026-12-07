@@ -278,6 +278,11 @@ void main() {
                               codCarrinhoPercurso: 100,
                               itemCarrinhoPercurso: '00002',
                             );
+                            if (foco.canRequestFocus) {
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (foco.canRequestFocus) foco.requestFocus();
+                              });
+                            }
                           },
                         ),
                       ],
@@ -332,6 +337,7 @@ void main() {
       expect(gravou, isFalse);
       expect(find.byType(Dialog), findsOneWidget);
       expect(socket.eventos, ['separacao.falta.correcao.contexto']);
+      expect(foco.hasPrimaryFocus, isTrue);
       await tester.enterText(
         find.widgetWithText(TextField, 'Leitor código de barras'),
         '41946',
