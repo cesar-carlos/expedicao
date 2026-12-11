@@ -49,6 +49,7 @@ class FaltaEstoqueDialogController extends GetxController {
   ExpedicaoSeparacaoFaltaContextoModel? contexto;
   ExpedicaoSeparacaoFaltaCorrecaoContextoModel? contextoCorrecao;
   String? codigoErro;
+  String? motivoErro;
   String? erroCarregar;
   String? _codigoValidado;
   String? _totalSugeridoContrato;
@@ -145,7 +146,7 @@ class FaltaEstoqueDialogController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    formFocusNode = FocusNode();
+    formFocusNode = FocusNode(skipTraversal: true);
     codigoFocusNode = FocusNode();
     totalFocusNode = FocusNode();
     motivoFocusNode = FocusNode();
@@ -153,6 +154,9 @@ class FaltaEstoqueDialogController extends GetxController {
     totalController = TextEditingController();
     motivoController = TextEditingController();
     codigoController.addListener(_onCodigoDigitado);
+    motivoController.addListener(_onMotivoDigitado);
+    _selecionarAoFocar(codigoFocusNode, codigoController);
+    _selecionarAoFocar(totalFocusNode, totalController);
   }
 
   @override
@@ -165,6 +169,7 @@ class FaltaEstoqueDialogController extends GetxController {
   void onClose() {
     _fechado = true;
     codigoController.removeListener(_onCodigoDigitado);
+    motivoController.removeListener(_onMotivoDigitado);
     formFocusNode.dispose();
     codigoFocusNode.dispose();
     totalFocusNode.dispose();
@@ -210,11 +215,21 @@ class FaltaEstoqueDialogController extends GetxController {
     }
 
     if (totalFocusNode.hasFocus) {
-      focarObservacao();
+      if (podeEditarDados) {
+        focarObservacao();
+      } else {
+        confirmar();
+      }
       return KeyEventResult.handled;
     }
 
     if (codigoFocusNode.hasFocus) {
+      if (itemValidado &&
+          codigoController.text.trim() == _codigoValidado &&
+          podeEditarDados) {
+        focarQuantidade();
+        return KeyEventResult.handled;
+      }
       validarCodigo();
       return KeyEventResult.handled;
     }
@@ -237,6 +252,54 @@ class FaltaEstoqueDialogController extends GetxController {
     });
   }
 
+  void _selecionarAoFocar(
+    FocusNode node,
+    TextEditingController controller,
+  ) {
+    node.addListener(() {
+      if (_fechado || !node.hasFocus) return;
+      final texto = controller.text;
+      if (texto.isEmpty) return;
+      controller.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: texto.length,
+      );
+    });
+  }
+
+  void _onMotivoDigitado() {
+    if (motivoErro == null) return;
+    if (motivoController.text.trim().isEmpty) return;
+    motivoErro = null;
+    update();
+  }
+
+  bool validarMotivo() {
+    final texto = motivoController.text.trim();
+    if (texto.isEmpty || texto.length > 1000) {
+      motivoErro = 'Informe a observação (1 a 1000 caracteres).';
+      update();
+      focarObservacao();
+      return false;
+    }
+    motivoErro = null;
+    update();
+    return true;
+  }
+
+  bool _aplicarErroDeCampo(AppError error) {
+    if (error.identifier != 'INVALID_PAYLOAD') return false;
+    final n = error.userMessage.toLowerCase();
+    if (!n.contains('motivo') &&
+        !n.contains('observação') &&
+        !n.contains('observacao')) {
+      return false;
+    }
+    motivoErro = 'Informe a observação (1 a 1000 caracteres).';
+    focarObservacao();
+    return true;
+  }
+
   void _onCodigoDigitado() {
     if (!itemValidado) return;
     if (codigoController.text.trim() == _codigoValidado) return;
@@ -245,6 +308,7 @@ class FaltaEstoqueDialogController extends GetxController {
     contextoCorrecao = null;
     erroCarregar = null;
     codigoErro = null;
+    motivoErro = null;
     _codigoValidado = null;
     _totalSugeridoContrato = null;
     _ocorrenciaExistente = false;
@@ -446,6 +510,12 @@ class FaltaEstoqueDialogController extends GetxController {
     if (usuarioEditou) return;
     totalController.text = FaltaEstoqueQuantidade.paraExibicao(restoContrato);
     _totalSugeridoContrato = restoContrato;
+    if (totalFocusNode.hasFocus) {
+      totalController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: totalController.text.length,
+      );
+    }
   }
 
   void cancelar() {
@@ -506,6 +576,8 @@ class FaltaEstoqueDialogController extends GetxController {
       }
     }
 
+    if (!validarMotivo()) return;
+
     enviando = true;
     update();
 
@@ -524,6 +596,10 @@ class FaltaEstoqueDialogController extends GetxController {
     } catch (e) {
       final error = AppError.fromUnknown(e);
       enviando = false;
+      if (_aplicarErroDeCampo(error)) {
+        update();
+        return;
+      }
       update();
 
       if (error.identifier == '50092') {
@@ -550,6 +626,8 @@ class FaltaEstoqueDialogController extends GetxController {
       return;
     }
 
+    if (!validarMotivo()) return;
+
     enviando = true;
     update();
 
@@ -565,6 +643,10 @@ class FaltaEstoqueDialogController extends GetxController {
     } catch (e) {
       final error = AppError.fromUnknown(e);
       enviando = false;
+      if (_aplicarErroDeCampo(error)) {
+        update();
+        return;
+      }
       update();
 
       if (error.identifier == '50092') {

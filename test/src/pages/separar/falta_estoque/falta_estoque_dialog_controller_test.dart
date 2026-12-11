@@ -502,6 +502,37 @@ void main() {
     expect(controller.jaTemOcorrencia, isTrue);
   });
 
+  testWidgets('Enter no código válido foca a quantidade e seleciona o valor', (
+    tester,
+  ) async {
+    Get.put(ProcessoExecutavelModel.fromJson({'DataAbertura': '2026-12-07'}));
+    Get.put(SepararGridController()).itens.add(_linha());
+    await pumpCampos(tester);
+    controller.codigoController.text = '00001';
+    controller.codigoFocusNode.requestFocus();
+    await tester.pump();
+
+    expect(controller.handleKeyEvent(_enter()), KeyEventResult.handled);
+    await tester.pump();
+    await tester.pump();
+
+    expect(controller.itemValidado, isTrue);
+    expect(controller.totalFocusNode.hasPrimaryFocus, isTrue);
+    expect(
+      controller.totalController.selection,
+      TextSelection(
+        baseOffset: 0,
+        extentOffset: controller.totalController.text.length,
+      ),
+    );
+
+    controller.codigoFocusNode.requestFocus();
+    await tester.pump();
+    expect(controller.handleKeyEvent(_enter()), KeyEventResult.handled);
+    await tester.pump();
+    expect(controller.totalFocusNode.hasPrimaryFocus, isTrue);
+  });
+
   testWidgets('Enter na quantidade foca a observação', (tester) async {
     await pumpCampos(tester);
     controller.linha = _linha();
@@ -537,6 +568,62 @@ void main() {
 
     expect(controller.handleKeyEvent(_enter()), KeyEventResult.handled);
     await tester.pump();
+  });
+
+  testWidgets('Confirmar sem observação não envia e foca o campo', (
+    tester,
+  ) async {
+    await pumpCampos(tester);
+    controller.linha = _linha();
+    await controller.carregarContexto();
+    controller.totalController.text = '3,000';
+    controller.motivoController.text = '   ';
+
+    await controller.confirmar();
+    await tester.pump();
+
+    expect(controller.motivoErro, 'Informe a observação (1 a 1000 caracteres).');
+    expect(controller.motivoFocusNode.hasPrimaryFocus, isTrue);
+    expect(controller.enviando, isFalse);
+
+    controller.motivoController.text = 'Sem produto';
+    await tester.pump();
+    expect(controller.motivoErro, isNull);
+  });
+
+  testWidgets('correção sem observação não grava', (tester) async {
+    final repo = _FakeRepo()..erroCorrecao = null;
+    final alvo = FaltaEstoqueDialogController(
+      codUsuario: 1,
+      codCarrinho: 7,
+      codCarrinhoPercurso: 100,
+      itemCarrinhoPercurso: '00002',
+      service: SeparacaoFaltaEstoqueService(repository: repo),
+    );
+    alvo.onInit();
+    addTearDown(alvo.onClose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Material(
+          child: TextField(
+            controller: alvo.motivoController,
+            focusNode: alvo.motivoFocusNode,
+          ),
+        ),
+      ),
+    );
+
+    alvo.linha = _linha(falta: 2);
+    await alvo.carregarContexto();
+    alvo.totalController.text = '5,000';
+    await alvo.confirmar();
+    await tester.pump();
+
+    expect(repo.correcoes, 0);
+    expect(repo.registros, 0);
+    expect(alvo.motivoErro, isNotNull);
+    expect(alvo.motivoFocusNode.hasPrimaryFocus, isTrue);
   });
 
   testWidgets('consulta preenche o restante mesmo com 0,000 no campo', (

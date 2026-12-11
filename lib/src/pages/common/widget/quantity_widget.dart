@@ -4,6 +4,7 @@ import 'package:number_text_input_formatter/number_text_input_formatter.dart';
 
 class QuantityWidget extends StatelessWidget {
   final bool viewMode;
+  final TextInputAction textInputAction;
 
   final FocusNode qtdFocusNode;
   final TextEditingController qtdController;
@@ -15,6 +16,7 @@ class QuantityWidget extends StatelessWidget {
     required this.qtdController,
     required this.qtdFocusNode,
     required this.onSubmittedQtd,
+    this.textInputAction = TextInputAction.done,
   });
 
   @override
@@ -32,6 +34,7 @@ class QuantityWidget extends StatelessWidget {
         controller: qtdController,
         focusNode: qtdFocusNode,
         onSubmitted: onSubmittedQtd,
+        textInputAction: textInputAction,
         keyboardType: TextInputType.number,
         inputFormatters: [
           NumberTextInputFormatter(

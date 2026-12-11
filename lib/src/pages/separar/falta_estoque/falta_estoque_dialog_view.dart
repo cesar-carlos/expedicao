@@ -57,43 +57,48 @@ class FaltaEstoqueDialogView {
                   ),
                   child: SizedBox(
                     width: _widthForm,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        BarHeadFormElement(
-                          widthBar: _widthForm,
-                          title: controller.titulo,
-                          onPressedCloseBar: controller.cancelar,
-                        ),
-                        Flexible(
-                          child: Container(
-                            width: _widthForm,
-                            decoration: BoxDecoration(
-                              borderRadius: const BorderRadius.vertical(
-                                bottom: Radius.circular(10),
-                              ),
-                              color: Color(Colors.white.toARGB32()),
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(
-                                  child: SingleChildScrollView(
-                                    padding: const EdgeInsets.only(
-                                      left: 30,
-                                      top: 12,
-                                      right: 30,
-                                      bottom: 8,
-                                    ),
-                                    child: _body(controller),
-                                  ),
-                                ),
-                                _footer(controller),
-                              ],
+                    child: FocusTraversalGroup(
+                      policy: OrderedTraversalPolicy(),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ExcludeFocus(
+                            child: BarHeadFormElement(
+                              widthBar: _widthForm,
+                              title: controller.titulo,
+                              onPressedCloseBar: controller.cancelar,
                             ),
                           ),
-                        ),
-                      ],
+                          Flexible(
+                            child: Container(
+                              width: _widthForm,
+                              decoration: BoxDecoration(
+                                borderRadius: const BorderRadius.vertical(
+                                  bottom: Radius.circular(10),
+                                ),
+                                color: Color(Colors.white.toARGB32()),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: SingleChildScrollView(
+                                      padding: const EdgeInsets.only(
+                                        left: 30,
+                                        top: 12,
+                                        right: 30,
+                                        bottom: 8,
+                                      ),
+                                      child: _body(controller),
+                                    ),
+                                  ),
+                                  _footer(controller),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -115,30 +120,33 @@ class FaltaEstoqueDialogView {
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 5),
-        TextField(
-          enabled: !controller.enviando,
-          controller: controller.codigoController,
-          focusNode: controller.codigoFocusNode,
-          onSubmitted: controller.onSubmittedCodigo,
-          textInputAction: TextInputAction.next,
-          decoration: InputDecoration(
-            contentPadding: const EdgeInsets.only(left: 10, right: 10),
-            prefixIcon: const Icon(
-              size: 20,
-              BootstrapIcons.upc,
-              color: Colors.black87,
-            ),
-            border: const OutlineInputBorder(),
-            enabledBorder: OutlineInputBorder(
-              borderSide: BorderSide(
-                color: controller.codigoErro == null
-                    ? Colors.black38
-                    : Colors.red,
+        _ordem(
+          1,
+          TextField(
+            enabled: !controller.enviando,
+            controller: controller.codigoController,
+            focusNode: controller.codigoFocusNode,
+            onSubmitted: controller.onSubmittedCodigo,
+            textInputAction: TextInputAction.next,
+            decoration: InputDecoration(
+              contentPadding: const EdgeInsets.only(left: 10, right: 10),
+              prefixIcon: const Icon(
+                size: 20,
+                BootstrapIcons.upc,
+                color: Colors.black87,
               ),
-              borderRadius: BorderRadius.circular(5),
+              border: const OutlineInputBorder(),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(
+                  color: controller.codigoErro == null
+                      ? Colors.black38
+                      : Colors.red,
+                ),
+                borderRadius: BorderRadius.circular(5),
+              ),
+              labelText: 'Item, produto ou código de barras',
+              labelStyle: const TextStyle(fontSize: 12, color: Colors.black87),
             ),
-            labelText: 'Item, produto ou código de barras',
-            labelStyle: const TextStyle(fontSize: 12, color: Colors.black87),
           ),
         ),
         if (controller.codigoErro != null) ...[
@@ -161,9 +169,11 @@ class FaltaEstoqueDialogView {
           const SizedBox(height: 8),
           _avisoErro(
             controller.erroCarregar!,
-            acao: ButtonFormElement(
-              name: 'Tentar de novo',
-              onPressed: controller.carregarContexto,
+            acao: ExcludeFocus(
+              child: ButtonFormElement(
+                name: 'Tentar de novo',
+                onPressed: controller.carregarContexto,
+              ),
             ),
           ),
         ],
@@ -192,11 +202,15 @@ class FaltaEstoqueDialogView {
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 5),
-        QuantityWidget(
-          viewMode: controller.podeEditarDados,
-          qtdController: controller.totalController,
-          qtdFocusNode: controller.totalFocusNode,
-          onSubmittedQtd: (_) => controller.focarObservacao(),
+        _ordem(
+          2,
+          QuantityWidget(
+            viewMode: controller.podeEditarDados,
+            qtdController: controller.totalController,
+            qtdFocusNode: controller.totalFocusNode,
+            textInputAction: TextInputAction.next,
+            onSubmittedQtd: (_) => controller.focarObservacao(),
+          ),
         ),
         const SizedBox(height: 12),
         const Text(
@@ -204,25 +218,51 @@ class FaltaEstoqueDialogView {
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 5),
-        TextField(
-          maxLines: 3,
-          maxLength: 1000,
-          enabled: controller.podeEditarDados,
-          focusNode: controller.motivoFocusNode,
-          controller: controller.motivoController,
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) => controller.confirmar(),
-          decoration: InputDecoration(
-            contentPadding: const EdgeInsets.all(10),
-            border: const OutlineInputBorder(),
-            enabledBorder: OutlineInputBorder(
-              borderSide: const BorderSide(color: Colors.black38),
-              borderRadius: BorderRadius.circular(5),
+        _ordem(
+          3,
+          TextField(
+            maxLines: 3,
+            maxLength: 1000,
+            enabled: controller.podeEditarDados,
+            focusNode: controller.motivoFocusNode,
+            controller: controller.motivoController,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => controller.confirmar(),
+            decoration: InputDecoration(
+              contentPadding: const EdgeInsets.all(10),
+              border: const OutlineInputBorder(),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(
+                  color: controller.motivoErro == null
+                      ? Colors.black38
+                      : Colors.red,
+                ),
+                borderRadius: BorderRadius.circular(5),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(
+                  color: controller.motivoErro == null
+                      ? Colors.black87
+                      : Colors.red,
+                ),
+                borderRadius: BorderRadius.circular(5),
+              ),
+              counterText: '',
             ),
-            counterText: '',
           ),
         ),
+        if (controller.motivoErro != null) ...[
+          const SizedBox(height: 8),
+          _avisoErro(controller.motivoErro!),
+        ],
       ],
+    );
+  }
+
+  static Widget _ordem(double ordem, Widget child) {
+    return FocusTraversalOrder(
+      order: NumericFocusOrder(ordem),
+      child: child,
     );
   }
 
@@ -264,15 +304,21 @@ class FaltaEstoqueDialogView {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
             ),
-          ButtonFormElement(
-            name: 'Cancelar',
-            padding: const EdgeInsets.only(left: 5),
-            onPressed: controller.enviando ? null : controller.cancelar,
+          _ordem(
+            5,
+            ButtonFormElement(
+              name: 'Cancelar',
+              padding: const EdgeInsets.only(left: 5),
+              onPressed: controller.enviando ? null : controller.cancelar,
+            ),
           ),
-          ButtonFormElement(
-            name: '  Confirmar  ',
-            padding: const EdgeInsets.only(left: 5),
-            onPressed: controller.enviando ? null : controller.confirmar,
+          _ordem(
+            4,
+            ButtonFormElement(
+              name: '  Confirmar  ',
+              padding: const EdgeInsets.only(left: 5),
+              onPressed: controller.enviando ? null : controller.confirmar,
+            ),
           ),
         ],
       ),

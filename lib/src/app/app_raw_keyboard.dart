@@ -82,6 +82,7 @@ class _AppKeyboardListenerState extends State<AppKeyboardListener> {
     return Focus(
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,
+      skipTraversal: true,
       includeSemantics: true,
       child: widget.child,
     );
