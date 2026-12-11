@@ -354,7 +354,9 @@ class ConferenciaController extends GetxController {
   }
 
   Future<void> onSubmittedScan(String? value) async {
-    if (value != null) _addItemConferencia();
+    if (value == null) return;
+    if (value.isNotEmpty) scanController.text = value;
+    await _addItemConferencia();
   }
 
   Future<void> onSubmittedQuantity(String? value) async {
@@ -428,13 +430,7 @@ class ConferenciaController extends GetxController {
     }
 
     final scanText = leitura.codigo;
-    final codProdutoScan = AppHelper.tryStringToIntOrNull(scanText);
-
-    final itemConferirConsulta =
-        _conferirGridController.findBarCode(scanText) ??
-        (codProdutoScan == null
-            ? null
-            : _conferirGridController.findCodProduto(codProdutoScan));
+    final itemConferirConsulta = _conferirGridController.linhaParaScan(scanText);
 
     if (itemConferirConsulta == null) {
       AppAudioHelper().play('/error.wav');

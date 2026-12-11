@@ -415,20 +415,28 @@ class ConferirGridController extends GetxController {
     return itensSort.indexWhere((el) => el.item == item);
   }
 
-  ExpedicaoConferirItemConsultaModel? findBarCode(String barCode) {
-    final unidade = findUnidadeByCodigo(barCode);
-    if (unidade != null) {
-      final el = _itens.where((el) => el.codProduto == unidade.codProduto);
-      if (el.isNotEmpty) return el.first;
-    }
-
-    final el = _itens.where(
-      (el) =>
-          AppHelper.sameBarCode(el.codigoBarras, barCode) ||
-          AppHelper.sameBarCode(el.codigoBarras2, barCode),
+  /// Same lookup order as [SepararGridController.linhaParaScan]: conversion
+  /// `Codigo`, then barcode on the line, then product code.
+  ///
+  /// Quantity and sector stay on the caller. Conferência checks remaining qty
+  /// against the product total after conversion.
+  ExpedicaoConferirItemConsultaModel? linhaParaScan(String codigo) {
+    final unidade = findUnidadeByCodigo(codigo);
+    final porBarras = _itens.where(
+      (linha) =>
+          AppHelper.sameBarCode(linha.codigoBarras, codigo) ||
+          AppHelper.sameBarCode(linha.codigoBarras2, codigo),
     );
-    if (el.isEmpty) return null;
-    return el.first;
+    final candidatas = unidade != null
+        ? _itens.where((linha) => linha.codProduto == unidade.codProduto)
+        : porBarras.isNotEmpty
+            ? porBarras
+            : _itens.where((linha) => linha.codProduto == int.tryParse(codigo));
+    return candidatas.firstOrNull;
+  }
+
+  ExpedicaoConferirItemConsultaModel? findBarCode(String barCode) {
+    return linhaParaScan(barCode);
   }
 
   ExpedicaoConferirItemConsultaModel? findCodProduto(int codProduto) {

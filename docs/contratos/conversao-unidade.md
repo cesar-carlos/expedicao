@@ -63,16 +63,15 @@ Ordem:
 
 1. `AppScanQuantidade.parse(scan)` — opcional `X*codigo`
 2. `findUnidadeByCodigo(codigo)` — prefere linha `UnidadeMedidaPadrao != 'S'` (`ConversaoUnidadeMedida.Codigo`)
-3. Item da grade pelo `CodProduto` dessa linha (`findBarCode`)
-4. Se não achar, `findCodProduto` (código do produto)
+3. Item da grade pelo `CodProduto` dessa linha (`linhaParaScan` / `findBarCode`)
+4. Se não achar, código do produto (`int.tryParse`)
 
 ```dart
 final leitura = AppScanQuantidade.parse(scan);
 final scanText = leitura.codigo;
 final digitada = leitura.quantidadeDigitada(quantidadeCampo);
 
-final item = grid.findBarCode(scanText) ??
-    (codProdutoScan == null ? null : grid.findCodProduto(codProdutoScan));
+final item = grid.linhaParaScan(scanText);
 
 final unidade = grid.findUnidadeByCodigo(scanText);
 if (unidade != null && unidade.codProduto == item.codProduto) {
@@ -84,4 +83,4 @@ if (unidade != null && unidade.codProduto == item.codProduto) {
 
 Aplicar o fator **antes** de validar quantidade restante. Tipo `M` multiplica; qualquer outro divide.
 
-Código: `AppScanQuantidade`, `SeparacaoController._addItemSeparacao`, `ConferenciaController._addItemConferencia`, `findUnidadeByCodigo` em `SepararGridController` / `ConferirGridController`.
+Código: `AppScanQuantidade`, `SeparacaoController._addItemSeparacao`, `ConferenciaController._addItemConferencia`, `linhaParaScan` / `findUnidadeByCodigo` em `SepararGridController` / `ConferirGridController`.

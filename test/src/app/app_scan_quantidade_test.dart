@@ -26,6 +26,14 @@ void main() {
       expect(leitura.quantidadeDigitada('1,000'), 5);
     });
 
+    test('3*54150 separa quantidade 3 e codigo 54150', () {
+      final leitura = AppScanQuantidade.parse('3*54150');
+
+      expect(leitura.codigo, '54150');
+      expect(leitura.quantidade, 3);
+      expect(leitura.quantidadeDigitada('1,000'), 3);
+    });
+
     test('atalho com codigo de barras', () {
       final leitura = AppScanQuantidade.parse('10*7891234567890');
 
