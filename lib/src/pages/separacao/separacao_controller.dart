@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:app_expedicao/src/app/app_helper.dart';
+import 'package:app_expedicao/src/app/app_scan_quantidade.dart';
 import 'package:app_expedicao/src/app/app_dialog_close.dart';
 import 'package:app_expedicao/src/app/app_event_state.dart';
 
@@ -439,6 +440,7 @@ class SeparacaoController extends GetxController {
     if (isClosed) return;
     final scanValue = scanController.text;
     final textQuantityValue = quantidadeController.text;
+    final leitura = AppScanQuantidade.parse(scanValue);
 
     if (scanValue.isEmpty) {
       AppAudioHelper().play('/error.wav');
@@ -453,7 +455,33 @@ class SeparacaoController extends GetxController {
       return;
     }
 
-    if (textQuantityValue.isEmpty) {
+    if (leitura.atalhoSemCodigo) {
+      AppAudioHelper().play('/error.wav');
+      await MessageDialogView.show(
+        context: Get.context!,
+        message: 'Valor invalido!',
+        detail: 'Informe o codigo apos a quantidade, por exemplo 5*12345.',
+      );
+
+      displayController.text = '';
+      scanFocusNode.requestFocus();
+      return;
+    }
+
+    if (leitura.atalhoQuantidadeInvalida) {
+      AppAudioHelper().play('/error.wav');
+      await MessageDialogView.show(
+        context: Get.context!,
+        message: 'Valor invalido!',
+        detail: 'A quantidade do atalho deve ser maior que zero.',
+      );
+
+      displayController.text = '';
+      scanFocusNode.requestFocus();
+      return;
+    }
+
+    if (!leitura.usouAtalho && textQuantityValue.isEmpty) {
       AppAudioHelper().play('/error.wav');
       await MessageDialogView.show(
         context: Get.context!,
@@ -466,8 +494,8 @@ class SeparacaoController extends GetxController {
       return;
     }
 
-    final scanText = scanValue.trim();
-    final digitada = AppHelper.qtdDisplayToDouble(textQuantityValue);
+    final scanText = leitura.codigo;
+    final digitada = leitura.quantidadeDigitada(textQuantityValue);
     final unidade = _separarGridController.findUnidadeByCodigo(scanText);
     final qtdConferencia = unidade == null
         ? digitada

@@ -47,7 +47,7 @@ Fonte no servidor: `D:\Developer\Node\data7-api-pix Campo\docs\contratos`. Comun
 | Emergência do servidor | `ServidorEmergenciaService` — `servidor.emergencia.listen`, `allEvent: true` |
 | Situação + `allEvent` | `lib/src/app/app_socket_listen_log.dart`, `aplicarSituacao` em `SepararController` / `ConferirController` |
 | `Item` `00001` vs `1` | `lib/src/app/app_helper.dart` (`itemSequenceKey`, `sameGridItem`) |
-| Conversão `Codigo` | `AppHelper.conversaoCodigo` / `sameBarCode`; `_itemUnids` no grid |
+| Conversão `Codigo` | `AppHelper.conversaoCodigo` / `sameBarCode`; `_itemUnids` no grid; atalho `X*codigo` em `AppScanQuantidade` |
 | Setor estoque / conferência | `AppHelper.setorPermitido`; usuário `codSetorEstoque` ou `codSetorConferencia` × item `codSetorEstoque`; falta: `FaltaEstoqueItemLookup` |
 | Recuperar carrinho / itens | `SeparacaoAdicionarItemService.addRecuperados`; F11 tela vs F11 no carrinho |
 | Agrupar carrinho | `CarrinhoPercursoEstagioAgruparService`; F6 destino, F7 assistente |

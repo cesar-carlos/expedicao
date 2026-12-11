@@ -122,6 +122,21 @@ void main() {
         'Não foi possível conectar ao servidor. Verifique a rede e o endereço da API.',
       );
     });
+
+    test('esconde o dump tecnico depois de pipe', () {
+      expect(
+        AppError.display(
+          '[SQL-208] Falha ao processar no banco. | Invalid object name dbo.Foo.',
+        ),
+        'Falha ao processar no banco.',
+      );
+      expect(
+        AppError.fromUnknown([
+          '[50090] Setor não autorizado para registrar falta. | THROW procedure',
+        ]).userDetail,
+        isNot(contains('THROW')),
+      );
+    });
   });
 
   group('AppError titulo e detalhe', () {

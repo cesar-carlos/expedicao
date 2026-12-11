@@ -49,6 +49,7 @@ import 'package:app_expedicao/src/service/separacao_carrinho_validacao.dart';
 import 'package:app_expedicao/src/service/separar_services.dart';
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 import 'package:app_expedicao/src/app/app_socket_listen_log.dart';
+import 'package:app_expedicao/src/app/app_setor_log.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 
 class SepararController extends GetxController {
@@ -245,6 +246,10 @@ class SepararController extends GetxController {
     _separarGridController.addAllGrid(separarItens);
     _separarGridController.addAllUnidade(separarUnid);
     _separarGridController.update();
+    AppSetorLog.gradeSeparacao(
+      setorUsuario: _processoExecutavel.codSetorEstoque,
+      itens: separarItens,
+    );
   }
 
   Future<void> _fillCarrinhoPercurso() async {

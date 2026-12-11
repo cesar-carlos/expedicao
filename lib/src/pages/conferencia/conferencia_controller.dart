@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:app_expedicao/src/app/app_helper.dart';
+import 'package:app_expedicao/src/app/app_scan_quantidade.dart';
 import 'package:app_expedicao/src/app/app_audio_helper.dart';
 import 'package:app_expedicao/src/app/app_dialog_close.dart';
 import 'package:app_expedicao/src/app/app_event_state.dart';
@@ -372,6 +373,7 @@ class ConferenciaController extends GetxController {
     if (isClosed) return;
     final scanValue = scanController.text;
     final textQuantityValue = quantidadeController.text;
+    final leitura = AppScanQuantidade.parse(scanValue);
 
     if (scanValue.isEmpty) {
       AppAudioHelper().play('/error.wav');
@@ -386,7 +388,33 @@ class ConferenciaController extends GetxController {
       return;
     }
 
-    if (textQuantityValue.isEmpty) {
+    if (leitura.atalhoSemCodigo) {
+      AppAudioHelper().play('/error.wav');
+      await MessageDialogView.show(
+        context: Get.context!,
+        message: 'Valor invalido!',
+        detail: 'Informe o codigo apos a quantidade, por exemplo 5*12345.',
+      );
+
+      displayController.text = '';
+      scanFocusNode.requestFocus();
+      return;
+    }
+
+    if (leitura.atalhoQuantidadeInvalida) {
+      AppAudioHelper().play('/error.wav');
+      await MessageDialogView.show(
+        context: Get.context!,
+        message: 'Valor invalido!',
+        detail: 'A quantidade do atalho deve ser maior que zero.',
+      );
+
+      displayController.text = '';
+      scanFocusNode.requestFocus();
+      return;
+    }
+
+    if (!leitura.usouAtalho && textQuantityValue.isEmpty) {
       AppAudioHelper().play('/error.wav');
       await MessageDialogView.show(
         context: Get.context!,
@@ -399,7 +427,7 @@ class ConferenciaController extends GetxController {
       return;
     }
 
-    final scanText = scanValue.trim();
+    final scanText = leitura.codigo;
     final codProdutoScan = AppHelper.tryStringToIntOrNull(scanText);
 
     final itemConferirConsulta =
@@ -441,12 +469,10 @@ class ConferenciaController extends GetxController {
     //   return;
     // }
 
-    double qtdConfDigitada = AppHelper.qtdDisplayToDouble(
-      quantidadeController.text,
-    );
+    double qtdConfDigitada = leitura.quantidadeDigitada(textQuantityValue);
 
     final unidadeMedida = _conferirGridController.findUnidadeByCodigo(
-      scanValue,
+      scanText,
     );
 
     if (unidadeMedida != null &&

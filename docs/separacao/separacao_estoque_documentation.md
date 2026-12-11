@@ -245,7 +245,7 @@ Contrato: [conversao-unidade.md](../contratos/conversao-unidade.md).
 
 No banco: `ConversaoUnidadeMedida.Codigo`. No modelo: `codigoBarras` (alias SQL `CodigoBarras`). Carga na tela inicial (`itensSapararUnidades`), documento inteiro, páginas de 500, memória em `_itemUnids`. O carrinho reusa.
 
-O scan tenta `Codigo` **antes** de `CodProduto`. Não usar `isBarCode` (tamanho > 6) para achar conversão. Aplicar o fator **antes** de validar quantidade restante.
+O leitor aceita `5*codigo` (ou código de barras) além do campo **Quantidade**. O parse do atalho vem **antes** da busca; depois valem as mesmas regras: `Codigo` antes de `CodProduto`, fator de conversão, setor, teto da linha (incluindo falta). Sem `*` o campo Quantidade continua como hoje. Não usar `isBarCode` (tamanho > 6) para achar conversão. Aplicar o fator **antes** de validar quantidade restante.
 
 ```dart
 final unidadeMedida = _separarGridController.findUnidadeByCodigo(scanValue);

@@ -11,6 +11,7 @@ import 'package:app_expedicao/src/routes/app_router.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/app/app_event_state.dart';
 import 'package:app_expedicao/src/app/servidor_emergencia_service.dart';
+import 'package:app_expedicao/src/app/app_setor_log.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,6 +39,7 @@ class _MyAppState extends State<MyApp> {
       );
 
       Get.put(executavel, permanent: true);
+      AppSetorLog.processo(fonte: 'argumentos', processo: executavel);
     }
 
     Get.put(AppClientHttp(), permanent: true);

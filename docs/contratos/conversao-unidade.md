@@ -53,17 +53,28 @@ Na conferência a carga termina **antes** do foco no scan.
 
 Não usar `AppHelper.isBarCode` (tamanho > 6) para decidir se é conversão. `Codigo` pode ser curto (`43174`).
 
+### Atalho `quantidade*codigo`
+
+No leitor do carrinho (separação e conferência) o operador pode digitar `5*12345` ou `5*codigoDeBarras`. `AppScanQuantidade.parse` separa **antes** da busca. A quantidade `5` entra no mesmo caminho da quantidade do campo **Quantidade** (`1,000` por padrão): conversão, setor, teto da linha (incluindo falta) e insert. Sem `*`, o campo Quantidade continua valendo. Com `*`, o atalho vence o campo.
+
+Não vale em separar/conferir tudo, agrupar carrinho nem no F9. Esquerda que não é quantidade (`ABC*123`) permanece código inteiro.
+
 Ordem:
 
-1. `findUnidadeByCodigo(scan)` — prefere linha `UnidadeMedidaPadrao != 'S'` (`ConversaoUnidadeMedida.Codigo`)
-2. Item da grade pelo `CodProduto` dessa linha (`findBarCode`)
-3. Se não achar, `findCodProduto` (código do produto)
+1. `AppScanQuantidade.parse(scan)` — opcional `X*codigo`
+2. `findUnidadeByCodigo(codigo)` — prefere linha `UnidadeMedidaPadrao != 'S'` (`ConversaoUnidadeMedida.Codigo`)
+3. Item da grade pelo `CodProduto` dessa linha (`findBarCode`)
+4. Se não achar, `findCodProduto` (código do produto)
 
 ```dart
+final leitura = AppScanQuantidade.parse(scan);
+final scanText = leitura.codigo;
+final digitada = leitura.quantidadeDigitada(quantidadeCampo);
+
 final item = grid.findBarCode(scanText) ??
     (codProdutoScan == null ? null : grid.findCodProduto(codProdutoScan));
 
-final unidade = grid.findUnidadeByCodigo(scanValue);
+final unidade = grid.findUnidadeByCodigo(scanText);
 if (unidade != null && unidade.codProduto == item.codProduto) {
   qtd = unidade.tipoFatorConversao != 'M'
       ? digitada / unidade.fatorConversao
@@ -73,4 +84,4 @@ if (unidade != null && unidade.codProduto == item.codProduto) {
 
 Aplicar o fator **antes** de validar quantidade restante. Tipo `M` multiplica; qualquer outro divide.
 
-Código: `SeparacaoController._addItemSeparacao`, `ConferenciaController._addItemConferencia`, `findUnidadeByCodigo` em `SepararGridController` / `ConferirGridController`.
+Código: `AppScanQuantidade`, `SeparacaoController._addItemSeparacao`, `ConferenciaController._addItemConferencia`, `findUnidadeByCodigo` em `SepararGridController` / `ConferirGridController`.

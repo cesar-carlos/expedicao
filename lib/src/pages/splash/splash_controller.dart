@@ -14,6 +14,7 @@ import 'package:app_expedicao/src/model/processo_executavel_model.dart';
 import 'package:app_expedicao/src/app/app_server_file_init.dart';
 import 'package:app_expedicao/src/model/usuario_consulta.dart';
 import 'package:app_expedicao/src/app/app_api_file_init.dart';
+import 'package:app_expedicao/src/app/app_setor_log.dart';
 
 class SplashController extends GetxController {
   final _socketClient = Get.find<AppSocketConfig>();
@@ -48,9 +49,11 @@ class SplashController extends GetxController {
       return;
     }
 
+    var fonteProcesso = 'argumentos';
     try {
       _processoExecutavel = Get.find<ProcessoExecutavelModel>();
     } catch (_) {
+      fonteProcesso = 'processo.executavel.select';
       _processoExecutavel = await ProcessoExecutavelService().executar();
 
       if (_processoExecutavel == null) {
@@ -88,6 +91,11 @@ class SplashController extends GetxController {
     }
 
     _putPermanent<UsuarioConsultaMoldel>(_usuarioLogado!);
+    AppSetorLog.processoEUsuario(
+      fonte: fonteProcesso,
+      processo: _processoExecutavel!,
+      usuario: _usuarioLogado!,
+    );
 
     if (_processoExecutavel!.origem == ExpedicaoOrigemModel.separacao) {
       final separarConsultaServices = SepararConsultaServices(

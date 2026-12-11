@@ -349,6 +349,63 @@ void main() {
     });
   }
 
+  testWidgets(
+    'modal de falta não transborda com mensagem longa em janela baixa',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 520);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final socket = _SocketSemMigracao();
+      Get.put<AppSocketConfig>(socket);
+      Get.put(AppEventState());
+      Get.put(ProcessoExecutavelModel.fromJson({'DataAbertura': '2026-12-07'}));
+      Get.put(SepararGridController()).itens.add(_linha(falta: 2));
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => FaltaEstoqueDialogView.show(
+                  context: context,
+                  codUsuario: 1,
+                  codCarrinho: 7,
+                  codCarrinhoPercurso: 100,
+                  itemCarrinhoPercurso: '00002',
+                ),
+                child: const Text('Registrar falta (F9)'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Registrar falta (F9)'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Item, produto ou código de barras'),
+        '00001',
+      );
+      socket.resposta.completeError(
+        AppError.fromSocket({
+          'Code': 'BUSINESS_RULE_VIOLATION',
+          'Message':
+              '[50090] Correcao de quebra exige migracao V000015. ${'Motivo detalhado. ' * 24} | dump tecnico do servidor',
+        }),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Cancelar'), findsOneWidget);
+      expect(find.text('  Confirmar  '), findsOneWidget);
+      expect(find.textContaining('Correcao de quebra exige migracao'), findsOneWidget);
+      expect(find.textContaining('dump tecnico do servidor'), findsNothing);
+    },
+  );
+
   testWidgets('não consulta contexto se a linha já tem falta na grade', (
     tester,
   ) async {

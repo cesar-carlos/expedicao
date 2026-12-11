@@ -87,6 +87,7 @@ class AppError implements Exception {
   String get userMessage {
     var text = message.trim();
     text = text.replaceFirst(_identifierPattern, '').trim();
+    text = _stripTechnicalSuffix(text);
     text = _humanizeTechnical(text);
     if (text.isEmpty) {
       return 'Não foi possível concluir a operação.';
@@ -220,6 +221,15 @@ class AppError implements Exception {
     return current.isEmpty
         ? 'Não foi possível concluir a operação.'
         : current;
+  }
+
+  /// Texto técnico depois de ` | ` fica no log do servidor; a tela mostra só a frase.
+  static String _stripTechnicalSuffix(String text) {
+    const separator = ' | ';
+    final index = text.indexOf(separator);
+    if (index <= 0) return text;
+    final user = text.substring(0, index).trim();
+    return user.isEmpty ? text : user;
   }
 
   static String _humanizeTechnical(String text) {
