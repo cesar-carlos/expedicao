@@ -17,7 +17,6 @@ import 'package:app_expedicao/src/pages/separar/separar_controller.dart';
 import 'package:app_expedicao/src/service/separacao_carrinho_validacao.dart';
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
 import 'package:app_expedicao/src/model/expedicao_item_situacao_model.dart';
-import 'package:app_expedicao/src/model/falta_estoque_feature.dart';
 import 'package:app_expedicao/src/pages/separar/falta_estoque/falta_estoque_dialog_view.dart';
 import 'package:app_expedicao/src/service/separacao_consulta_service.dart';
 import 'package:app_expedicao/src/service/separar_consultas_services.dart';
@@ -219,8 +218,7 @@ class SeparacaoController extends GetxController {
         return KeyEventResult.handled;
       }
 
-      if (event.logicalKey == LogicalKeyboardKey.f9 &&
-          FaltaEstoqueFeature.habilitada) {
+      if (event.logicalKey == LogicalKeyboardKey.f9) {
         btnRegistrarFalta();
         return KeyEventResult.handled;
       }
@@ -358,7 +356,6 @@ class SeparacaoController extends GetxController {
   }
 
   bool get podeRegistrarFalta {
-    if (!FaltaEstoqueFeature.habilitada) return false;
     if (viewMode) return false;
     if (Get.isRegistered<ExpedicaoSepararConsultaModel>()) {
       final situacao = Get.find<ExpedicaoSepararConsultaModel>().situacao;

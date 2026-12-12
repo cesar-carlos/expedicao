@@ -110,7 +110,7 @@ Texto vigente em `docs/expedicao/regras.md` (2026-12-04). Dois alfabetos: docume
 | **D7** correção/cancelamento da ocorrência após parcial | Com o carrinho `SEPARANDO`: lixeira cancela; V15 altera o total sem excluir a `QE`. Depois do F12 / conferência / retirada: recusado |
 | Ciclo da ocorrência (`ABERTA`, `EM ANALISE`, …) | Proposta no plano; não é contrato do coletor |
 
-## Fluxo de tela (build de teste)
+## Fluxo de tela
 
 1. No carrinho da separação → “Registrar falta” (F9). Desligado em visualização ou se a separação já estiver encerrada (`SEPARADO`, `SEPARADO PARCIAL`, `PENDENCIA ESTOQUE`, `CANCELADA`).
 2. Operador informa o **código do item** (item da separação, produto ou barras). Só segue se o item existir na lista. Bind de setor: ver [Setor (bind)](#setor-bind).
@@ -122,4 +122,4 @@ Texto vigente em `docs/expedicao/regras.md` (2026-12-04). Dois alfabetos: docume
 8. Lixeira da linha `QE` enquanto o carrinho está `SEPARANDO`: confirmação **Excluir falta de estoque?**, o mesmo `separacao.item.delete` cancela a ocorrência, a marca some e a tela relê o documento. Sem lápis na linha. Reconferir tudo **não** apaga a `QE`. Depois do F12 a lixeira continua `[50090]`. F9 de novo revive a mesma ocorrência.
 9. Ao finalizar os carrinhos, o servidor decide o parcial. A tela só reflete o resultado. Conferência das 7. Falta total: nenhum carrinho/conferência fictício. Lista vazia **não** é conferência concluída.
 
-Atalhos: F9 abre (badge no botão). F12 confirma o modal (sem badge). ESC fecha. [Atalhos](../../../.cursor/rules/atalhos-teclado.mdc). Detalhe da UI: [implementacao.md](./implementacao.md#tela-build-de-teste).
+Atalhos: F9 abre (badge no botão). F12 confirma o modal (sem badge). ESC fecha. [Atalhos](../../../.cursor/rules/atalhos-teclado.mdc). Detalhe da UI: [implementacao.md](./implementacao.md#tela).

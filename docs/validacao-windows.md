@@ -12,15 +12,15 @@ flutter pub get --enforce-lockfile
 flutter test --no-pub --reporter expanded
 ```
 
-## Gerar uma build de teste com F9
+## Gerar a versão Windows com F9
 
 ```powershell
-flutter build windows --release --no-pub --dart-define=FALTA_ESTOQUE_TESTE=true
+flutter build windows --release --no-pub
 ```
 
-Execute `build\windows\x64\runner\Release\app_expedicao.exe`. Para testar em outra máquina, copie a pasta **Release inteira**, incluindo as DLLs e a pasta `data`. Identifique a cópia com versão, commit e **Teste F9** antes de gerar outra build na mesma pasta.
+Execute `build\windows\x64\runner\Release\app_expedicao.exe`. Para testar em outra máquina, copie a pasta **Release inteira**, incluindo as DLLs e a pasta `data`. Identifique a cópia com versão e commit antes de gerar outra build na mesma pasta.
 
-**Distribuição ao cliente** exige compilar sem a definição de teste. Use `flutter build windows --release --no-pub` e verifique que o botão e o atalho F9 estão indisponíveis. Em debug, o F9 está habilitado por padrão.
+Antes de compilar, confira se `APP_VERSION` no `.env` corresponde à versão do pubspec sem o número de build. Na versão distribuída, verifique se o botão **Registrar falta** e a tecla F9 abrem o modal no carrinho em edição. Em consulta ou com separação encerrada, a ação deve ficar bloqueada.
 
 ## Roteiro manual em homologação
 

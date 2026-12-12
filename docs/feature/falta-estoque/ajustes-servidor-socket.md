@@ -2,7 +2,7 @@
 
 Documento para o time da API (`data7-api-pix Campo`). Origem: coletor desktop `app_expedicao`, 2026-12-01.
 
-**Contrato publicado no servidor (teste interno).** Este desktop **já** consome o par Socket no build de teste (modal F9 no carrinho). **Não** emula `QE` em `separacao.item`. Liberação operacional de cliente continua bloqueada (V000010, correio, homologação). O restante deste arquivo é o pedido original + a resposta de 2026-12-01; o contrato vigente está na seção abaixo e em [implementacao.md](./implementacao.md).
+**Contrato publicado no servidor (teste interno).** O desktop usa o par Socket no F9 em produção desde a versão 1.2.10+20. **Não** emula `QE` em `separacao.item`. Verifique as migrações, o correio e a habilitação da API em cada ambiente. O restante deste arquivo é o pedido original + a resposta de 2026-12-01; o contrato vigente está na seção abaixo e em [implementacao.md](./implementacao.md).
 
 Fonte no servidor: `docs/socket/separar.md` (par `separacao.falta.*`), `docs/socket/falta-estoque-cliente.md` (seleção explícita do carrinho e correção V15), regras 28–39 em `docs/expedicao/regras.md`, `docs/expedicao/erros.md`. HTTP `/expedicao/falta-estoque` **não** é este coletor.
 
@@ -443,7 +443,7 @@ Quando desligado: o evento responde com recusa documentada (`[NOT_FOUND]` ou equ
 
 Não usar “consegui emitir token” (nem “o evento existe”) como prova de feature completa. V000010 e homologação comercial continuam pré-requisito para operação 7+3.
 
-Este coletor só liga UI em **build de teste**, depois do contrato **publicado e liberado**.
+A restrição da interface a builds de teste vigorou até a versão 1.2.9+19.
 
 ---
 

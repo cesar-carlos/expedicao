@@ -330,7 +330,7 @@ abstract class ExpedicaoItemSituacaoModel {
 
 - **F7**: Separar tudo
 - **F8**: Reconferir tudo
-- **F9**: Registrar falta (só debug / `FALTA_ESTOQUE_TESTE`; badge no botão)
+- **F9**: Registrar falta (disponível em produção desde 1.2.10+20)
 - **F11**: Recuperar itens
 - **F12**: Finalizar carrinho
 - **ESC**: Fechar modal
@@ -364,7 +364,7 @@ abstract class ExpedicaoItemSituacaoModel {
 
 - **Separar Tudo (F7)**: Separa todos os itens pendentes automaticamente (**não** filtra setor)
 - **Reconferir Tudo (F8)**: Remove os scans físicos do carrinho e preserva as marcas de falta (`QE`)
-- **Registrar falta (F9)**: Na build de teste, o F9 sugere o saldo restante da linha pedida. Se ela já possui ocorrência ativa, a V15 abre **Alterar falta de estoque** com o total atual. Confirmar substitui esse total e preserva a marca `QE`. A lixeira da linha `QE` (`separacao.item.delete`) cancela a ocorrência só com o carrinho ainda `SEPARANDO`; reconferir tudo **não** apaga a marca. [Falta de estoque](../feature/falta-estoque/README.md)
+- **Registrar falta (F9)**: O F9 sugere o saldo restante da linha pedida. Se ela já possui ocorrência ativa, a V15 abre **Alterar falta de estoque** com o total atual. Confirmar substitui esse total e preserva a marca `QE`. A lixeira da linha `QE` (`separacao.item.delete`) cancela a ocorrência só com o carrinho ainda `SEPARANDO`; reconferir tudo **não** apaga a marca. [Falta de estoque](../feature/falta-estoque/README.md)
 - **Recuperar Itens (F11)**: Recupera itens de carrinhos cancelados
 
 ### **5. Finalização**

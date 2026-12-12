@@ -2,7 +2,7 @@
 
 Registro das regras de negócio e dos pontos de implementação **deste desktop**, contra o servidor de expedição.
 
-Contrato Socket **publicado no servidor de teste**. Modal **Registrar falta** (F9) no carrinho da separação, só em debug ou `--dart-define=FALTA_ESTOQUE_TESTE=true`. Não habilitar na build distribuída ao cliente. Não emular `QE` no insert/update de `separacao.item`. Excluir a marca: lixeira (`separacao.item.delete`) com o carrinho ainda `SEPARANDO`.
+Contrato Socket **publicado no servidor de teste**. O botão **Registrar falta** e o atalho F9 estão disponíveis no carrinho da separação em todas as compilações desde a versão 1.2.10+20. Não emular `QE` no insert/update de `separacao.item`. Excluir a marca: lixeira (`separacao.item.delete`) com o carrinho ainda `SEPARANDO`.
 
 ## Compatibilidade do F9 por base
 
@@ -22,7 +22,7 @@ O envio de correio depende das flags da instalação. O servidor serializa envio
 
 A API permite **uma ocorrência de falta ativa por linha do pedido**. A linha é identificada por empresa, documento de separação e item solicitado (`CodEmpresa + CodSepararEstoque + Item`). O mesmo operador pode registrar faltas em outras linhas. Duas linhas do mesmo produto têm chaves distintas. Se ambas usam a mesma unidade e o servidor não consegue atribuir o scan físico a uma delas, o registro pode ser recusado com `[50090] Scan sem vínculo inequívoco.` Essa recusa tem causa diferente do aviso de ocorrência existente.
 
-Se a linha já tem falta de **2 unidades** e o operador identifica mais **1**, o total desejado passa a **3**. Na build de teste, quando a API devolve um contexto de correção válido, o F9 abre **Alterar falta de estoque** com o total atual. O operador informa **3**, preenche a observação e confirma. A correção preserva a ocorrência e a marca `QE`. A lixeira é a ação de cancelamento.
+Se a linha já tem falta de **2 unidades** e o operador identifica mais **1**, o total desejado passa a **3**. Quando a API devolve um contexto de correção válido, o F9 abre **Alterar falta de estoque** com o total atual. O operador informa **3**, preenche a observação e confirma. A correção preserva a ocorrência e a marca `QE`. A lixeira é a ação de cancelamento.
 
 ### Diagnóstico do aviso
 
@@ -38,7 +38,7 @@ No fluxo legado, Enter, Confirmar ou F12 apenas fecham o aviso. O conflito de re
 
 1. [Pedido ao servidor — resposta](./ajustes-servidor-socket.md) — contrato publicado: eventos, `CodUsuario`, `SessionId`, erros
 2. [Regras de negócio](./regras.md) — D1–D4, 7+3, setor, regras 28–39
-3. [Implementação no coletor](./implementacao.md) — o que já está no desktop de teste, Socket, lacunas
+3. [Implementação no coletor](./implementacao.md) — o que já está no desktop, Socket, lacunas
 
 ## Fonte no servidor (oficial)
 
@@ -55,7 +55,7 @@ Não duplicar plano SQL, migração nem evidência de homologação. Apontar:
 | HTTP `/contexto` `/registros` | **Não** é este coletor (`docs/http/falta-estoque-registro.md`, teste interno) |
 | HTTP `/scans` | Fora do registro de falta |
 
-Os eventos Socket estão disponíveis para testes. O F9 continua desabilitado na versão Windows distribuída ao cliente.
+A disponibilidade do F9 no Windows não garante que a API esteja habilitada na base do cliente. Valide os eventos Socket e as migrações antes do uso.
 
 ## Observação na correção
 

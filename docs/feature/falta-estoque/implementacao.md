@@ -1,8 +1,8 @@
 # Implementação no coletor — falta de estoque
 
-O que **já está** neste desktop de teste e o que ainda falta. Regras: [regras.md](./regras.md). Contrato Socket: [ajustes-servidor-socket.md](./ajustes-servidor-socket.md). Envelope e erros: [consultas](../../contratos/consultas.md), [erros](../../contratos/erros.md).
+O que **já está** neste desktop e o que ainda falta. Regras: [regras.md](./regras.md). Contrato Socket: [ajustes-servidor-socket.md](./ajustes-servidor-socket.md). Envelope e erros: [consultas](../../contratos/consultas.md), [erros](../../contratos/erros.md).
 
-Modal **Registrar falta** (F9) no carrinho da separação, só em debug ou `--dart-define=FALTA_ESTOQUE_TESTE=true`. **Não** ligar na versão distribuída ao cliente. Não emular `QE` no insert/update de `separacao.item`. Excluir a marca: lixeira (`separacao.item.delete`) com o carrinho aberto.
+O botão **Registrar falta** e o atalho F9 estão disponíveis no carrinho da separação em todas as compilações desde a versão 1.2.10+20. Não emular `QE` no insert/update de `separacao.item`. Excluir a marca: lixeira (`separacao.item.delete`) com o carrinho aberto.
 
 Revisão do desktop em 12/12/2026. Veja o [roteiro de validação](../../validacao-windows.md).
 
@@ -10,7 +10,7 @@ Revisão do desktop em 12/12/2026. Veja o [roteiro de validação](../../validac
 
 | Ponto | Onde |
 | --- | --- |
-| Gate de teste | `FaltaEstoqueFeature.habilitada` (`kDebugMode` ou `FALTA_ESTOQUE_TESTE`) |
+| Acesso ao F9 | `SeparacaoController.podeRegistrarFalta` bloqueia consulta e separação encerrada |
 | Botão + F9 no carrinho | `SeparacaoPage` / `SeparacaoController.btnRegistrarFalta` |
 | Modal: código, produto, saldos, quantidade, observação | `FaltaEstoqueDialogView` |
 | F12 confirma, ESC fecha (sem badge de F12) | `FaltaEstoqueDialogController.handleKeyEvent` |
@@ -33,7 +33,7 @@ Revisão do desktop em 12/12/2026. Veja o [roteiro de validação](../../validac
 
 Handshake Socket **sem** token. HTTP da falta **não** entra em `AppClientHttp` (só `GET /health`).
 
-## Tela (build de teste)
+## Tela
 
 1. No **carrinho da separação**, botão **Registrar falta** (F9, com badge). Desligado se o carrinho estiver em visualização ou a separação `encerrada` (`SEPARADO`, `SEPARADO PARCIAL`, `PENDENCIA ESTOQUE`, `CANCELADA`).
 2. Modal: código do item (item da separação, produto ou barras). Só segue se existir na lista e passar no bind de setor.
@@ -76,7 +76,7 @@ Erros na UI: `AppError.display` / `MessageDialogView.showError`. `[50092]` recar
 
 ## O que não fazer
 
-1. Botão “Registrar falta” no instalador do cliente.
+1. Ignorar o modo de consulta ou permitir o registro em separações encerradas.
 2. `separacao.item.insert` ou `update` com `Situacao = QE`. Excluir a marca é o `delete` legado, não insert/update.
 3. Fabricar vínculo scan↔linha (`Item` de `ItemSeparacaoEstoque` é o scan ou a marca `QE`, não a linha pedida).
 4. Enviar destinatário, permissões, senha, token ou atestado. `CodUsuario`, `SessionId` e os três campos do carrinho (regra 38) **sim**.
@@ -111,7 +111,7 @@ Os pontos abaixo distinguem o comportamento local das capacidades da API e dos t
 
 | Papel | Dart |
 | --- | --- |
-| Gate | `FaltaEstoqueFeature` |
+| Botão e atalho | `SeparacaoPage` e `SeparacaoController` |
 | Situação do documento | `ExpedicaoSituacaoModel` (`separadoParcial`, `pendenciaEstoque`, `fechadaComFalta`) |
 | Situação do item | `ExpedicaoItemSituacaoModel` (`quebraEstoque`, `isQuebra`) |
 | Lookup + setor | `FaltaEstoqueItemLookup` / `AppHelper.setorPermitido` |
