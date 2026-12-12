@@ -26,12 +26,26 @@ Revisão do desktop em 12/12/2026. Veja o [roteiro de validação](../../validac
 | Não criar `Conferir` no Flutter | `addConferir` comentado |
 | Situação `QE` | `ExpedicaoItemSituacaoModel.quebraEstoque` / `isQuebra` |
 | `SEPARADO PARCIAL` / `PENDENCIA ESTOQUE` | `ExpedicaoSituacaoModel`; faixa indigo / deepOrange; `fechadaComFalta` / `encerrada` bloqueiam novo carrinho e Recuperar Carrinho (F11) |
-| Cancelar o carrinho | `removeQuebrasDoCarrinho` exclui as marcas `QE` antes de fechar o estágio. O lote de cancelamento dos scans físicos ignora `QE` |
-| Lixeira da linha `QE` | Confirmação **Excluir falta de estoque?**; `SeparacaoRemoverItemService.remove` → `separacao.item.delete`; `quantidadeSeparacaoAposRemover` (não desconta o físico); relê documento e grade. Linha âmbar + triângulo F9. Sem lápis. Sem evento `separacao.falta.delete` |
+| Cancelar o carrinho | O desktop confirma a lista de faltas e envia uma única operação `separacao.carrinho.cancelar`, inclusive com lista vazia. |
+| Lixeira da linha `QE` | Consulta o contexto, valida o vínculo e mostra o total. Envia `separacao.item.delete` com uma única marca e `VersaoQuebra`. Relê documento e grade. |
 | Bloqueio por ocorrência da linha | `FaltaEstoqueDialogController`: chave `CodEmpresa + CodSepararEstoque + Item`. Se `QuantidadeFaltaEstoque > 0`, não chama `separacao.falta.contexto` nem `separacao.falta.registro`. Com suporte à correção consulta `separacao.falta.correcao.contexto` e abre **Alterar falta**. Sem suporte à correção (`[NOT_FOUND]` / timeout): aviso “Linha já possui ocorrência.”; Enter/Confirmar/F12 só fecham. `[50090]` do contexto inicial (grade desatualizada) marca ocorrência e tenta a correção **uma** vez; **não** é `[50092]`. Outro `[50090]` (setor, autoria) **não** vira correção. **Não** bloqueia pelo produto/`QE` de outra linha |
 | Correção do total (V15) | `separacao.falta.correcao.contexto` + `separacao.falta.correcao`. Título **Alterar falta de estoque**. Quantidade = total atual (substitui, não soma). Destino da `QE` vem do contexto. Total igual não envia. Zero recusa (lixeira). `[50092]` recarrega o contexto de correção |
 
 Handshake Socket **sem** token. HTTP da falta **não** entra em `AppClientHttp` (só `GET /health`).
+
+## Cancelamento com controle de versão
+
+A partir da 1.2.11+21, o desktop exige `VersaoQuebra` retornada por `separacao.falta.correcao.contexto`. É uma string hexadecimal de 18 caracteres, distinta de `Revisao` e do UUID. A API aceita clientes legados sem a versão, mas o desktop atualizado bloqueia a exclusão se ela estiver ausente ou inválida.
+
+A consulta usa o item solicitado, o operador atual e o setor. Produto seleciona candidatos. O vínculo é confirmado por `ItemMarca`, empresa, documento, produto, unidade, quantidade, carrinho, percurso e estágio. Somente o autor pode cancelar. A lixeira envia o item da marca e a versão confirmada.
+
+**Cancelamento integral do carrinho.** A partir da revisão transacional de 1.2.11+21, o desktop envia `separacao.carrinho.cancelar` uma vez. O servidor deve oferecer o evento antes da atualização do desktop. A versão da migração por si só não confirma essa capacidade.
+
+O objeto `Mutation` contém `CodEmpresa`, `CodSepararEstoque`, `CodCarrinho`, `CodCarrinhoPercurso`, `ItemCarrinhoPercurso` com cinco dígitos, `CodUsuario` e `Quebras`. Cada elemento de `Quebras` contém `ItemMarca`, `CodProduto` e `VersaoQuebra`. A lista vazia indica que o operador não confirmou nenhuma falta. Se aparecer uma depois, o servidor deve recusar a operação inteira.
+
+O cliente valida que a única linha do recibo corresponde ao estágio solicitado e tem `Situacao = CANCELADA`. Após a tentativa, relê o documento e os carrinhos. O evento `separacao.carrinho.cancelar.listen` de outra sessão dispara a atualização do documento aberto correspondente. A situação do recibo pertence ao estágio. Não aplique essa situação ao documento.
+
+Em caso de conflito, resposta perdida ou servidor sem o evento, o app não repete a operação, não exclui as marcas individualmente e não tenta fechar o estágio por outro caminho. Confira o estado atualizado antes de nova confirmação. A lixeira de uma única falta continua usando `separacao.item.delete`.
 
 ## Tela
 
@@ -43,7 +57,7 @@ Handshake Socket **sem** token. HTTP da falta **não** entra em `AppClientHttp` 
 6. Quantidade faltando (registro: restante; correção: total atual, que **substitui**) e observação obrigatória. O desktop valida de 1 a 1000 caracteres após remover espaços nas extremidades. Uma observação inválida mantém o modal aberto e recebe foco. Se a API devolver `[INVALID_PAYLOAD]` referente ao motivo, a orientação aparece junto ao campo.
 7. Confirmar: um envio, sem duplo toque. Sucesso só após a resposta. F12 confirma, ESC fecha. Se a linha já tem ocorrência e a consulta de correção respondeu, Confirmar grava a correção (total diferente). Sem suporte à correção, Confirmar/Enter/F12 só fecham.
 8. Depois: relê consultas. `QE` aparece no carrinho com linha âmbar e o triângulo do F9; **não** soma no físico.
-9. Lixeira da `QE` com o carrinho ainda `SEPARANDO`: confirmação **Excluir falta de estoque?**, `separacao.item.delete`, relê documento e grade. Não desconta o físico. Depois do F12 a lixeira continua `[50090]`. F9 de novo revive a mesma ocorrência. Reconferir tudo deixa a `QE` no carrinho.
+9. Lixeira da `QE` com o carrinho ainda `SEPARANDO`: confirmação **Cancelar falta de estoque?**, `separacao.item.delete`, relê documento e grade. Não desconta o físico. Depois do F12 a lixeira continua `[50090]`. F9 de novo revive a mesma ocorrência. Reconferir tudo deixa a `QE` no carrinho.
 
 Ao sair, o foco retorna ao leitor do carrinho. Se a API recusar a correção por migração ausente, o F9 mostra a mensagem do servidor. Se indicar vínculo comercial divergente, solicite revisão do vínculo e consulte novamente após o reparo. Não tente outro item para contornar a recusa.
 
@@ -88,7 +102,7 @@ Erros na UI: `AppError.display` / `MessageDialogView.showError`. `[50092]` recar
 10. Usar `POST /scans` para quantidade faltante.
 11. Filtrar `QE` no F12 do lote `FN` para “ajudar”; o servidor preserva.
 12. Inventar `separacao.falta.delete` ou mandar `CA` na `QE` para “limpar” a falta. Exclusão = lixeira (`separacao.item.delete`) com o carrinho aberto; o servidor faz `DELETE`.
-13. Subtrair a quantidade da `QE` de `quantidadeSeparacao` da demanda ao excluir: a marca **não** entra no físico. A lixeira já usa `quantidadeSeparacaoAposRemover`.
+13. Subtrair a quantidade da `QE` de `quantidadeSeparacao` da demanda ao excluir: a marca **não** entra no físico. A grade é recarregada do servidor.
 14. Usar `separacao.item.update` ou `separacao.falta.registro` para mudar quantidade de falta ativa. Correção = `separacao.falta.correcao.*`. Total zero não é correção.
 
 ## Lacunas que ainda valem
@@ -121,7 +135,7 @@ Os pontos abaixo distinguem o comportamento local das capacidades da API e dos t
 | Correção V15 | `ExpedicaoSeparacaoFaltaCorrecaoContextoModel` / `ExpedicaoSeparacaoFaltaCorrecaoModel` |
 | Validação no salvar | `SeparacaoCarrinhoValidacao.inconsistenciaFaltaEstoque` |
 | Excluir `QE` sem descontar físico | `SeparacaoCarrinhoValidacao.quantidadeSeparacaoAposRemover` |
-| Lixeira / reconferir | `SeparacaoRemoverItemService.remove` (inclui `QE`); `removeAllItensCart` preserva as marcas `QE` ao reconferir; cancelar o carrinho chama `removeQuebrasDoCarrinho` **antes** de fechar o estágio |
+| Lixeira / reconferir | `SeparacaoRemoverItemService.prepararQuebras` e `cancelarQuebra` usam `CancelamentoQuebra`. `removeAllItensCart` preserva `QE` ao reconferir. |
 | Grade: linha `QE` âmbar + triângulo F9; só lixeira | `SeparacaoCarrinhoGridController.rowColor` / `SeparacaoCarrinhoGridSource._actions` |
 | Finalizar (não cria Conferir) | `SepararFinalizarService` |
 | HTTP atual | `AppClientHttp.ping` → `/health` |

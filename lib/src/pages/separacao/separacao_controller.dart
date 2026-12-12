@@ -497,10 +497,12 @@ class SeparacaoController extends GetxController {
     final qtdConferencia = unidade == null
         ? digitada
         : unidade.tipoFatorConversao == 'M'
-            ? digitada * unidade.fatorConversao
-            : digitada / unidade.fatorConversao;
-    final itemSepararConsulta =
-        _separarGridController.linhaParaScan(scanText, qtdConferencia);
+        ? digitada * unidade.fatorConversao
+        : digitada / unidade.fatorConversao;
+    final itemSepararConsulta = _separarGridController.linhaParaScan(
+      scanText,
+      qtdConferencia,
+    );
 
     if (itemSepararConsulta == null) {
       AppAudioHelper().play('/error.wav');
@@ -583,20 +585,31 @@ class SeparacaoController extends GetxController {
       _separacaoGridController.addGrid(separacaoItemConsulta);
 
       scanController.clear();
-      final repetido = _separarGridController.itens
-          .where((linha) => linha.codProduto == itemSepararConsulta.codProduto)
-          .length > 1;
+      final repetido =
+          _separarGridController.itens
+              .where(
+                (linha) => linha.codProduto == itemSepararConsulta.codProduto,
+              )
+              .length >
+          1;
       if (repetido) {
         // O scan SP identifica o produto. A distribuição física vem da API.
         final linhas = await _separarConsultaServices.itensSaparar();
         if (isClosed) return;
         _separarGridController.updateAllGrid(linhas);
       } else {
-        _separarGridController.updateGrid(itemSepararConsulta.copyWith(
-          quantidadeSeparacao: itemSepararConsulta.quantidadeSeparacao + separacaoItemConsulta.quantidade,
-        ));
+        _separarGridController.updateGrid(
+          itemSepararConsulta.copyWith(
+            quantidadeSeparacao:
+                itemSepararConsulta.quantidadeSeparacao +
+                separacaoItemConsulta.quantidade,
+          ),
+        );
       }
-      _separarGridController.highlightItem(itemSepararConsulta.item, scrollMain: false);
+      _separarGridController.highlightItem(
+        itemSepararConsulta.item,
+        scrollMain: false,
+      );
 
       _separacaoGridController.setSelectedRow(
         _separacaoGridController.findIndexItem(separacaoItemConsulta.item),
@@ -631,6 +644,49 @@ class SeparacaoController extends GetxController {
     return true;
   }
 
+  Future<void> _cancelarFalta(ExpedicaoSeparacaoItemModel marca) async {
+    if (_processando) return;
+    _processando = true;
+    final remocao = SeparacaoRemoverItemService(
+      percursoEstagioConsulta: percursoEstagioConsulta,
+    );
+    try {
+      final faltas = await LoadingProcessDialogGenericWidget.show(
+        context: Get.context!,
+        process: () =>
+            remocao.prepararQuebras(_processoExecutavel, escolhida: marca),
+      );
+      if (isClosed || !podeRegistrarFalta) return;
+      final confirmou = await ConfirmationDialogView.show(
+        context: Get.context!,
+        message: 'Cancelar falta de estoque?',
+        detail: faltas.single.resumo,
+      );
+      if (confirmou != true || isClosed || !podeRegistrarFalta) return;
+      await LoadingProcessDialogGenericWidget.show(
+        context: Get.context!,
+        process: () =>
+            runSocketMutation(() => remocao.cancelarQuebra(faltas.single)),
+      );
+    } catch (_) {
+      // O diálogo informa o erro. Não repetir com uma nova versão.
+    } finally {
+      try {
+        if (!isClosed && Get.isRegistered<SepararController>()) {
+          await Get.find<SepararController>().recarregarDocumento();
+        }
+        if (!isClosed) await _fillGridSeparacaoItens();
+      } catch (erro) {
+        if (!isClosed) {
+          await MessageDialogView.showError(context: Get.context!, error: erro);
+        }
+      } finally {
+        _processando = false;
+        _retomarLeitor();
+      }
+    }
+  }
+
   Future<void> _onRemoveItemSeparacaoGrid() async {
     _separacaoGridController.onPressedRemoveItem = (el) async {
       if (viewMode) {
@@ -656,15 +712,14 @@ class SeparacaoController extends GetxController {
         return;
       }
 
-      final ehQuebra = ExpedicaoItemSituacaoModel.isQuebra(el.situacao);
+      if (ExpedicaoItemSituacaoModel.isQuebra(el.situacao)) {
+        await _cancelarFalta(ExpedicaoSeparacaoItemModel.fromConsulta(el));
+        return;
+      }
       final bool? confirmation = await ConfirmationDialogView.show(
         context: Get.context!,
-        message: ehQuebra
-            ? 'Excluir falta de estoque?'
-            : 'Deseja realmente excluir o item?',
-        detail: ehQuebra
-            ? 'A quebra será cancelada e a linha sairá do carrinho. Só é possível com o carrinho ainda aberto.'
-            : 'O item será removido do carrinho.',
+        message: 'Deseja realmente excluir o item?',
+        detail: 'O item será removido do carrinho.',
       );
 
       if (confirmation != null && confirmation) {
@@ -677,14 +732,6 @@ class SeparacaoController extends GetxController {
                   percursoEstagioConsulta: percursoEstagioConsulta,
                 ).remove(item: el.item);
 
-                if (ehQuebra) {
-                  if (Get.isRegistered<SepararController>()) {
-                    await Get.find<SepararController>().recarregarDocumento();
-                  }
-                  if (!isClosed) await _fillGridSeparacaoItens();
-                  return true;
-                }
-
                 _separacaoGridController.removeGrid(el);
 
                 final itemSeparar = _findItemSepararGrid(el.codProduto);
@@ -693,10 +740,11 @@ class SeparacaoController extends GetxController {
                     itemSeparar.copyWith(
                       quantidadeSeparacao:
                           SeparacaoCarrinhoValidacao.quantidadeSeparacaoAposRemover(
-                        quantidadeSeparacao: itemSeparar.quantidadeSeparacao,
-                        quantidadeItem: el.quantidade,
-                        ehQuebra: false,
-                      ),
+                            quantidadeSeparacao:
+                                itemSeparar.quantidadeSeparacao,
+                            quantidadeItem: el.quantidade,
+                            ehQuebra: false,
+                          ),
                     ),
                   );
                 }

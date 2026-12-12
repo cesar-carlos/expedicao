@@ -12,7 +12,10 @@ class LoadingProcessDialogGenericWidget {
     required Future<T> Function() process,
     bool canCloseWindow = false,
   }) async {
-    final completer = Completer<T>();
+    final resultado = Completer<T>();
+    // O processo pode falhar antes de showDialog retornar. O chamador
+    // ainda recebe a falha original ao aguardar o resultado abaixo.
+    resultado.future.ignore();
     final appEventState = Get.find<AppEventState>();
     appEventState.canCloseWindow = canCloseWindow;
     var processStarted = false;
@@ -32,20 +35,19 @@ class LoadingProcessDialogGenericWidget {
                 processStarted = true;
 
                 try {
-                  final result = await process();
-                  if (!completer.isCompleted) {
-                    completer.complete(result);
-                  }
+                  final valor = await process();
+                  resultado.complete(valor);
 
                   if (dialogContext.mounted) {
                     Navigator.of(dialogContext).pop();
                   }
                 } catch (e) {
+                  final appError = AppError.fromUnknown(e);
+                  if (!resultado.isCompleted) resultado.completeError(appError);
                   if (dialogContext.mounted) {
                     Navigator.of(dialogContext).pop();
                   }
 
-                  final appError = AppError.fromUnknown(e);
                   Get.rawSnackbar(
                     titleText: Text(
                       appError.title,
@@ -72,9 +74,6 @@ class LoadingProcessDialogGenericWidget {
                     mainButton: TextButton(
                       onPressed: () {
                         Get.closeCurrentSnackbar();
-                        if (!completer.isCompleted) {
-                          completer.completeError(AppError.fromUnknown(e));
-                        }
                       },
                       child: const Text(
                         'OK',
@@ -82,10 +81,6 @@ class LoadingProcessDialogGenericWidget {
                       ),
                     ),
                   );
-
-                  if (!completer.isCompleted) {
-                    completer.completeError(AppError.fromUnknown(e));
-                  }
                 } finally {
                   appEventState.canCloseWindow = true;
                 }
@@ -100,6 +95,6 @@ class LoadingProcessDialogGenericWidget {
       },
     );
 
-    return completer.future;
+    return resultado.future;
   }
 }

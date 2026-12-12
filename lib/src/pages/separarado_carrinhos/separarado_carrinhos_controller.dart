@@ -28,9 +28,8 @@ import 'package:app_expedicao/src/pages/separarado_carrinhos/grid/separarado_car
 import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/carrinho_percurso_estagio_event_repository.dart';
 import 'package:app_expedicao/src/pages/common/confirmation_dialog/confirmation_dialog_view.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
-import 'package:app_expedicao/src/service/carrinho_percurso_estagio_cancelar_service.dart';
+import 'package:app_expedicao/src/repository/expedicao_cancelamento/cancelamento_carrinho_separacao_repository.dart';
 import 'package:app_expedicao/src/pages/separar/grid/separar_grid_controller.dart';
-import 'package:app_expedicao/src/service/separacao_cancelar_item_service.dart';
 import 'package:app_expedicao/src/service/separacao_remover_item_service.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_consulta_model.dart';
 import 'package:app_expedicao/src/service/separar_consultas_services.dart';
@@ -152,17 +151,26 @@ class SeparadoCarrinhosController extends GetxController {
       return;
     }
 
-    final bool? confirmation = await ConfirmationDialogView.show(
-      context: Get.context!,
-      message: 'Deseja realmente cancelar?',
-      detail: 'Ao cancelar, os itens serão removido do carrinho!',
-    );
-
-    if (confirmation != true) {
-      return;
-    }
-
+    if (_processando) return;
+    _processando = true;
+    final remocao = SeparacaoRemoverItemService(percursoEstagioConsulta: item);
     try {
+      final faltas = await LoadingProcessDialogGenericWidget.show(
+        context: Get.context!,
+        process: () => remocao.prepararQuebras(_processoExecutavel),
+      );
+      if (isClosed) return;
+      final confirmation = await ConfirmationDialogView.show(
+        context: Get.context!,
+        message: 'Cancelar o carrinho?',
+        lista: faltas.isNotEmpty,
+        detail: faltas.isEmpty
+            ? 'Os itens serão removidos do carrinho.'
+            : 'O carrinho e as faltas abaixo serão cancelados juntos.\n\n'
+                  '${faltas.map((q) => q.resumo).join('\n')}',
+      );
+      if (confirmation != true || isClosed) return;
+
       await LoadingProcessDialogGenericWidget.show<bool>(
         context: Get.context!,
         process: () async {
@@ -202,41 +210,37 @@ class SeparadoCarrinhosController extends GetxController {
               );
             }
 
-            await SeparacaoRemoverItemService(
-              percursoEstagioConsulta: item,
-            ).removeQuebrasDoCarrinho();
-
-            final newCarrinho = carrinho.last.copyWith(
-              situacao: ExpedicaoCarrinhoSituacaoModel.liberado,
+            if (ExpedicaoSituacaoModel.encerrada(
+              carrinhoPercursoEstagio.situacao,
+            )) {
+              throw AppError('O estágio do carrinho já foi encerrado.');
+            }
+            await CancelamentoCarrinhoSeparacaoRepository().cancelar(
+              etapa: item,
+              usuario: _processoExecutavel.codUsuario,
+              faltas: faltas,
             );
-
-            await CarrinhoPercursoEstagioCancelarService(
-              carrinho: newCarrinho,
-              percursoEstagio: carrinhoPercursoEstagio,
-            ).execute();
-
-            final carrinhoPercursoConsulta = item.copyWith(
-              situacao: ExpedicaoSituacaoModel.cancelada,
-            );
-
-            await SeparacaoCancelarItemService(
-              percursoEstagioConsulta: carrinhoPercursoConsulta,
-            ).cancelarAllItensCart();
-
-            final newSepararItens = await _separarConsultaServices
-                .itensSaparar();
-
-            _separadoCarrinhoGridController.updateGrid(
-              carrinhoPercursoConsulta,
-            );
-            _separarGridController.updateAllGrid(newSepararItens);
-            _separadoCarrinhoGridController.update();
-            _separarGridController.update();
             return true;
           });
         },
       );
-    } catch (_) {}
+    } catch (_) {
+      // O diálogo informa a falha. Nunca repetir nem recorrer ao fluxo legado.
+    } finally {
+      try {
+        if (!isClosed && Get.isRegistered<SepararController>()) {
+          await Get.find<SepararController>().recarregarDocumento();
+        } else if (!isClosed) {
+          await reloadFromServer();
+        }
+      } catch (erro) {
+        if (!isClosed) {
+          await MessageDialogView.showError(context: Get.context!, error: erro);
+        }
+      } finally {
+        _processando = false;
+      }
+    }
   }
 
   Future<void> editCart(

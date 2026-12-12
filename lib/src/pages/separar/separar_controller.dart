@@ -1,6 +1,7 @@
 import '../../service/socket_mutation_action.dart';
 
 import 'package:app_expedicao/src/service/carrinho_recovery_validation.dart';
+import 'package:app_expedicao/src/repository/expedicao_cancelamento/cancelamento_carrinho_event_repository.dart';
 
 import 'dart:async';
 
@@ -416,8 +417,7 @@ class SepararController extends GetxController {
         await MessageDialogView.show(
           context: Get.context!,
           message: 'Separação já finalizada!',
-          detail:
-              'Separação já finalizada, não é possível recuperar carrinho.',
+          detail: 'Separação já finalizada, não é possível recuperar carrinho.',
         );
       }
 
@@ -743,6 +743,9 @@ class SepararController extends GetxController {
 
     separarEvent.removeListeners(_pageListerner);
     carrinhoPercursoEvent.removeListeners(_pageListerner);
+    CancelamentoCarrinhoEventRepository.instancia.removeListeners(
+      _pageListerner,
+    );
     _pageListerner.clear();
   }
 
@@ -795,6 +798,33 @@ class SepararController extends GetxController {
       },
     );
 
+    // O recibo contém a situação do estágio, não a situação do documento.
+    final cancelamento = RepositoryEventListenerModel(
+      id: uuid.v4(),
+      event: Event.update,
+      allEvent: false,
+      callback: (data) async {
+        if (isClosed ||
+            !data.mutation.any(
+              (m) =>
+                  m['CodEmpresa'] == _separarConsulta.codEmpresa &&
+                  m['CodSepararEstoque'] ==
+                      _separarConsulta.codSepararEstoque &&
+                  m['Situacao'] == ExpedicaoSituacaoModel.cancelada,
+            )) {
+          return;
+        }
+        final recovery = Get.find<AppSocketConfig>().recovery;
+        recovery.invalidate();
+        try {
+          await recovery.refresh();
+        } catch (erro) {
+          AppSocketListenLog.error('SepararController.cancelamento', erro);
+        }
+      },
+    );
+    CancelamentoCarrinhoEventRepository.instancia.addListener(cancelamento);
+    _pageListerner.add(cancelamento);
     carrinhoPercursoEvent.addListener(separarItemConsulta);
     separarEvent.addListener(separar);
 

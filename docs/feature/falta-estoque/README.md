@@ -6,13 +6,17 @@ Contrato Socket **publicado no servidor de teste**. O botão **Registrar falta**
 
 ## Compatibilidade do F9 por base
 
-Revisão de 07/12/2026. As três rotas abaixo habilitam os mesmos eventos de consulta e gravação da correção. O coletor usa o contexto retornado pela API. A versão do executável não comprova qual migração foi verificada na base atendida.
+As rotas abaixo habilitam os mesmos eventos de consulta e gravação da correção. O coletor usa o contexto retornado pela API. A versão do executável não comprova qual migração foi verificada na base atendida.
 
 | Base de destino | Rota documentada pelo servidor |
 | --- | --- |
-| Carpello | V000013 → V000015 |
+| Carpello e Copecal nas rotas compatíveis | V000013 → V000015 |
 | Estacao com o snapshot intermediário reconhecido | V000014 → V000015 |
 | Estacao V9 limpa, com histórico verificado | V000009 → V000016 diretamente |
+
+Para a API 1.1.39, confira no log da **base atendida** a mensagem `Migrações automáticas verificadas version=V000019` e a habilitação do registro via Socket. A V18 trata compras e a V19 ajusta a devolução após alteração da venda. A versão do instalador sozinha não comprova a implantação.
+
+Desde o desktop 1.2.11+21, a lixeira requer um contexto com `VersaoQuebra`. Confira o produto e a quantidade antes de confirmar. A revisão transacional da 1.2.11+21 exige o evento `separacao.carrinho.cancelar` para cancelar o carrinho inteiro, inclusive sem faltas. Atualize o servidor primeiro. Em caso de interrupção, confira o estado do carrinho antes de tentar de novo. [Como funciona o cancelamento](./implementacao.md#cancelamento-com-controle-de-versão).
 
 A homologação da V000016 ocorreu em uma cópia da Estacao. Para diagnosticar uma recusa de migração, confira a base atendida e a versão verificada no log de inicialização da API. Evidência no repositório do servidor em `docs/feature/falta-estoque/homologacao-estacao-v16.md`.
 

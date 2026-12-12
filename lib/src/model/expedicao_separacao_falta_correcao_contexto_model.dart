@@ -6,6 +6,7 @@ class ExpedicaoSeparacaoFaltaCorrecaoContextoModel {
   final int codSepararEstoque;
   final String item;
   final String revisao;
+  final String? versaoQuebra;
   final int codProduto;
   final String codUnidadeMedida;
   final int local;
@@ -25,6 +26,7 @@ class ExpedicaoSeparacaoFaltaCorrecaoContextoModel {
     required this.codSepararEstoque,
     required this.item,
     required this.revisao,
+    this.versaoQuebra,
     required this.codProduto,
     required this.codUnidadeMedida,
     required this.local,
@@ -73,6 +75,9 @@ class ExpedicaoSeparacaoFaltaCorrecaoContextoModel {
       codSepararEstoque: AppHelper.toIntOrZero(json['CodSepararEstoque']),
       item: AppHelper.itemSequenceKey(json['Item']),
       revisao: json['Revisao']?.toString() ?? '',
+      versaoQuebra: json['VersaoQuebra'] is String
+          ? json['VersaoQuebra'] as String
+          : null,
       codProduto: AppHelper.toIntOrZero(json['CodProduto']),
       codUnidadeMedida: json['CodUnidadeMedida']?.toString() ?? '',
       local: AppHelper.toIntOrZero(json['Local']),

@@ -14,6 +14,7 @@ class ConfirmationDialogView {
     required BuildContext context,
     required String message,
     required String detail,
+    bool lista = false,
     bool canCloseWindow = false,
   }) async {
     return await showDialog<bool>(
@@ -32,26 +33,27 @@ class ConfirmationDialogView {
               child: Dialog(
                 child: Container(
                   width: _widthForm,
-                  height: _heightForm,
+                  height: lista ? 360 : _heightForm,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(7),
                     color: Colors.white,
                   ),
                   child: SizedBox.expand(
                     child: Padding(
-                      padding:
-                          const EdgeInsets.only(left: 20, right: 15, top: 30),
+                      padding: const EdgeInsets.only(
+                        left: 20,
+                        right: 15,
+                        top: 30,
+                      ),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.start,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            message,
-                            style: const TextStyle(fontSize: 20),
-                          ),
+                          Text(message, style: const TextStyle(fontSize: 20)),
                           const SizedBox(height: 10),
-                          Text(detail),
-                          const Spacer(),
+                          Expanded(
+                            child: SingleChildScrollView(child: Text(detail)),
+                          ),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [
