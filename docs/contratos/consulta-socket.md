@@ -98,7 +98,7 @@ Três famílias coexistem; não unificar. O desktop lê `Mutation` ou `Data` na 
 | `ExpedicaoMutationBasicEvent` | `{ "Session", "ResponseIn", "Mutation": [ … ] }` |
 | `ExpedicaoBasicListenEvent` | `{ "Data": [ … ] }` — timer, `POST /expedicao/separacao/notify` e `servidor.emergencia.listen` (sem `Session`) |
 
-Emergência: o coletor **não** emite. Este desktop **já** escuta `servidor.emergencia.listen` na conexão com `allEvent: true`. O `exp` ainda deve registrar. [Proteções](./protecoes-servidor.md). Servidor: `docs/socket/listen.md`.
+Emergência: o coletor **não** emite. Este desktop **já** escuta `servidor.emergencia.listen` na conexão com `allEvent: true`. O `exp` também registra esse canal. [Proteções](./protecoes-servidor.md). Servidor: `docs/socket/listen.md`.
 
 Listen cruzado (sai de **outro** handler):
 

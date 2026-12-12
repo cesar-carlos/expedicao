@@ -8,7 +8,7 @@ Envelope, `Where` e página: [consulta Socket.IO](./consulta-socket.md), [Where]
 
 O servidor é SQL Server. Este arquivo diz o que **já está no ar**, o que **este desktop já escuta**, e o que **ainda não** existe — para não quebrar o contrato atual.
 
-Estado em 2026-12-02 (emergência e `Where` lista conferidos em 2026-11-13; falta de estoque no par Socket `separacao.falta.*` e exclusão da `QE` pela lixeira com carrinho aberto, build de teste). Este desktop já cumpre o canal de emergência. O `exp` ainda não.
+O desktop e o `exp` escutam `servidor.emergencia.listen`. A disponibilidade do [F9 no Windows](../feature/falta-estoque/README.md) independe da configuração de teste do móvel.
 
 ## Como ler o estado
 
@@ -16,7 +16,7 @@ Estado em 2026-12-02 (emergência e `Where` lista conferidos em 2026-11-13; falt
 | --- | --- |
 | **Já no servidor** | Código Node já aplica. Cliente publicado continua funcionando. |
 | **Já neste desktop** | `ServidorEmergenciaService` registra o listener na conexão. |
-| **Escutar agora** | Vale para o `exp`, não para este app. |
+| **Escutar agora** | O canal de emergência já está registrado nos dois coletores. |
 | **Ainda não** | Não quebra hoje. O código se prepara. Quando ligar, o app antigo pode falhar se não estiver pronto. |
 
 Nada abaixo recusa o payload que os coletores já mandam (`LIKE` de setor/data em **build antigo**, string SQL no `Where`, `LIMIT` explícito, handshake sem token). O `exp` atual já manda `CodSetorEstoque =` e intervalo de `DataEmissao`. Regra 26.
@@ -65,7 +65,7 @@ Uso: aviso direto do servidor (manutenção, cliente travando a base, desconexã
 | Nome do canal e payload `{ Data }` | **Já no servidor** |
 | HTTP interno para o operador emitir o aviso | **Já no servidor** (`POST /internal/sockets/emergencia`, só loopback) |
 | Listener neste desktop (`app_expedicao`) | **Já no coletor** — `ServidorEmergenciaService`, `allEvent: true`, na conexão |
-| Listener no `exp` | **Escutar agora** — ainda não existe (espelhar este serviço) |
+| Listener no `exp` | `ServidorEmergenciaService` com `allEvent: true` |
 | Desconectar sozinho quem está travando a base | **Ainda não** — quando existir, o servidor emite este canal **antes** e só então corta o socket |
 
 ### Payload
@@ -154,9 +154,9 @@ Estado em 2026-12-02.
 
 | Item | Este desktop | `exp` |
 | --- | --- | --- |
-| Listener global de `servidor.emergencia.listen` com `allEvent: true` | Feito | **Escutar agora** |
-| UI para `Mensagem` | Feito | **Escutar agora** |
-| Caminho de `Acao=desconectar` (parar consultas, não reconectar em loop) | Feito | **Escutar agora** |
+| Listener global de `servidor.emergencia.listen` com `allEvent: true` | Feito | Implementado |
+| UI para `Mensagem` | Feito | Implementado |
+| Caminho de `Acao=desconectar` (parar consultas, não reconectar em loop) | Feito | Implementado |
 | `Where` de setor/data em igualdade (não mandar `LIKE`) | N/A na lista (não filtra setor com `LIKE`) | Feito |
 | Não refazer `separar.consulta` no tick do listen periódico | Feito (não escuta esse canal) | Feito |
 | Não inventar handshake com token **ainda** | Feito (`handshakeAuth` nulo) | Feito |

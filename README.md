@@ -2,7 +2,7 @@
 
 Aplicativo Flutter para Windows usado na separação e na conferência de estoque por carrinho. O coletor consulta documentos, registra bipagens e acompanha mudanças de situação via Socket.IO. A configuração da API usa `GET /health` para testar a conexão.
 
-**Antes de instalar o desktop 1.2.11+21, atualize o servidor.** O [cancelamento integral do carrinho](./docs/feature/falta-estoque/implementacao.md#cancelamento-com-controle-de-versão) exige o evento `separacao.carrinho.cancelar`, inclusive em carrinhos sem faltas. O instalador 1.1.39 não inclui esse evento. A lixeira individual exige `VersaoQuebra` no contexto de correção.
+**Antes de instalar o desktop 1.2.11+21, atualize o servidor.** O [cancelamento integral do carrinho](./docs/feature/falta-estoque/implementacao.md#cancelamento-com-controle-de-versão) exige o evento `separacao.carrinho.cancelar`, inclusive em carrinhos sem faltas. Use o servidor 1.1.40 ou uma versão posterior compatível. O instalador 1.1.39 não inclui esse evento. A lixeira individual exige `VersaoQuebra` no contexto de correção.
 
 ## Executar em desenvolvimento
 

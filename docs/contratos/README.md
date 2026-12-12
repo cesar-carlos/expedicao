@@ -66,4 +66,11 @@ Fonte no servidor: `D:\Developer\Node\data7-api-pix Campo\docs\contratos`. Comun
 
 A conexão **não** exige token (regra 26). HTTP e Socket.IO aceitam qualquer origem. Não preencher `handshakeAuth` até o servidor migrar. Emergência: [proteções](./protecoes-servidor.md).
 
-Revisão de contratos: 2026-12-04 contra `docs/contratos/`, `docs/expedicao/regras.md` e `docs/expedicao/erros.md` do servidor. Envelope (`Where` lista, página 1500, Socket JSON string, rotas HTTP do servidor e `/health` no coletor) **alinhado**. Inclusões: `[50090]` / `[50091]` / `[50092]` (lixeira depois do F12 também `Conferencia ja existente…` / `Quebra ja retirada da venda.`), eventos Socket `separacao.falta.*` (build de teste; `Mutation.SessionId` da sessão do operador), correção V15 (`separacao.falta.correcao.*`, regra 39), HTTP `/expedicao/falta-estoque` **não** é este desktop, `separacao.item` não lança falta, lixeira (`separacao.item.delete`) cancela `QE` só com o carrinho ainda `SEPARANDO` (o coletor confirma, relê e não desconta o físico; reconferir não apaga a marca), regra 33 (F12 do documento: coletor não cria `Conferir`; V000006 silencia em `SEPARANDO`; V000013 no Carpello pode fechar 7+3). Plano de feature **não** é contrato: [falta-estoque](../feature/falta-estoque/README.md).
+## Falta de estoque e cancelamento
+
+Revisão de 12/12/2026 para o desktop 1.2.11+21 e o servidor 1.1.40. Consulte o [fluxo do F9](../feature/falta-estoque/README.md) e o [contrato de cancelamento](../feature/falta-estoque/implementacao.md#cancelamento-com-controle-de-versão).
+
+- O F9 usa `separacao.falta.*` com a sessão do operador. A correção substitui o total da linha. O desktop não lança `QE` pelo CRUD de itens nem por HTTP.
+- A lixeira envia uma marca por `separacao.item.delete` com a `VersaoQuebra` original e o estágio em `SEPARANDO`. A releitura preserva a quantidade física.
+- O cancelamento integral envia uma única mutação por `separacao.carrinho.cancelar`, inclusive com `Quebras: []`. A outra sessão recebe o [evento de atualização](./listen-situacao.md).
+- O F12 relê a situação do documento. O servidor decide o fechamento e a criação da conferência. Reconferir tudo preserva as marcas de falta.

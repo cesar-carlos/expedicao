@@ -48,3 +48,12 @@ Use documentos de teste independentes para os cenários que fecham carrinhos ou 
 | F12 do documento | Com todos os carrinhos fechados, finalize na tela principal. Compare com uma nova consulta do cabeçalho. | A tela acompanha a situação persistida. Se vier `SEPARANDO`, o documento permanece aberto. A criação de conferência cabe ao servidor. |
 
 Os testes automatizados cobrem partes desses fluxos com dados simulados. Para registrar o resultado manual, anote o commit, a base, o documento, o item, o evento e a mensagem recebida. Em caso de resposta perdida, [reconcilie o estado](./contratos/consulta-socket.md#recuperação-da-conexão-e-gravação-incerta) antes de tentar novamente.
+
+## Teste com os dois coletores
+
+Homologação manual pendente. Use a API 1.1.40 em base de teste com V000019 verificada e registro de falta habilitado. Abra o mesmo documento em duas sessões, uma no Windows e outra no `exp` com as correções de cancelamento e a falta habilitada em debug ou por `--dart-define=FALTA_ESTOQUE_TESTE=true`. Registre as versões dos dois aplicativos. Use o autor da falta para os testes de alteração.
+
+1. Registre uma falta de 2 unidades em uma linha com saldo suficiente. No outro coletor, releia a linha e altere o total para 3. Confira uma única ocorrência de 3 e o físico inalterado.
+2. Abra a confirmação de cancelamento no Windows. Altere a falta no móvel e confirme a operação antiga. Espere a recusa por conflito, releia a linha e verifique que o carrinho continua aberto com o novo total.
+3. Confirme novamente com os dados atuais. Confira um único cancelamento, o estágio cancelado e o carrinho liberado nas duas sessões. Verifique que a situação do documento corresponde à consulta do servidor.
+4. Repita em outro carrinho com os papéis invertidos. Teste também sem faltas e confira o envio de `Quebras: []`. Se a resposta se perder, confira o estágio e o histórico antes de qualquer nova tentativa.

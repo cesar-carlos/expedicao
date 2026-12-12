@@ -2,7 +2,7 @@
 
 Registro das regras de negócio e dos pontos de implementação **deste desktop**, contra o servidor de expedição.
 
-Contrato Socket **publicado no servidor de teste**. O botão **Registrar falta** e o atalho F9 estão disponíveis no carrinho da separação em todas as compilações desde a versão 1.2.10+20. Não emular `QE` no insert/update de `separacao.item`. Excluir a marca: lixeira (`separacao.item.delete`) com o carrinho ainda `SEPARANDO`.
+O botão **Registrar falta** e o atalho F9 estão disponíveis no carrinho da separação em todas as compilações desde a versão 1.2.10+20. Não emular `QE` no insert/update de `separacao.item`. Excluir a marca: lixeira (`separacao.item.delete`) com o carrinho ainda `SEPARANDO`.
 
 ## Compatibilidade do F9 por base
 
@@ -14,7 +14,7 @@ As rotas abaixo habilitam os mesmos eventos de consulta e gravação da correç�
 | Estacao com o snapshot intermediário reconhecido | V000014 → V000015 |
 | Estacao V9 limpa, com histórico verificado | V000009 → V000016 diretamente |
 
-Para a API 1.1.39, confira no log da **base atendida** a mensagem `Migrações automáticas verificadas version=V000019` e a habilitação do registro via Socket. A V18 trata compras e a V19 ajusta a devolução após alteração da venda. A versão do instalador sozinha não comprova a implantação.
+Instale primeiro a API **1.1.40** ou uma versão compatível. A 1.1.39 pode ter a mesma migração e ainda assim não oferecer o cancelamento integral. Confira no log da **base atendida** a mensagem `Migrações automáticas verificadas version=V000019` e a habilitação do registro via Socket. A V18 trata compras e a V19 ajusta a devolução após alteração da venda. A versão do instalador sozinha não comprova a implantação.
 
 Desde o desktop 1.2.11+21, a lixeira requer um contexto com `VersaoQuebra`. Confira o produto e a quantidade antes de confirmar. A revisão transacional da 1.2.11+21 exige o evento `separacao.carrinho.cancelar` para cancelar o carrinho inteiro, inclusive sem faltas. Atualize o servidor primeiro. Em caso de interrupção, confira o estado do carrinho antes de tentar de novo. [Como funciona o cancelamento](./implementacao.md#cancelamento-com-controle-de-versão).
 
