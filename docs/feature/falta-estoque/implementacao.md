@@ -4,7 +4,7 @@ O que **já está** neste desktop de teste e o que ainda falta. Regras: [regras.
 
 Modal **Registrar falta** (F9) no carrinho da separação, só em debug ou `--dart-define=FALTA_ESTOQUE_TESTE=true`. **Não** ligar na versão distribuída ao cliente. Não emular `QE` no insert/update de `separacao.item`. Excluir a marca: lixeira (`separacao.item.delete`) com o carrinho aberto.
 
-Revisão: 2026-12-04 (V000015 — Alterar falta no F9; regras 28–39).
+Revisão do desktop em 12/12/2026. Veja o [roteiro de validação](../../validacao-windows.md).
 
 ## O que já está neste desktop
 
@@ -14,7 +14,7 @@ Revisão: 2026-12-04 (V000015 — Alterar falta no F9; regras 28–39).
 | Botão + F9 no carrinho | `SeparacaoPage` / `SeparacaoController.btnRegistrarFalta` |
 | Modal: código, produto, saldos, quantidade, observação | `FaltaEstoqueDialogView` |
 | F12 confirma, ESC fecha (sem badge de F12) | `FaltaEstoqueDialogController.handleKeyEvent` |
-| Enter: código → quantidade → observação → confirmar | `_onEnter`. No registro, a quantidade recebe o restante (`pedida − separado − falta`). Na correção, recebe o total atual da ocorrência. Enter na observação confirma e fecha |
+| Enter: código → quantidade → observação → confirmar | `_onEnter`. No registro, a quantidade recebe o restante (`pedida − separado − falta`). Na correção, recebe o total atual da ocorrência. Enter na observação solicita a confirmação |
 | Lookup do item na lista + bind de setor | `FaltaEstoqueItemLookup` / `AppHelper.setorPermitido` |
 | Contexto + registro Socket | `SeparacaoFaltaEstoqueService` → `SeparacaoFaltaRepository` |
 | `SessionId` na Mutation | `AppSocketConfig.sessionId` (igual aos scans `SP`) |
@@ -37,13 +37,22 @@ Handshake Socket **sem** token. HTTP da falta **não** entra em `AppClientHttp` 
 
 1. No **carrinho da separação**, botão **Registrar falta** (F9, com badge). Desligado se o carrinho estiver em visualização ou a separação `encerrada` (`SEPARADO`, `SEPARADO PARCIAL`, `PENDENCIA ESTOQUE`, `CANCELADA`).
 2. Modal: código do item (item da separação, produto ou barras). Só segue se existir na lista e passar no bind de setor.
-3. Enter no código valida, destaca a linha, preenche a quantidade com o restante (`pedida − separado − falta`) e foca a quantidade. Com ocorrência ativa e V15, preenche o **total atual** da falta e o título vira **Alterar falta de estoque**. Enter na quantidade vai para a observação. Enter na observação (código e quantidade preenchidos) confirma e fecha.
+3. Enter no código valida, destaca a linha, preenche a quantidade com o restante (`pedida − separado − falta`) e foca a quantidade. Com ocorrência ativa e V15, preenche o **total atual** da falta e o título vira **Alterar falta de estoque**. Enter na quantidade vai para a observação. Enter na observação solicita a confirmação. Tab percorre os campos na ordem do formulário.
 4. Depois da validação: **código + nome** do produto. Sem linha de Item / UN / Local.
 5. Saldos do contexto (registro ou correção): `Pedida · Separada · Falta`. O campo quantidade permanece visível (borda) mesmo desabilitado.
-6. Quantidade faltando (registro: restante; correção: total atual, que **substitui**) e observação (motivo, 1–1000).
+6. Quantidade faltando (registro: restante; correção: total atual, que **substitui**) e observação obrigatória. O desktop valida de 1 a 1000 caracteres após remover espaços nas extremidades. Uma observação inválida mantém o modal aberto e recebe foco. Se a API devolver `[INVALID_PAYLOAD]` referente ao motivo, a orientação aparece junto ao campo.
 7. Confirmar: um envio, sem duplo toque. Sucesso só após a resposta. F12 confirma, ESC fecha. Se a linha já tem ocorrência e a consulta de correção respondeu, Confirmar grava a correção (total diferente). Sem suporte à correção, Confirmar/Enter/F12 só fecham.
 8. Depois: relê consultas. `QE` aparece no carrinho com linha âmbar e o triângulo do F9; **não** soma no físico.
 9. Lixeira da `QE` com o carrinho ainda `SEPARANDO`: confirmação **Excluir falta de estoque?**, `separacao.item.delete`, relê documento e grade. Não desconta o físico. Depois do F12 a lixeira continua `[50090]`. F9 de novo revive a mesma ocorrência. Reconferir tudo deixa a `QE` no carrinho.
+
+Ao sair, o foco retorna ao leitor do carrinho. Se a API recusar a correção por migração ausente, o F9 mostra a mensagem do servidor. Se indicar vínculo comercial divergente, solicite revisão do vínculo e consulte novamente após o reparo. Não tente outro item para contornar a recusa.
+
+### Integridade do F9
+
+- O modal descarta respostas de consultas anteriores após troca de código ou fechamento. Antes de enviar, confere empresa, documento e item contra a linha ativa.
+- Ao corrigir, o F9 sugere o último `Motivo` disponível e mantém o texto já editado durante uma recarga. Trocar de código limpa o motivo.
+- O campo aceita quatro casas decimais. A sugestão mostra a quarta casa quando significativa. Confirmar o total original, inclusive `2,1234`, fecha sem alterar a falta.
+- O coletor exige uma única resposta por operação e verifica empresa, documento, item, UUID da operação, quantidade e ocorrência. Uma resposta divergente deixa o resultado incerto. Consulte o documento antes de repetir a operação.
 
 ## Contrato Socket (o que este app manda)
 
@@ -67,7 +76,7 @@ Erros na UI: `AppError.display` / `MessageDialogView.showError`. `[50092]` recar
 
 ## O que não fazer
 
-1. Botão “Registrar falta” na APK / instalador de cliente.
+1. Botão “Registrar falta” no instalador do cliente.
 2. `separacao.item.insert` ou `update` com `Situacao = QE`. Excluir a marca é o `delete` legado, não insert/update.
 3. Fabricar vínculo scan↔linha (`Item` de `ItemSeparacaoEstoque` é o scan ou a marca `QE`, não a linha pedida).
 4. Enviar destinatário, permissões, senha, token ou atestado. `CodUsuario`, `SessionId` e os três campos do carrinho (regra 38) **sim**.
@@ -84,11 +93,11 @@ Erros na UI: `AppError.display` / `MessageDialogView.showError`. `[50092]` recar
 
 ## Lacunas que ainda valem
 
-O Socket não quebra se o servidor devolver o alfabeto novo. Falta o que está abaixo.
+Os pontos abaixo distinguem o comportamento local das capacidades da API e dos testes ainda necessários.
 
 | Ponto | Hoje | Risco / pendência |
 | --- | --- | --- |
-| `QuantidadeFaltaEstoque` em `separar.item.consulta` | Mapeada (0 se a coluna não vier) | No F9, a falta positiva da linha direciona à correção. Com zero, o contexto inicial verifica a ocorrência no servidor. Já o teto do scan físico usa, nesse caso, a soma das marcas `QE` do carrinho por produto e unidade, o que pode reduzir indevidamente o saldo de outra linha. |
+| `QuantidadeFaltaEstoque` em `separar.item.consulta` | Mapeada (0 se a coluna não vier) | No F9, a falta positiva da linha direciona à correção. Com zero, o contexto inicial verifica a ocorrência no servidor. O scan usa o saldo individual. Se a coluna estiver ausente, a grade local não consegue antecipar a falta daquela linha. |
 | `separar.progresso.consulta` | Este app **não** emite | Totais na tela são da grade (por linha). O progresso Socket soma o documento: excesso cobre na UI, não no F12 |
 | F12 do documento com ocorrência **ativa** (regra 33) | Coletor não cria `Conferir` | Com V000006: silêncio, documento fica `SEPARANDO`. V000013 (Carpello) e V000014 (Estacao) reconhecem o cabeçalho `SEPARANDO`. No Carpello, o ensaio SQL fechou 7+3 e gerou conferência das 7. Relê documento/listen; silêncio sem situação nova **não** é sucesso |
 | Conferência | Continua só com físico | Falta total não deve abrir conferência vazia; `[50014]` já recusa carrinho sem `ItemConferir` |

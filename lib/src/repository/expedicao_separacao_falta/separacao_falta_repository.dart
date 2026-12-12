@@ -26,7 +26,10 @@ class SeparacaoFaltaRepository {
     if (rows.isEmpty) {
       throw AppError('[NOT_FOUND] Contexto da falta não retornou dados.');
     }
-    return rows.first;
+    if (rows.length != 1) {
+      throw AppError('[INVALID_PAYLOAD] Contexto da falta ambíguo.');
+    }
+    return rows.single;
   }
 
   Future<ExpedicaoSeparacaoFaltaCorrecaoContextoModel> consultarCorrecao(
@@ -47,7 +50,7 @@ class SeparacaoFaltaRepository {
         '[INVALID_PAYLOAD] Contexto da correção retornou mais de uma linha.',
       );
     }
-    return rows.first;
+    return rows.single;
   }
 
   Future<ExpedicaoSeparacaoFaltaRegistroResultadoModel> registrar(
@@ -58,7 +61,12 @@ class SeparacaoFaltaRepository {
       mutation: comando.toJson(),
       fromJson: ExpedicaoSeparacaoFaltaRegistroResultadoModel.fromJson,
     );
-    return rows.first;
+    if (rows.length != 1) {
+      throw AppError(
+        '[INVALID_PAYLOAD] Confirmação da falta inválida. Releia o documento antes de repetir.',
+      );
+    }
+    return rows.single;
   }
 
   Future<ExpedicaoSeparacaoFaltaRegistroResultadoModel> corrigir(
@@ -69,6 +77,11 @@ class SeparacaoFaltaRepository {
       mutation: comando.toJson(),
       fromJson: ExpedicaoSeparacaoFaltaRegistroResultadoModel.fromJson,
     );
-    return rows.first;
+    if (rows.length != 1) {
+      throw AppError(
+        '[INVALID_PAYLOAD] Confirmação da falta inválida. Releia o documento antes de repetir.',
+      );
+    }
+    return rows.single;
   }
 }

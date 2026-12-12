@@ -767,24 +767,11 @@ class SeparacaoController extends GetxController {
           process: () async {
             final response = await carrinhoPercursoAdicionarItemService
                 .addAll();
+            if (isClosed) return false;
             _separacaoGridController.addAllGrid(response);
-
-            final atualizados = <int, ExpedicaoSepararItemConsultaModel>{};
-            for (final el in response) {
-              final itemSeparar =
-                  atualizados[el.codProduto] ??
-                  _findItemSepararGrid(el.codProduto);
-              if (itemSeparar == null) {
-                continue;
-              }
-
-              atualizados[el.codProduto] = itemSeparar.copyWith(
-                quantidadeSeparacao:
-                    itemSeparar.quantidadeSeparacao + el.quantidade,
-              );
-            }
-
-            _separarGridController.updateAllGrid(atualizados.values.toList());
+            final linhas = await _separarConsultaServices.itensSaparar();
+            if (isClosed) return false;
+            _separarGridController.updateAllGrid(linhas);
             _separacaoGridController.update();
             _separarGridController.update();
             return true;

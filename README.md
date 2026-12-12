@@ -13,6 +13,8 @@ flutter run -d windows
 
 O F9 de falta de estoque está habilitado em debug. Nas demais compilações, `--dart-define=FALTA_ESTOQUE_TESTE=true` é reservado a testes. A distribuição ao cliente mantém o recurso desabilitado.
 
+Para gerar uma versão de teste, siga o [roteiro de build e validação para Windows](./docs/validacao-windows.md).
+
 ## Documentação
 
 - [Contratos do coletor](./docs/contratos/README.md) — eventos, consultas, paginação, erros e recuperação de conexão.

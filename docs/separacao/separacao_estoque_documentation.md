@@ -1,8 +1,6 @@
-# 📦 Documentação Completa - Separação de Estoque
+# Separação de estoque
 
-## 📋 Visão Geral
-
-A funcionalidade de **Separação de Estoque** é um sistema completo para gerenciamento de separação de produtos em um ambiente de expedição. O sistema permite que usuários separem produtos de acordo com pedidos, controlem carrinhos, validem quantidades e gerenciem todo o fluxo de separação.
+Para validar a operação no Windows, consulte o [roteiro de testes](../validacao-windows.md). Veja também as regras do [leitor para produtos repetidos](../contratos/conversao-unidade.md#mesmo-produto-em-várias-linhas) e o [diagnóstico do F9](../feature/falta-estoque/README.md).
 
 ## 🏗️ Arquitetura do Sistema
 
@@ -371,13 +369,11 @@ abstract class ExpedicaoItemSituacaoModel {
 
 ### **5. Finalização**
 
-1. Usuário finaliza carrinho individual (F12)
-2. Sistema valida carrinho
-3. Sistema salva dados
-4. Usuário pode finalizar separação completa
-5. Sistema verifica se todos os itens foram separados
-6. Sistema verifica se não há carrinhos em aberto
-7. O coletor relê a situação do documento. Com ocorrência ativa, o servidor decide o fechamento e a criação de `Conferir` conforme a versão SQL. Se a situação continuar `SEPARANDO`, o documento continua aberto.
+**F12 no carrinho** valida e salva o estágio. Para produtos com falta, confere o físico ativo mais as marcas `QE` por produto e unidade contra a demanda. As marcas permanecem separadas do físico.
+
+**F12 na tela principal** verifica as pendências das linhas e os carrinhos abertos. O serviço `SepararFinalizarService` solicita `SEPARADO` para o documento e o percurso. Após as duas gravações, consulta novamente o cabeçalho por empresa e documento.
+
+A tela aplica a situação devolvida pelo servidor, inclusive `SEPARADO PARCIAL` ou `PENDENCIA ESTOQUE`. Se retornar `SEPARANDO`, o documento continua aberto. A criação de `Conferir` depende das regras da base. Se a releitura falhar, confira o estado persistido antes de repetir o F12.
 
 ## 🔧 Funcionalidades Especiais
 

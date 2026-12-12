@@ -8,6 +8,36 @@ typedef SeparacaoQuantidadeItem = ({
 });
 
 abstract class SeparacaoCarrinhoValidacao {
+  /// O SP não identifica a linha pedida. Abate cada scan e QE uma vez
+  /// no grupo correspondente, mesmo com várias linhas do mesmo produto.
+  static List<SeparacaoQuantidadeItem> pendentesParaSepararTudo({
+    required Iterable<SeparacaoQuantidadeItem> pedido,
+    required Iterable<SeparacaoQuantidadeItem> ativos,
+  }) {
+    final saldo = <(int, String), int>{};
+    void somar(SeparacaoQuantidadeItem item, int sinal) {
+      final chave = (item.codProduto, item.codUnidadeMedida);
+      saldo[chave] =
+          (saldo[chave] ?? 0) + sinal * (item.quantidade * 10000).round();
+    }
+
+    for (final item in pedido) {
+      somar(item, 1);
+    }
+    for (final item in ativos) {
+      somar(item, -1);
+    }
+    return [
+      for (final entry in saldo.entries)
+        if (entry.value > 0)
+          (
+            codProduto: entry.key.$1,
+            codUnidadeMedida: entry.key.$2,
+            quantidade: entry.value / 10000,
+          ),
+    ];
+  }
+
   static bool quantidadeDentroDoPedido({
     required Iterable<SeparacaoQuantidadeItem> separados,
     required Iterable<SeparacaoQuantidadeItem> aSeparar,

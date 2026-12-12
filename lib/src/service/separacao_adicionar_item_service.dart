@@ -1,4 +1,5 @@
 import 'socket_mutation_action.dart';
+import 'separacao_carrinho_validacao.dart';
 import '../repository/expedicao_carrinho_percurso/carrinho_percurso_estagio_repository.dart';
 import '../repository/expedicao_carrinhos/carrinho_repository.dart';
 import '../repository/expedicao_separar/separar_repository.dart';
@@ -106,24 +107,30 @@ class SeparacaoAdicionarItemService {
 
         final List<ExpedicaoSeparacaoItemModel> separacaoItensInsert = [];
 
-        for (final item in separarItens) {
-          final separacaoItensFiltrado = separacaoItens.where((el) {
-            return el.codEmpresa == item.codEmpresa &&
-                el.codSepararEstoque == item.codSepararEstoque &&
-                el.codProduto == item.codProduto &&
-                el.situacao != ExpedicaoItemSituacaoModel.cancelado;
-          }).toList();
-
-          final qtdFisica = separacaoItensFiltrado
-              .where((el) => ExpedicaoItemSituacaoModel.isFisicoAtivo(el.situacao))
-              .fold<double>(0.00, (acm, el) => acm + el.quantidade);
-          final qtdFalta = separacaoItensFiltrado
-              .where((el) => ExpedicaoItemSituacaoModel.isQuebra(el.situacao))
-              .fold<double>(0.00, (acm, el) => acm + el.quantidade);
-
-          final double qtdSeparar = (item.quantidade - qtdFisica - qtdFalta);
-          if (qtdSeparar <= 0) continue;
-
+        final pendentes = SeparacaoCarrinhoValidacao.pendentesParaSepararTudo(
+          pedido: separarItens.map(
+            (item) => (
+              codProduto: item.codProduto,
+              codUnidadeMedida: item.codUnidadeMedida,
+              quantidade: item.quantidade,
+            ),
+          ),
+          ativos: separacaoItens
+              .where(
+                (el) =>
+                    el.codEmpresa == percursoEstagioConsulta.codEmpresa &&
+                    el.codSepararEstoque == percursoEstagioConsulta.codOrigem &&
+                    el.situacao != ExpedicaoItemSituacaoModel.cancelado,
+              )
+              .map(
+                (el) => (
+                  codProduto: el.codProduto,
+                  codUnidadeMedida: el.codUnidadeMedida,
+                  quantidade: el.quantidade,
+                ),
+              ),
+        );
+        for (final item in pendentes) {
           final itemSeparacao = ExpedicaoSeparacaoItemModel(
             codEmpresa: percursoEstagioConsulta.codEmpresa,
             codSepararEstoque: percursoEstagioConsulta.codOrigem,
@@ -140,7 +147,7 @@ class SeparacaoAdicionarItemService {
             horaSeparacao: DateTime.now().toIso8601String().substring(11, 19),
             codProduto: item.codProduto,
             codUnidadeMedida: item.codUnidadeMedida,
-            quantidade: qtdSeparar,
+            quantidade: item.quantidade,
           );
 
           separacaoItensInsert.add(itemSeparacao);

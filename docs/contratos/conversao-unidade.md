@@ -55,32 +55,24 @@ Não usar `AppHelper.isBarCode` (tamanho > 6) para decidir se é conversão. `Co
 
 ### Atalho `quantidade*codigo`
 
-No leitor do carrinho (separação e conferência) o operador pode digitar `5*12345` ou `5*codigoDeBarras`. `AppScanQuantidade.parse` separa **antes** da busca. A quantidade `5` entra no mesmo caminho da quantidade do campo **Quantidade** (`1,000` por padrão): conversão, setor, teto da linha (incluindo falta) e insert. Sem `*`, o campo Quantidade continua valendo. Com `*`, o atalho vence o campo.
+No leitor do carrinho (separação e conferência) o operador pode digitar `5*12345` ou `5*codigoDeBarras`. `AppScanQuantidade.parse` separa **antes** da busca. A quantidade `5` segue as validações do processo. Na separação, o leitor verifica setor e saldo da linha, incluindo a falta. Na [conferência](../conferencia/README.md), a validação local de setor está comentada. Sem `*`, o campo Quantidade continua valendo. Com `*`, o atalho vence o campo.
 
 Não vale em separar/conferir tudo, agrupar carrinho nem no F9. Esquerda que não é quantidade (`ABC*123`) permanece código inteiro.
 
-Ordem:
+## Busca no leitor
 
-1. `AppScanQuantidade.parse(scan)` — opcional `X*codigo`
-2. `findUnidadeByCodigo(codigo)` — prefere linha `UnidadeMedidaPadrao != 'S'` (`ConversaoUnidadeMedida.Codigo`)
-3. Item da grade pelo `CodProduto` dessa linha (`linhaParaScan` / `findBarCode`)
-4. Se não achar, código do produto (`int.tryParse`)
+1. O leitor separa a quantidade do código. A busca por conversão em `findUnidadeByCodigo` dá preferência à unidade com `UnidadeMedidaPadrao != 'S'`.
+2. Se houver conversão, a grade procura pelo produto associado. Sem conversão, procura por `CodigoBarras` ou `CodigoBarras2`. Sem correspondência nas barras, tenta o código numérico do produto.
+3. Para validar o saldo, use a quantidade convertida. O tipo `M` multiplica pelo fator. Os demais tipos dividem pelo fator.
 
-```dart
-final leitura = AppScanQuantidade.parse(scan);
-final scanText = leitura.codigo;
-final digitada = leitura.quantidadeDigitada(quantidadeCampo);
+## Mesmo produto em várias linhas
 
-final item = grid.linhaParaScan(scanText);
+Na **separação**, `SepararGridController.linhaParaScan(codigo, quantidade)` prioriza a linha selecionada se o setor permitir e o saldo comportar toda a leitura. Caso contrário, procura a primeira permitida com saldo suficiente. Se nenhuma atender, o controller ainda valida setor e limite antes de gravar. Uma leitura não divide a quantidade entre linhas.
 
-final unidade = grid.findUnidadeByCodigo(scanText);
-if (unidade != null && unidade.codProduto == item.codProduto) {
-  qtd = unidade.tipoFatorConversao != 'M'
-      ? digitada / unidade.fatorConversao
-      : digitada * unidade.fatorConversao;
-}
-```
+O saldo de cada linha é `Quantidade − QuantidadeSeparacao − QuantidadeFaltaEstoque`. Por exemplo, se a primeira pede 5 e tem 3 físicas e 2 de falta, seu saldo é zero. Se a segunda pede 4 e tem 1 física e nenhuma falta, ela aceita uma leitura de até 3.
 
-Aplicar o fator **antes** de validar quantidade restante. Tipo `M` multiplica; qualquer outro divide.
+O scan físico `SP` identifica o produto. Quando ele se repete no documento, `SeparacaoController` consulta novamente os itens após o insert e substitui a grade pela distribuição da API. A linha destacada orienta o operador e não estabelece um vínculo persistente com o scan.
 
-Código: `AppScanQuantidade`, `SeparacaoController._addItemSeparacao`, `ConferenciaController._addItemConferencia`, `linhaParaScan` / `findUnidadeByCodigo` em `SepararGridController` / `ConferirGridController`.
+Na **conferência**, `ConferirGridController.linhaParaScan(codigo)` retorna a primeira candidata. O atalho de quantidade segue a mesma ordem de busca de código nos dois processos.
+
+Veja também o [roteiro de validação](../validacao-windows.md) e as [regras de falta](../feature/falta-estoque/regras.md).

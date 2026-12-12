@@ -205,6 +205,7 @@ class FaltaEstoqueDialogView {
         _ordem(
           2,
           QuantityWidget(
+            casasDecimais: 4,
             viewMode: controller.podeEditarDados,
             qtdController: controller.totalController,
             qtdFocusNode: controller.totalFocusNode,

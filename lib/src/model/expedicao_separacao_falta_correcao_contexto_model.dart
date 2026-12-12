@@ -17,6 +17,7 @@ class ExpedicaoSeparacaoFaltaCorrecaoContextoModel {
   final int codCarrinho;
   final int codCarrinhoPercurso;
   final String itemCarrinhoPercurso;
+  final String? motivo;
   final String? descricaoProduto;
 
   ExpedicaoSeparacaoFaltaCorrecaoContextoModel({
@@ -35,6 +36,7 @@ class ExpedicaoSeparacaoFaltaCorrecaoContextoModel {
     required this.codCarrinho,
     required this.codCarrinhoPercurso,
     required this.itemCarrinhoPercurso,
+    this.motivo,
     this.descricaoProduto,
   });
 
@@ -84,6 +86,7 @@ class ExpedicaoSeparacaoFaltaCorrecaoContextoModel {
       itemCarrinhoPercurso: AppHelper.itemSequenceKey(
         json['ItemCarrinhoPercurso'],
       ),
+      motivo: json['Motivo']?.toString(),
       descricaoProduto: json['DescricaoProduto']?.toString(),
     );
   }

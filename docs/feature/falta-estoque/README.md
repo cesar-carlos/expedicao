@@ -55,15 +55,10 @@ Não duplicar plano SQL, migração nem evidência de homologação. Apontar:
 | HTTP `/contexto` `/registros` | **Não** é este coletor (`docs/http/falta-estoque-registro.md`, teste interno) |
 | HTTP `/scans` | Fora do registro de falta |
 
-O par Socket está publicado para **build de teste**. Existência do evento **não** libera o botão na APK de cliente.
+Os eventos Socket estão disponíveis para testes. O F9 continua desabilitado na versão Windows distribuída ao cliente.
 
-## Estado
+## Observação na correção
 
-| Camada | Estado |
-| --- | --- |
-| Servidor (teste interno) | Par Socket de registro publicado; correção homologada nas cópias Estacao/Carpello conforme a rota da base. Toggle no desktop da API; `[NOT_FOUND]` com flags desligadas. V000010 rascunho. V000013/V000014 alinham F12 a `SEPARANDO` |
-| Contrato coletor | Publicado para **build de teste**; **não** liberado para operação no cliente |
-| Este desktop (`app_expedicao`) | **Já no código de teste:** modal F9, Socket `separacao.falta.*` (`CodUsuario`, `CodSetorEstoqueUsuario`, `SessionId`, seleção explícita do carrinho — regra 38), teto no modal/scan/F12, `QE` / `SEPARADO PARCIAL` / `PENDENCIA ESTOQUE`. Enter: código → quantidade (restante) → observação → confirma e fecha. `QuantidadeFaltaEstoque` mapeada (`0` se ausente). Bloqueio por ocorrência da linha pedida: não chama contexto/registro. Com suporte à correção o F9 vira **Alterar falta** (`separacao.falta.correcao.*`, destino da QE no contexto). Sem suporte à correção: aviso no modal; Enter/Confirmar fecha. Lixeira da `QE` = `separacao.item.delete` com o carrinho ainda `SEPARANDO` (confirmação, sem desconto no físico, relê). Cancelar o carrinho apaga a `QE` antes de fechar o estágio. Reconferir tudo **não** apaga a marca. Sem JWT. F12 do documento: o coletor não cria `Conferir`; o resultado depende do SQL aplicado (regra 33). APK de cliente continua sem o botão |
-| `exp` | Mesma orientação: não emular no Socket |
+Ao reabrir uma ocorrência, o F9 preenche a observação com o último `Motivo` disponível, preservando acentos e quebras de linha. Se a API omitir esse campo, preencha a observação manualmente. Trocar de item limpa o texto anterior. Informe de 1 a 1000 caracteres após retirar espaços das extremidades.
 
-A primeira entrega **já está** no desktop de teste. APK de cliente só depois da liberação operacional do servidor. Atendimento posterior, inventário e ajuste de estoque ficam de fora. O que falta neste código: [implementacao.md](./implementacao.md#lacunas-que-ainda-valem).
+Consulte as [pendências de implementação](./implementacao.md#lacunas-que-ainda-valem) e o [roteiro de teste](../../validacao-windows.md).

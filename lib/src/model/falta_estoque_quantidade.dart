@@ -25,7 +25,8 @@ abstract final class FaltaEstoqueQuantidade {
     final normalizado = _escala4(contrato.trim());
     if (normalizado.isEmpty) return contrato;
     final partes = normalizado.split('.');
-    return '${partes[0]},${partes[1].substring(0, 3)}';
+    final casas = partes[1].endsWith('0') ? 3 : 4;
+    return '${partes[0]},${partes[1].substring(0, casas)}';
   }
 
   static bool positiva(String contrato) {

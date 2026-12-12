@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import 'package:app_expedicao/src/app/app_dialog_close.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
+import 'package:app_expedicao/src/app/app_helper.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_falta_contexto_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_falta_correcao_contexto_model.dart';
@@ -33,7 +34,7 @@ class FaltaEstoqueDialogController extends GetxController {
   final int? codSetorEstoque;
   final SepararGridController? _grid;
   final bool Function(ExpedicaoSepararItemConsultaModel linha)?
-      temOcorrenciaLocal;
+  temOcorrenciaLocal;
   final SeparacaoFaltaEstoqueService _service;
   final _closeGuard = DialogCloseGuard();
 
@@ -56,6 +57,22 @@ class FaltaEstoqueDialogController extends GetxController {
   bool carregando = false;
   bool enviando = false;
   bool _fechado = false;
+  int _versaoCodigo = 0;
+  int _numeroConsulta = 0;
+
+  bool get _inativo => _fechado || _closeGuard.isClosing;
+
+  bool _vigente(int numero, ExpedicaoSepararItemConsultaModel alvo) =>
+      !_inativo && numero == _numeroConsulta && identical(linha, alvo);
+
+  bool _mesmaLinha(int empresa, int documento, String item) {
+    final alvo = linha;
+    return alvo != null &&
+        alvo.codEmpresa == empresa &&
+        alvo.codSepararEstoque == documento &&
+        AppHelper.sameGridItem(alvo.item, item);
+  }
+
   bool _ocorrenciaExistente = false;
   bool _correcaoTentada = false;
   Future<void> _consultaAtual = Future.value();
@@ -246,16 +263,14 @@ class FaltaEstoqueDialogController extends GetxController {
   }
 
   void _focarDepoisDoFrame(FocusNode node) {
+    final versao = _versaoCodigo;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_fechado || !node.canRequestFocus) return;
+      if (_inativo || versao != _versaoCodigo || !node.canRequestFocus) return;
       node.requestFocus();
     });
   }
 
-  void _selecionarAoFocar(
-    FocusNode node,
-    TextEditingController controller,
-  ) {
+  void _selecionarAoFocar(FocusNode node, TextEditingController controller) {
     node.addListener(() {
       if (_fechado || !node.hasFocus) return;
       final texto = controller.text;
@@ -303,6 +318,10 @@ class FaltaEstoqueDialogController extends GetxController {
   void _onCodigoDigitado() {
     if (!itemValidado) return;
     if (codigoController.text.trim() == _codigoValidado) return;
+    _versaoCodigo++;
+    _numeroConsulta++;
+    carregando = false;
+    motivoController.clear();
     linha = null;
     contexto = null;
     contextoCorrecao = null;
@@ -345,6 +364,7 @@ class FaltaEstoqueDialogController extends GetxController {
       return false;
     }
 
+    final versao = _versaoCodigo;
     linha = resultado.linha;
     codigoErro = null;
     _codigoValidado = codigoController.text.trim();
@@ -357,6 +377,7 @@ class FaltaEstoqueDialogController extends GetxController {
       carregando = false;
       update();
       await _carregarContextoCorrecao();
+      if (_inativo || versao != _versaoCodigo) return false;
       if (modoCorrecao) focarQuantidade();
       return true;
     }
@@ -365,7 +386,7 @@ class FaltaEstoqueDialogController extends GetxController {
     update();
     focarQuantidade();
     await carregarContexto();
-    return true;
+    return !_inativo && versao == _versaoCodigo;
   }
 
   Future<void> carregarContexto() async {
@@ -400,25 +421,32 @@ class FaltaEstoqueDialogController extends GetxController {
     await consulta;
   }
 
-  Future<void> _consultarContexto(ExpedicaoSepararItemConsultaModel atual) async {
+  Future<void> _consultarContexto(
+    ExpedicaoSepararItemConsultaModel atual,
+  ) async {
+    final numero = ++_numeroConsulta;
     carregando = true;
     erroCarregar = null;
     _ocorrenciaExistente = false;
+    contexto = null;
     update();
 
     try {
-      contexto = await _service.consultar(
+      final carregado = await _service.consultar(
         codEmpresa: atual.codEmpresa,
         codSepararEstoque: atual.codSepararEstoque,
         item: atual.item,
         codUsuario: codUsuario,
         codSetorEstoque: codSetorEstoque,
       );
+      if (!_vigente(numero, atual)) return;
+      contexto = carregado;
       _sugerirTotalDoContexto();
       carregando = false;
       _ocorrenciaExistente = false;
       update();
     } catch (e) {
+      if (!_vigente(numero, atual)) return;
       carregando = false;
       if (recusaPorOcorrenciaExistente(e)) {
         _ocorrenciaExistente = true;
@@ -435,6 +463,7 @@ class FaltaEstoqueDialogController extends GetxController {
   Future<void> _consultarContextoCorrecao(
     ExpedicaoSepararItemConsultaModel atual,
   ) async {
+    final numero = ++_numeroConsulta;
     carregando = true;
     erroCarregar = null;
     update();
@@ -447,7 +476,7 @@ class FaltaEstoqueDialogController extends GetxController {
         codUsuario: codUsuario,
         codSetorEstoque: codSetorEstoque,
       );
-      if (_fechado || _closeGuard.isClosing) return;
+      if (!_vigente(numero, atual)) return;
       _correcaoTentada = true;
       if (!carregado.correspondeA(
         codEmpresa: atual.codEmpresa,
@@ -460,11 +489,14 @@ class FaltaEstoqueDialogController extends GetxController {
         return;
       }
       contextoCorrecao = carregado;
+      if (motivoController.text.isEmpty && carregado.motivo != null) {
+        motivoController.text = carregado.motivo!;
+      }
       _sugerirTotalDaCorrecao();
       carregando = false;
       update();
     } catch (e) {
-      if (_fechado || _closeGuard.isClosing) return;
+      if (!_vigente(numero, atual)) return;
       _correcaoTentada = true;
       contextoCorrecao = null;
       carregando = false;
@@ -506,7 +538,8 @@ class FaltaEstoqueDialogController extends GetxController {
     if (restoContrato == null || restoContrato.isEmpty) return;
     final atual = FaltaEstoqueQuantidade.paraContrato(totalController.text);
     final usuarioEditou =
-        FaltaEstoqueQuantidade.positiva(atual) && atual != _totalSugeridoContrato;
+        FaltaEstoqueQuantidade.positiva(atual) &&
+        atual != _totalSugeridoContrato;
     if (usuarioEditou) return;
     totalController.text = FaltaEstoqueQuantidade.paraExibicao(restoContrato);
     _totalSugeridoContrato = restoContrato;
@@ -524,16 +557,18 @@ class FaltaEstoqueDialogController extends GetxController {
   }
 
   Future<void> confirmar() async {
-    if (enviando || _closeGuard.isClosing) return;
+    if (enviando || _inativo) return;
+    final versao = _versaoCodigo;
+    bool interromper() => _inativo || enviando || versao != _versaoCodigo;
 
     if (carregando) {
       await _consultaAtual;
-      if (_fechado || enviando || _closeGuard.isClosing) return;
+      if (interromper() || carregando) return;
     }
 
     if (!itemValidado) {
       final ok = await validarCodigo();
-      if (!ok || _fechado) return;
+      if (!ok || interromper() || carregando) return;
     }
 
     if (modoCorrecao) {
@@ -544,7 +579,7 @@ class FaltaEstoqueDialogController extends GetxController {
     if (jaTemOcorrencia) {
       if (!_correcaoTentada) {
         await _carregarContextoCorrecao();
-        if (_fechado) return;
+        if (interromper() || carregando) return;
         if (modoCorrecao) {
           await _confirmarCorrecao();
           return;
@@ -556,7 +591,7 @@ class FaltaEstoqueDialogController extends GetxController {
 
     if (contexto == null) {
       await carregarContexto();
-      if (_fechado) return;
+      if (interromper() || carregando) return;
       if (modoCorrecao) {
         await _confirmarCorrecao();
         return;
@@ -576,6 +611,15 @@ class FaltaEstoqueDialogController extends GetxController {
       }
     }
 
+    final registro = contexto!;
+    if (!_mesmaLinha(
+      registro.codEmpresa,
+      registro.codSepararEstoque,
+      registro.item,
+    )) {
+      await _mostrarErro(AppError('Item alterado. Valide o código novamente.'));
+      return;
+    }
     if (!validarMotivo()) return;
 
     enviando = true;
@@ -583,7 +627,7 @@ class FaltaEstoqueDialogController extends GetxController {
 
     try {
       await _service.registrar(
-        contexto: contexto!,
+        contexto: registro,
         totalDisplay: totalController.text,
         motivo: motivoController.text,
         codUsuario: codUsuario,
@@ -592,8 +636,10 @@ class FaltaEstoqueDialogController extends GetxController {
         codCarrinhoPercurso: codCarrinhoPercurso,
         itemCarrinhoPercurso: itemCarrinhoPercurso,
       );
+      if (_inativo) return;
       _closeGuard.close(result: true, context: formFocusNode.context);
     } catch (e) {
+      if (_inativo) return;
       final error = AppError.fromUnknown(e);
       enviando = false;
       if (_aplicarErroDeCampo(error)) {
@@ -619,6 +665,10 @@ class FaltaEstoqueDialogController extends GetxController {
       return;
     }
 
+    if (!_mesmaLinha(atual.codEmpresa, atual.codSepararEstoque, atual.item)) {
+      await _mostrarErro(AppError('Item alterado. Valide o código novamente.'));
+      return;
+    }
     final novoTotal = FaltaEstoqueQuantidade.paraContrato(totalController.text);
     final totalAtual = FaltaEstoqueQuantidade.paraContrato(atual.falta);
     if (novoTotal == totalAtual) {
@@ -639,8 +689,10 @@ class FaltaEstoqueDialogController extends GetxController {
         codUsuario: codUsuario,
         codSetorEstoque: codSetorEstoque,
       );
+      if (_inativo) return;
       _closeGuard.close(result: true, context: formFocusNode.context);
     } catch (e) {
+      if (_inativo) return;
       final error = AppError.fromUnknown(e);
       enviando = false;
       if (_aplicarErroDeCampo(error)) {
@@ -667,6 +719,7 @@ class FaltaEstoqueDialogController extends GetxController {
   }
 
   Future<void> _mostrarErro(Object error) async {
+    if (_inativo) return;
     final context = formFocusNode.context ?? Get.context;
     if (context == null) return;
     await MessageDialogView.showError(context: context, error: error);

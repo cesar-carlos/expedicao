@@ -113,6 +113,7 @@ class _FakeRepo extends SeparacaoFaltaRepository {
 
 ExpedicaoSeparacaoFaltaCorrecaoContextoModel _contextoCorrecao({
   String falta = '2.0000',
+  String? motivo,
   int codCarrinho = 9,
 }) {
   return ExpedicaoSeparacaoFaltaCorrecaoContextoModel(
@@ -126,6 +127,7 @@ ExpedicaoSeparacaoFaltaCorrecaoContextoModel _contextoCorrecao({
     demanda: '10.0000',
     fisico: '5.0000',
     falta: falta,
+    motivo: motivo,
     ocorrencia: '10000000-0000-4000-8000-000000000001',
     itemMarca: '00034',
     codCarrinho: codCarrinho,
@@ -167,7 +169,137 @@ KeyDownEvent _enter() {
   );
 }
 
+class _Reordenado extends _FakeRepo {
+  late final espera = Completer<void>();
+  String? enviado;
+  @override
+  Future<ExpedicaoSeparacaoFaltaContextoModel> consultar(QueryBuilder q) async {
+    final item = ++consultas == 1 ? '00001' : '00002';
+    if (item == '00001') await espera.future;
+    return ExpedicaoSeparacaoFaltaContextoModel(
+      codEmpresa: 1,
+      codSepararEstoque: 1,
+      item: item,
+      revisao: 'a' * 64,
+      codProduto: item == '00001' ? 3188 : 4200,
+      codUnidadeMedida: 'UN',
+      local: 1,
+      demanda: '10.0000',
+      fisico: '7.0000',
+      falta: '0.0000',
+    );
+  }
+
+  @override
+  Future<ExpedicaoSeparacaoFaltaRegistroResultadoModel> registrar(
+    ExpedicaoSeparacaoFaltaRegistroModel cmd,
+  ) async {
+    enviado = cmd.item;
+    return ExpedicaoSeparacaoFaltaRegistroResultadoModel(
+      ocorrencia: 'x',
+      codEmpresa: 1,
+      codSepararEstoque: 1,
+      item: cmd.item,
+      operacao: cmd.operacao,
+      falta: cmd.total,
+    );
+  }
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  group("Integridade do F9", () {
+    late _Reordenado repo;
+    late FaltaEstoqueDialogController c;
+    setUp(() {
+      Get.testMode = true;
+      Get.put(ProcessoExecutavelModel.fromJson({'DataAbertura': '2026-12-07'}));
+      Get.put(SepararGridController()).itens.addAll([
+        _linha(),
+        _linha().copyWith(item: '00002', codProduto: 4200),
+      ]);
+      repo = _Reordenado()..erroCorrecao = null;
+      c = FaltaEstoqueDialogController(
+        codUsuario: 1,
+        codCarrinho: 7,
+        codCarrinhoPercurso: 100,
+        itemCarrinhoPercurso: '00002',
+        service: SeparacaoFaltaEstoqueService(
+          repository: repo,
+          sessaoOperador: () => 'teste',
+        ),
+      );
+      c.onInit();
+    });
+    tearDown(() {
+      c.onClose();
+    });
+    test('resposta antiga nao pode trocar o item enviado', () async {
+      c.codigoController.text = '00001';
+      final anterior = c.validarCodigo();
+      c.codigoController.text = '00002';
+      await c.validarCodigo();
+      repo.espera.complete();
+      await anterior;
+      c.motivoController.text = 'teste B';
+      await c.confirmar();
+      expect(c.linha!.item, '00002');
+      expect(repo.enviado, '00002');
+    });
+    test('confirmar sem editar 2.1234 nao pode gerar correcao', () async {
+      repo.contextoCorrecao = _contextoCorrecao(falta: '2.1234');
+      c.linha = _linha(falta: 2.1234);
+      await c.carregarContexto();
+      expect(c.totalController.text, '2,1234');
+      c.motivoController.text = 'mesma quantidade';
+      await c.confirmar();
+      expect(repo.ultimaCorrecao?.total, isNull);
+    });
+    test('envia a quarta casa quando o operador altera o total', () async {
+      repo.contextoCorrecao = _contextoCorrecao(falta: '2.1234');
+      c.linha = _linha(falta: 2.1234);
+      await c.carregarContexto();
+      c.totalController.text = '2,1235';
+      c.motivoController.text = 'Nova contagem';
+      await c.confirmar();
+      expect(repo.ultimaCorrecao!.total, '2.1235');
+    });
+    test('trocar de produto descarta motivo do anterior', () async {
+      c.codigoController.text = '00001';
+      repo.espera.complete();
+      await c.validarCodigo();
+      c.motivoController.text = 'motivo A';
+      c.codigoController.text = '00002';
+      await c.validarCodigo();
+      expect(c.motivoController.text, isEmpty);
+    });
+
+    test('motivo da correção preserva acentos e linhas', () async {
+      repo.contextoCorrecao = _contextoCorrecao(motivo: 'Última caixa\nÁrea A');
+      c.linha = _linha(falta: 2);
+      await c.carregarContexto();
+      expect(c.motivoController.text, 'Última caixa\nÁrea A');
+      c.motivoController.text = 'Edição local';
+      await c.carregarContextoCorrecao();
+      expect(c.motivoController.text, 'Edição local');
+    });
+    test('ignora contexto após fechar o formulário', () async {
+      final alvo = FaltaEstoqueDialogController(
+        codUsuario: 1,
+        codCarrinho: 7,
+        codCarrinhoPercurso: 100,
+        itemCarrinhoPercurso: '00002',
+        service: SeparacaoFaltaEstoqueService(repository: repo),
+      );
+      alvo.onInit();
+      alvo.linha = _linha();
+      final consulta = alvo.carregarContexto();
+      alvo.onClose();
+      repo.espera.complete();
+      await consulta;
+      expect(alvo.contexto, isNull);
+    });
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late FaltaEstoqueDialogController controller;
@@ -401,7 +533,10 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Cancelar'), findsOneWidget);
       expect(find.text('  Confirmar  '), findsOneWidget);
-      expect(find.textContaining('Correcao de quebra exige migracao'), findsOneWidget);
+      expect(
+        find.textContaining('Correcao de quebra exige migracao'),
+        findsOneWidget,
+      );
       expect(find.textContaining('dump tecnico do servidor'), findsNothing);
     },
   );
@@ -487,20 +622,21 @@ void main() {
     expect(repo.correcoes, 0);
   });
 
-  testWidgets('Enter com ocorrência existente confirma em vez de mudar o foco', (
-    tester,
-  ) async {
-    await pumpCampos(tester);
-    controller.linha = _linha(falta: 2);
+  testWidgets(
+    'Enter com ocorrência existente confirma em vez de mudar o foco',
+    (tester) async {
+      await pumpCampos(tester);
+      controller.linha = _linha(falta: 2);
 
-    controller.codigoFocusNode.requestFocus();
-    await tester.pump();
+      controller.codigoFocusNode.requestFocus();
+      await tester.pump();
 
-    expect(controller.handleKeyEvent(_enter()), KeyEventResult.handled);
-    await tester.pump();
-    expect(controller.totalFocusNode.hasPrimaryFocus, isFalse);
-    expect(controller.jaTemOcorrencia, isTrue);
-  });
+      expect(controller.handleKeyEvent(_enter()), KeyEventResult.handled);
+      await tester.pump();
+      expect(controller.totalFocusNode.hasPrimaryFocus, isFalse);
+      expect(controller.jaTemOcorrencia, isTrue);
+    },
+  );
 
   testWidgets('Enter no código válido foca a quantidade e seleciona o valor', (
     tester,
@@ -546,7 +682,9 @@ void main() {
     expect(controller.motivoFocusNode.hasPrimaryFocus, isTrue);
   });
 
-  testWidgets('Enter na observação dispara confirmar (handled)', (tester) async {
+  testWidgets('Enter na observação dispara confirmar (handled)', (
+    tester,
+  ) async {
     await pumpCampos(tester);
     controller.linha = _linha();
     controller.contexto = ExpedicaoSeparacaoFaltaContextoModel(
@@ -582,7 +720,10 @@ void main() {
     await controller.confirmar();
     await tester.pump();
 
-    expect(controller.motivoErro, 'Informe a observação (1 a 1000 caracteres).');
+    expect(
+      controller.motivoErro,
+      'Informe a observação (1 a 1000 caracteres).',
+    );
     expect(controller.motivoFocusNode.hasPrimaryFocus, isTrue);
     expect(controller.enviando, isFalse);
 
@@ -757,7 +898,9 @@ void main() {
 
   testWidgets('setor 50090 não vira correção automática', (tester) async {
     final repo = _FakeRepo()
-      ..erroConsultar = AppError('[50090] Setor não autorizado para registrar falta.')
+      ..erroConsultar = AppError(
+        '[50090] Setor não autorizado para registrar falta.',
+      )
       ..erroCorrecao = null;
     final alvo = FaltaEstoqueDialogController(
       codUsuario: 1,

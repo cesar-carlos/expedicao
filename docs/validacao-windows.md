@@ -1,0 +1,43 @@
+# Build e validação do desktop Windows
+
+## Preparar o ambiente
+
+Use o Flutter com suporte a Windows e um Dart compatível com o [pubspec.yaml](../pubspec.yaml). Na raiz do projeto, registre a revisão e as versões usadas. Commits diferentes podem manter o número `1.2.8+18`.
+
+```powershell
+git status --short --branch
+git rev-parse --short HEAD
+flutter --version
+flutter pub get --enforce-lockfile
+flutter test --no-pub --reporter expanded
+```
+
+## Gerar uma build de teste com F9
+
+```powershell
+flutter build windows --release --no-pub --dart-define=FALTA_ESTOQUE_TESTE=true
+```
+
+Execute `build\windows\x64\runner\Release\app_expedicao.exe`. Para testar em outra máquina, copie a pasta **Release inteira**, incluindo as DLLs e a pasta `data`. Identifique a cópia com versão, commit e **Teste F9** antes de gerar outra build na mesma pasta.
+
+**Distribuição ao cliente** exige compilar sem a definição de teste. Use `flutter build windows --release --no-pub` e verifique que o botão e o atalho F9 estão indisponíveis. Em debug, o F9 está habilitado por padrão.
+
+## Roteiro manual em homologação
+
+Use documentos de teste independentes para os cenários que fecham carrinhos ou cancelam ocorrências. Confirme a [compatibilidade da base](./feature/falta-estoque/README.md) com a equipe da API. Registre a situação antes e depois de cada operação.
+
+| Cenário | Como testar | Resultado esperado |
+| --- | --- | --- |
+| Produto repetido | Use duas linhas do mesmo produto com o mesmo código de barras. Deixe a primeira completa e a segunda com saldo. Leia uma unidade. | O leitor aceita a linha elegível e a grade reflete a distribuição devolvida pela API. Uma falta na primeira linha não reduz o saldo da segunda. |
+| Quantidade no leitor | Na separação e na conferência, deixe o campo em 1 e leia `2*12345` para um produto de teste com código 12345 e fator 1. Depois leia o código sem prefixo. | A primeira leitura usa 2 e a segunda usa o campo Quantidade. Confira também o [fator de conversão](./contratos/conversao-unidade.md). |
+| F7 com linhas repetidas | Prepare duas linhas de 5 UN do mesmo produto com uma única falta de 2 UN e sem físico. Execute Separar tudo. | A quantidade física total passa a 8 UN e a marca de 2 UN permanece. |
+| Troca rápida de código | Valide um item, informe o motivo e selecione outro código antes do retorno da primeira consulta. | Confira se produto e saldo pertencem ao segundo item. A observação anterior deve desaparecer. |
+| Precisão e motivo | Reabra uma falta de 2,1234 com observação anterior e confirme sem alterar a quantidade. | O total mantém a quarta casa e nenhuma correção é enviada. A observação é preenchida se a API retornar o motivo. |
+| Registro pelo F9 | Em uma linha única de 10 com 7 físicas, valide o código, avance com Enter e confirme com a observação em branco. Depois informe o motivo e confirme. | O F9 sugere 3. O erro aparece no campo vazio. Após o sucesso há uma marca `QE` de 3 e o físico continua 7. |
+| Correção | Com o mesmo autor e estágio aberto, altere uma falta de 2 para 3 em uma linha com saldo suficiente. Preencha a observação. | O total passa a 3 na mesma ocorrência. Uma nova consulta confirma o valor. |
+| Migração ausente | Em uma base de teste que já devolva `[50090]` por migração ausente, consulte uma falta existente, leia a mensagem, pressione Esc e leia outro produto com saldo. | O modal fecha e o leitor volta a receber o código. A falta anterior permanece intacta. |
+| Cancelamento | Com o carrinho aberto, use a lixeira da marca `QE` e confirme. | A marca desaparece após a releitura e a quantidade física permanece igual. |
+| F12 do carrinho | Salve um carrinho com 7 físicas e 3 de falta para demanda 10. | O fechamento preserva a marca e as 7 unidades físicas. |
+| F12 do documento | Com todos os carrinhos fechados, finalize na tela principal. Compare com uma nova consulta do cabeçalho. | A tela acompanha a situação persistida. Se vier `SEPARANDO`, o documento permanece aberto. A criação de conferência cabe ao servidor. |
+
+Os testes automatizados cobrem partes desses fluxos com dados simulados. Para registrar o resultado manual, anote o commit, a base, o documento, o item, o evento e a mensagem recebida. Em caso de resposta perdida, [reconcilie o estado](./contratos/consulta-socket.md#recuperação-da-conexão-e-gravação-incerta) antes de tentar novamente.

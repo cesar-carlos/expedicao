@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:number_text_input_formatter/number_text_input_formatter.dart';
 
 class QuantityWidget extends StatelessWidget {
+  final int casasDecimais;
   final bool viewMode;
   final TextInputAction textInputAction;
 
@@ -12,6 +13,7 @@ class QuantityWidget extends StatelessWidget {
 
   const QuantityWidget({
     super.key,
+    this.casasDecimais = 3,
     required this.viewMode,
     required this.qtdController,
     required this.qtdFocusNode,
@@ -39,7 +41,7 @@ class QuantityWidget extends StatelessWidget {
         inputFormatters: [
           NumberTextInputFormatter(
             integerDigits: 10,
-            decimalDigits: 3,
+            decimalDigits: casasDecimais,
             decimalSeparator: ',',
             groupDigits: 3,
             groupSeparator: '.',

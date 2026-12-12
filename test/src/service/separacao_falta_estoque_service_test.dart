@@ -13,6 +13,7 @@ class _FakeRepo extends SeparacaoFaltaRepository {
   _FakeRepo() : super(socket: null);
 
   Object? erro;
+  String? operacaoResposta;
   ExpedicaoSeparacaoFaltaRegistroModel? ultimo;
   ExpedicaoSeparacaoFaltaCorrecaoModel? ultimaCorrecao;
   QueryBuilder? ultimaConsulta;
@@ -48,7 +49,7 @@ class _FakeRepo extends SeparacaoFaltaRepository {
       codEmpresa: comando.codEmpresa,
       codSepararEstoque: comando.codSepararEstoque,
       item: comando.item,
-      operacao: comando.operacao,
+      operacao: operacaoResposta ?? comando.operacao,
       falta: comando.total,
     );
   }
@@ -160,6 +161,28 @@ void main() {
       itemCarrinhoPercurso: itemCarrinhoPercurso,
     );
   }
+
+  test('rejeita contexto de outro item', () async {
+    await expectLater(
+      service.consultar(
+        codEmpresa: 1,
+        codSepararEstoque: 2,
+        item: '2',
+        codUsuario: 4,
+      ),
+      throwsA(isA<AppError>()),
+    );
+  });
+
+  test(
+    'resposta de outra operação não confirma a gravação nem descarta UUID',
+    () async {
+      repo.operacaoResposta = uuids.last;
+      await expectLater(registrar(), throwsA(isA<AppError>()));
+      repo.operacaoResposta = null;
+      expect((await registrar()).operacao, uuids.first);
+    },
+  );
 
   test('timeout reenvia o mesmo UUID', () async {
     repo.erro = AppError('[SQL-CONN] Falha de conexao com o banco.');
@@ -286,20 +309,26 @@ void main() {
     );
   }
 
-  test('correção usa destino da QE e reenvia o mesmo UUID no timeout', () async {
-    repo.erro = AppError('[SQL-CONN] Falha de conexao com o banco.');
-    await expectLater(corrigir(), throwsA(isA<AppError>()));
+  test(
+    'correção usa destino da QE e reenvia o mesmo UUID no timeout',
+    () async {
+      repo.erro = AppError('[SQL-CONN] Falha de conexao com o banco.');
+      await expectLater(corrigir(), throwsA(isA<AppError>()));
 
-    repo.erro = null;
-    final resultado = await corrigir();
+      repo.erro = null;
+      final resultado = await corrigir();
 
-    expect(resultado.operacao, '11111111-1111-1111-1111-111111111111');
-    expect(repo.ultimaCorrecao!.total, '5.0000');
-    expect(repo.ultimaCorrecao!.itemMarca, '00034');
-    expect(repo.ultimaCorrecao!.codCarrinho, 4);
-    expect(repo.ultimaCorrecao!.itemCarrinhoPercurso, '00003');
-    expect(repo.ultimaCorrecao!.ocorrencia, '10000000-0000-4000-8000-000000000001');
-  });
+      expect(resultado.operacao, '11111111-1111-1111-1111-111111111111');
+      expect(repo.ultimaCorrecao!.total, '5.0000');
+      expect(repo.ultimaCorrecao!.itemMarca, '00034');
+      expect(repo.ultimaCorrecao!.codCarrinho, 4);
+      expect(repo.ultimaCorrecao!.itemCarrinhoPercurso, '00003');
+      expect(
+        repo.ultimaCorrecao!.ocorrencia,
+        '10000000-0000-4000-8000-000000000001',
+      );
+    },
+  );
 
   test('[50092] da correção descarta o UUID', () async {
     repo.erro = AppError('[50092] Estado alterado; recarregue a linha.');

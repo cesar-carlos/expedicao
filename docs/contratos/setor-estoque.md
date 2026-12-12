@@ -96,3 +96,7 @@ Páginas: [Separação](../separacao/separacao_estoque_documentation.md). Confer
 6. Conferência, usuário **sem** setor (`null` ou `0`): bipar qualquer setor.
 7. Item **sem** setor (`null` ou `0`), usuário setorizado (os dois fluxos): bipar e operar. Registrar falta também não recorta.
 8. Separar tudo / conferir tudo: hoje **não** recusa item de outro setor.
+
+## Diagnóstico no desktop
+
+Procure por `[SETOR]` no log. `AppSetorLog` registra os argumentos do processo, compara os setores com os dados da consulta do usuário na inicialização e resume os itens da grade de separação. `DIVERGE_ESTOQUE` e `DIVERGE_CONFERENCIA` indicam diferenças entre as duas fontes. Confira o setor do processo antes de investigar o cadastro do produto. O registro de diagnóstico não altera permissões. Oculte os dados do operador ao compartilhar o log.

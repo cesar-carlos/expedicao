@@ -1,8 +1,16 @@
 # Separar tudo e conferir tudo: saldo, linhas e unidades
 
-Revisão estática em 2026-11-13. Código lido, sem executar aplicativo, API, SQL ou testes reais. Este documento distingue comportamento atual, defeitos encontrados e proposta de correção; não registra uma correção já implementada.
+## F7 da separação em 12/12/2026
 
-## Caminho atual
+O serviço lê as linhas pedidas e os itens de todos os carrinhos do documento. Agrupa por produto e unidade, soma as demandas e abate uma vez os registros ativos, incluindo as marcas `QE`. Ignora `CA`. Para cada saldo positivo gera um `SP` no estágio atual. O cálculo usa inteiros com escala de quatro casas decimais. Após o lote, a tela relê a distribuição da API.
+
+Exemplo: duas linhas de 5 UN e uma marca de 2 UN resultam em 8 UN físicas a separar. Outra linha do produto em CX tem saldo independente. O lote mantém o escopo de setor anterior. As consultas e a gravação continuam sujeitas a alterações concorrentes no servidor.
+
+## Histórico da revisão de 13/11/2026
+
+O levantamento abaixo descreve o comportamento anterior. Os achados sobre abatimento repetido, mistura de unidades e atualização local da primeira linha foram corrigidos no F7 da separação. A conferência mantém o fluxo anterior.
+
+## Caminho analisado em novembro
 
 | Etapa | Separar tudo | Conferir tudo |
 | --- | --- | --- |

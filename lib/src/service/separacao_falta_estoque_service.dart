@@ -56,8 +56,8 @@ class SeparacaoFaltaEstoqueService {
     required String item,
     required int codUsuario,
     int? codSetorEstoque,
-  }) {
-    return _repository.consultar(
+  }) async {
+    final contexto = await _repository.consultar(
       _whereContexto(
         codEmpresa: codEmpresa,
         codSepararEstoque: codSepararEstoque,
@@ -66,6 +66,38 @@ class SeparacaoFaltaEstoqueService {
         codSetorEstoque: codSetorEstoque,
       ),
     );
+    if (contexto.codEmpresa != codEmpresa ||
+        contexto.codSepararEstoque != codSepararEstoque ||
+        !AppHelper.sameGridItem(contexto.item, item) ||
+        contexto.revisao.trim().isEmpty) {
+      throw AppError(
+        '[INVALID_PAYLOAD] Contexto da falta não corresponde à linha pedida.',
+      );
+    }
+    return contexto;
+  }
+
+  void _validarResposta(
+    ExpedicaoSeparacaoFaltaRegistroResultadoModel resposta, {
+    required int empresa,
+    required int documento,
+    required String item,
+    required String operacao,
+    required String total,
+    String? ocorrencia,
+  }) {
+    if (resposta.codEmpresa != empresa ||
+        resposta.codSepararEstoque != documento ||
+        !AppHelper.sameGridItem(resposta.item, item) ||
+        resposta.operacao.toLowerCase() != operacao.toLowerCase() ||
+        resposta.ocorrencia.trim().isEmpty ||
+        (ocorrencia != null &&
+            resposta.ocorrencia.toLowerCase() != ocorrencia.toLowerCase()) ||
+        FaltaEstoqueQuantidade.paraContrato(resposta.falta) != total) {
+      throw AppError(
+        '[INVALID_PAYLOAD] Resposta divergente. Releia o documento antes de repetir a operação.',
+      );
+    }
   }
 
   Future<ExpedicaoSeparacaoFaltaCorrecaoContextoModel> consultarCorrecao({
@@ -162,8 +194,8 @@ class SeparacaoFaltaEstoqueService {
       codCarrinhoPercurso: codCarrinhoPercurso,
       itemCarrinhoPercurso: itemEstagio,
     );
-    final operacao = _operacaoEmTransito != null &&
-            _conteudoEmTransito == conteudo
+    final operacao =
+        _operacaoEmTransito != null && _conteudoEmTransito == conteudo
         ? _operacaoEmTransito!
         : _novaOperacao();
     _operacaoEmTransito = operacao;
@@ -186,6 +218,14 @@ class SeparacaoFaltaEstoqueService {
           codSetorEstoqueUsuario: conteudo.codSetorEstoqueUsuario,
           sessionId: _sessaoOperador(),
         ),
+      );
+      _validarResposta(
+        resultado,
+        empresa: contexto.codEmpresa,
+        documento: contexto.codSepararEstoque,
+        item: conteudo.item,
+        operacao: operacao,
+        total: conteudo.total,
       );
       _operacaoEmTransito = null;
       _conteudoEmTransito = null;
@@ -256,8 +296,8 @@ class SeparacaoFaltaEstoqueService {
       codCarrinhoPercurso: contexto.codCarrinhoPercurso,
       itemCarrinhoPercurso: contexto.itemCarrinhoPercurso,
     );
-    final operacao = _correcaoEmTransito != null &&
-            _conteudoCorrecaoEmTransito == conteudo
+    final operacao =
+        _correcaoEmTransito != null && _conteudoCorrecaoEmTransito == conteudo
         ? _correcaoEmTransito!
         : _novaOperacao();
     _correcaoEmTransito = operacao;
@@ -282,6 +322,15 @@ class SeparacaoFaltaEstoqueService {
           codSetorEstoqueUsuario: conteudo.codSetorEstoqueUsuario,
           sessionId: _sessaoOperador(),
         ),
+      );
+      _validarResposta(
+        resultado,
+        empresa: contexto.codEmpresa,
+        documento: contexto.codSepararEstoque,
+        item: conteudo.item,
+        operacao: operacao,
+        total: conteudo.total,
+        ocorrencia: conteudo.ocorrencia,
       );
       _correcaoEmTransito = null;
       _conteudoCorrecaoEmTransito = null;

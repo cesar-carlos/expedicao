@@ -17,6 +17,33 @@ void main() {
       );
     }
 
+    test('F7 abate QE uma vez e mantém unidades independentes', () {
+      final saldo = SeparacaoCarrinhoValidacao.pendentesParaSepararTudo(
+        pedido: [
+          item(quantidade: 5),
+          item(quantidade: 5),
+          item(unidade: 'CX', quantidade: 3),
+        ],
+        ativos: [
+          item(quantidade: 2),
+          item(unidade: 'CX'),
+        ],
+      );
+      expect(saldo, [item(quantidade: 8), item(unidade: 'CX', quantidade: 2)]);
+    });
+    test('F7 não reinsere saldo coberto por físico e falta', () {
+      expect(
+        SeparacaoCarrinhoValidacao.pendentesParaSepararTudo(
+          pedido: [item(quantidade: 0.3), item(produto: 2, quantidade: 2.0001)],
+          ativos: [
+            item(quantidade: 0.1),
+            item(quantidade: 0.2),
+            item(produto: 2, quantidade: 2),
+          ],
+        ),
+        [item(produto: 2, quantidade: 0.0001)],
+      );
+    });
     test('aceita quando a quantidade separada não excede o pedido', () {
       final valido = SeparacaoCarrinhoValidacao.quantidadeDentroDoPedido(
         separados: [item(quantidade: 5)],
