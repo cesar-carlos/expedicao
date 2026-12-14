@@ -22,24 +22,46 @@ typedef CarrinhoRecoveryItem = ({
 
 class CarrinhoRecoveryValidation {
   static Future<void> assertLatestStage(
-    ExpedicaoCarrinhoPercursoEstagioModel stage,
-  ) async {
-    final history = await CarrinhoPercursoEstagioRepository().select(
-      QueryBuilder()
-          .equals('CodEmpresa', stage.codEmpresa)
-          .equals('CodCarrinho', stage.codCarrinho)
-          .allRows(orderField: 'CodCarrinhoPercurso', thenBy: ['Item']),
-    );
-    final current = _latestStages(history)[stage.codCarrinho];
-    if (current == null ||
-        current.codCarrinhoPercurso != stage.codCarrinhoPercurso ||
-        !AppHelper.sameGridItem(current.item, stage.item) ||
-        current.origem != stage.origem ||
-        current.codOrigem != stage.codOrigem) {
-      Get.find<AppSocketConfig>().recovery.invalidate();
-      throw AppError(
-        'O carrinho já mudou de estágio ou documento. Recarregue os dados; esta ação não pode alterar seu cadastro atual.',
+    ExpedicaoCarrinhoPercursoEstagioModel stage, {
+    String? situacao,
+  }) async {
+    Future<ExpedicaoCarrinhoPercursoEstagioModel?> consultar() async {
+      final history = await CarrinhoPercursoEstagioRepository().select(
+        QueryBuilder()
+            .equals('CodEmpresa', stage.codEmpresa)
+            .equals('CodCarrinho', stage.codCarrinho)
+            .allRows(orderField: 'CodCarrinhoPercurso', thenBy: ['Item']),
       );
+      return _latestStages(history)[stage.codCarrinho];
+    }
+
+    bool confere(ExpedicaoCarrinhoPercursoEstagioModel? atual) =>
+        atual != null &&
+        atual.codEmpresa == stage.codEmpresa &&
+        atual.codCarrinhoPercurso == stage.codCarrinhoPercurso &&
+        AppHelper.sameGridItem(atual.item, stage.item) &&
+        atual.origem == stage.origem &&
+        atual.codOrigem == stage.codOrigem &&
+        (situacao == null ||
+            (atual.situacao == situacao &&
+                atual.codPercursoEstagio == stage.codPercursoEstagio &&
+                atual.codUsuarioInicio == stage.codUsuarioInicio));
+
+    try {
+      final primeiro = await consultar();
+      if (confere(primeiro)) return;
+      // Repete somente a leitura. Nunca refaz uma gravacao.
+      final atual = await consultar();
+      if (confere(atual)) return;
+      final encontrado = atual == null
+          ? 'sem histórico'
+          : '${atual.origem} ${atual.codOrigem}, percurso ${atual.codCarrinhoPercurso}/${atual.item}, ${atual.situacao}, operador ${atual.codUsuarioInicio}';
+      throw AppError(
+        '[50092] Carrinho ${stage.codCarrinho}. Esperado ${stage.origem} ${stage.codOrigem}, percurso ${stage.codCarrinhoPercurso}/${stage.item}, ${situacao ?? stage.situacao}, operador ${stage.codUsuarioInicio}. Encontrado $encontrado. Recarregue os dados.',
+      );
+    } on AppError {
+      Get.find<AppSocketConfig>().recovery.invalidate();
+      rethrow;
     }
   }
 
@@ -47,6 +69,7 @@ class CarrinhoRecoveryValidation {
     required int codEmpresa,
     required int codDocumento,
     required bool conferencia,
+    int? carrinhoEmAbertura,
   }) async {
     final stages = await CarrinhoPercursoEstagioRepository().select(
       QueryBuilder()
@@ -113,7 +136,10 @@ class CarrinhoRecoveryValidation {
         );
       }
     }
-    final carts = stages.map((stage) => stage.codCarrinho).toSet().toList();
+    final carts = {
+      ...stages.map((stage) => stage.codCarrinho),
+      ?carrinhoEmAbertura,
+    }.toList();
     for (var offset = 0; offset < carts.length; offset += 200) {
       final chunk = carts.skip(offset).take(200).toList();
       final history = await CarrinhoPercursoEstagioRepository().select(
@@ -128,6 +154,25 @@ class CarrinhoRecoveryValidation {
             .inList('CodCarrinho', chunk)
             .allRows(orderField: 'CodCarrinho'),
       );
+      if (carrinhoEmAbertura != null && chunk.contains(carrinhoEmAbertura)) {
+        final registro = registrations.where(
+          (c) => c.codCarrinho == carrinhoEmAbertura,
+        );
+        final ultimo = _latestStages(history)[carrinhoEmAbertura];
+        if (registro.length != 1 ||
+            (registro.single.situacao != 'LIBERADO' && ultimo == null)) {
+          throw AppError(
+            'Carrinho $carrinhoEmAbertura sem cadastro ou estágio compatível. Confira a reserva no servidor.',
+          );
+        }
+        if (ultimo != null) {
+          validateCadastro(
+            documentStages: [ultimo],
+            history: history,
+            registrations: {carrinhoEmAbertura: registro.single.situacao},
+          );
+        }
+      }
       validateCadastro(
         documentStages: stages.where(
           (stage) => chunk.contains(stage.codCarrinho),
@@ -236,7 +281,7 @@ class CarrinhoRecoveryValidation {
         allowed = switch (stage.situacao) {
           'SEPARANDO' ||
           'EM SEPARACAO' ||
-          'EM ANDAMENTO' => {'EM SEPARACAO', 'SEPARANDO'},
+          'EM ANDAMENTO' => {'EM SEPARACAO', 'SEPARANDO', 'EM USO'},
           'SEPARADO' => {'SEPARADO', 'LIBERADO'},
           'CANCELADA' || 'AGRUPADO' => {'LIBERADO'},
           _ => null,
@@ -265,24 +310,77 @@ class CarrinhoRecoveryValidation {
     }
   }
 
+  static DateTime _inicio(ExpedicaoCarrinhoPercursoEstagioModel stage) {
+    final partes = stage.horaInicio
+        .trim()
+        .split(':')
+        .map(int.tryParse)
+        .toList();
+    if (partes.length == 2) partes.add(0);
+    if (partes.length != 3 ||
+        partes.any((v) => v == null || v < 0 || v > 59) ||
+        partes.first! > 23 ||
+        (int.tryParse(stage.item) ?? 0) <= 0) {
+      throw AppError(
+        '[50092] Horário ou item inválido no histórico do carrinho ${stage.codCarrinho}.',
+      );
+    }
+    final d = stage.dataInicio;
+    return DateTime.utc(
+      d.year,
+      d.month,
+      d.day,
+      partes[0]!,
+      partes[1]!,
+      partes[2]!,
+    );
+  }
+
+  static void ordenarHistorico(
+    List<ExpedicaoCarrinhoPercursoEstagioModel> rows, {
+    bool apenasUltimo = false,
+  }) {
+    final inicio = {for (final r in rows) r: _inicio(r)};
+    rows.sort((a, b) {
+      final tempo = inicio[a]!.compareTo(inicio[b]!);
+      if (tempo != 0) return tempo;
+      final percurso = a.codCarrinhoPercurso.compareTo(b.codCarrinhoPercurso);
+      return percurso != 0
+          ? percurso
+          : int.parse(a.item).compareTo(int.parse(b.item));
+    });
+    final verificados = <int>{};
+    final anterior = <int, ExpedicaoCarrinhoPercursoEstagioModel>{};
+    for (final r in rows.reversed) {
+      final outro = anterior[r.codCarrinho];
+      if (apenasUltimo && outro != null && inicio[outro] != inicio[r]) {
+        verificados.add(r.codCarrinho);
+      }
+      if (outro != null && _isOpen(r.situacao)) {
+        throw AppError(
+          '[50092] Carrinho ${r.codCarrinho} com estágio aberto anterior ao último uso. Confira o histórico.',
+        );
+      }
+      if (!verificados.contains(r.codCarrinho) &&
+          outro != null &&
+          inicio[outro] == inicio[r] &&
+          outro.codCarrinhoPercurso != r.codCarrinhoPercurso) {
+        throw AppError(
+          '[50092] Percursos com o mesmo horário no carrinho ${r.codCarrinho}. Confira o histórico.',
+        );
+      }
+      anterior[r.codCarrinho] = r;
+    }
+  }
+
   static Map<int, ExpedicaoCarrinhoPercursoEstagioModel> _latestStages(
     Iterable<ExpedicaoCarrinhoPercursoEstagioModel> history,
   ) {
+    final rows = history.toList();
+    ordenarHistorico(rows, apenasUltimo: true);
     final latest = <int, ExpedicaoCarrinhoPercursoEstagioModel>{};
-    for (final stage in history) {
-      final sequence = int.tryParse(AppHelper.itemSequenceKey(stage.item));
-      if (sequence == null) {
-        throw AppError(
-          'Não foi possível ordenar o histórico do carrinho ${stage.codCarrinho}.',
-        );
-      }
-      final previous = latest[stage.codCarrinho];
-      if (previous == null ||
-          stage.codCarrinhoPercurso > previous.codCarrinhoPercurso ||
-          (stage.codCarrinhoPercurso == previous.codCarrinhoPercurso &&
-              sequence > int.parse(AppHelper.itemSequenceKey(previous.item)))) {
-        latest[stage.codCarrinho] = stage;
-      }
+    for (final stage in rows) {
+      latest[stage.codCarrinho] = stage;
     }
     return latest;
   }

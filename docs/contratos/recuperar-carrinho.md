@@ -65,7 +65,7 @@ Permite só se:
 
 ## O que entra na cópia (`addRecuperados`)
 
-O serviço relê histórico completo, cadastro, documento, pedido e itens. O destino deve ser o estágio mais recente do mesmo carrinho, aberto (`SEPARANDO`/`EM SEPARACAO`), e a origem deve ser o imediatamente anterior, `CANCELADA`, `SE`, do mesmo documento. Percurso e `Item` são ordenados numericamente. Uma origem vazia ou com qualquer item diferente de `CA` bloqueia a cópia inteira: isso indica cancelamento incompleto. A lista recebida identifica a origem; quantidades e situações são obtidas novamente do servidor.
+O serviço relê histórico completo, cadastro, documento, pedido e itens. O destino deve ser o estágio mais recente do mesmo carrinho, aberto (`SEPARANDO`/`EM SEPARACAO`), e a origem deve ser o imediatamente anterior, `CANCELADA`, `SE`, do mesmo documento. O `OrderBy` estabiliza a paginação. A ordem de uso vem de `DataInicio` e `HoraInicio`. O desempate por `Item` numérico só vale no mesmo percurso. Empate ambíguo entre percursos impede a cópia. Uma origem vazia ou com qualquer item diferente de `CA` bloqueia a cópia inteira: isso indica cancelamento incompleto. A lista recebida identifica a origem; quantidades e situações são obtidas novamente do servidor.
 
 Para cada combinação de produto + unidade da origem:
 
@@ -126,7 +126,7 @@ As duas suítes `separacao_recuperacao_service_test.dart` e `separacao_recuperac
 
 A configuração de pacotes estava desatualizada em relação ao SDK instalado. `flutter pub get --offline` resolveu a incompatibilidade usando o cache local; o lockfile passou a incluir `listen 1.0.1` e `test_api 0.7.14`, exigidos pelo Flutter instalado, antes da execução bem-sucedida.
 
-Complemento de cobertura: adicionados 19 casos isolados, totalizando 33 testes aprovados nas duas suítes. As seis permutações de três estágios verificam a ordenação por percurso e Item numéricos (inclusive `00009`/`10` e percurso antigo com Item maior), tanto no serviço de listagem quanto na cópia. A reutilização em outro documento é recusada em qualquer posição da resposta, no mesmo percurso ou em um percurso posterior, sem emitir INSERT/UPDATE/DELETE. Outra tentativa após recuperação bem-sucedida relê o histórico e detecta reutilização posterior. Isso verifica a decisão local com Socket em memória; não garante exclusão mútua entre coletores no servidor.
+Cobertura histórica anterior à ordenação por horário (13/11/2026) — adicionados 19 casos isolados, totalizando 33 testes aprovados nas duas suítes. As seis permutações de três estágios verificam a ordenação por percurso e Item numéricos (inclusive `00009`/`10` e percurso antigo com Item maior), tanto no serviço de listagem quanto na cópia. A reutilização em outro documento é recusada em qualquer posição da resposta, no mesmo percurso ou em um percurso posterior, sem emitir INSERT/UPDATE/DELETE. Outra tentativa após recuperação bem-sucedida relê o histórico e detecta reutilização posterior. Isso verifica a decisão local com Socket em memória; não garante exclusão mútua entre coletores no servidor.
 
 ## Roteiro manual (não executado nesta revisão)
 

@@ -241,8 +241,8 @@ class ExpedicaSeparacaoItemConsultaModel {
   }) {
     if (this.codEmpresa != codEmpresa) return false;
     if (this.codCarrinhoPercurso != codCarrinhoPercurso) return false;
-    if (AppHelper.sameGridItem(itemCarrinhoPercurso, item)) {
-      return true;
+    if (itemCarrinhoPercurso.isNotEmpty && itemCarrinhoPercurso != '0') {
+      return AppHelper.sameGridItem(itemCarrinhoPercurso, item);
     }
     return this.codCarrinho > 0 && this.codCarrinho == codCarrinho;
   }

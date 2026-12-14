@@ -30,13 +30,19 @@ Map<String, dynamic> _json({Object? itemCarrinhoPercurso = '00007'}) {
 }
 
 void main() {
-  test('fromJson aceita ItemCarrinhoPercurso numérico e compara com o estágio', () {
-    final linha = ExpedicaSeparacaoItemConsultaModel.fromJson(
-      _json(itemCarrinhoPercurso: 7),
-    );
-    expect(linha.itemCarrinhoPercurso, '7');
-    expect(AppHelper.sameGridItem(linha.itemCarrinhoPercurso, '00007'), isTrue);
-  });
+  test(
+    'fromJson aceita ItemCarrinhoPercurso numérico e compara com o estágio',
+    () {
+      final linha = ExpedicaSeparacaoItemConsultaModel.fromJson(
+        _json(itemCarrinhoPercurso: 7),
+      );
+      expect(linha.itemCarrinhoPercurso, '7');
+      expect(
+        AppHelper.sameGridItem(linha.itemCarrinhoPercurso, '00007'),
+        isTrue,
+      );
+    },
+  );
 
   test('fromJson aceita ItemCarrinhoPercurso já formatado', () {
     final linha = ExpedicaSeparacaoItemConsultaModel.fromJson(_json());
@@ -62,6 +68,19 @@ void main() {
         codCarrinho: 6,
       ),
       isTrue,
+    );
+  });
+
+  test('não mistura estágios do mesmo carrinho e percurso', () {
+    final linha = ExpedicaSeparacaoItemConsultaModel.fromJson(_json());
+    expect(
+      linha.pertenceAoEstagio(
+        codEmpresa: 1,
+        codCarrinhoPercurso: 100,
+        item: '00008',
+        codCarrinho: 7,
+      ),
+      isFalse,
     );
   });
 

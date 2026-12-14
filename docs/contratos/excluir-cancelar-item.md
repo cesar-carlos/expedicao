@@ -98,6 +98,6 @@ Excluir/cancelar item entre linhas repetidas; UN/CX e frações; saldo em outro 
 
 - `lib/src/pages/separacao/separacao_controller.dart::_onRemoveItemSeparacaoGrid` e `lib/src/pages/conferencia/conferencia_controller.dart::_onRemoveItemConferenciaGrid`.
 - `lib/src/service/{separacao,conferencia}_{remover,cancelar}_item_service.dart`, `lib/src/app/app_socket_config.dart` e `socket_mutation_operation.dart`.
-- Servidor `D:\Developer\Node\data7-api-pix Campo`: handlers `src/socket/{separacao,conferencia}.item/`, repositórios e SQL `src/sql/expedicao/expedicao.item.{separacao,conferencia}.{delete,update}.sql`.
+- Servidor `D:\Developer\Node\expedicao-server`: handlers `src/socket/{separacao,conferencia}.item/`, repositórios e SQL `src/sql/expedicao/expedicao.item.{separacao,conferencia}.{delete,update}.sql`.
 
 Relacionados: [reconferir tudo](./reconferir-tudo.md), [recuperar carrinho](./recuperar-carrinho.md), [setor](./setor-estoque.md), [concorrência](./concorrencia-idempotencia.md).

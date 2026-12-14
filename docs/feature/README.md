@@ -4,7 +4,7 @@ Pasta de **plano e orientação** para implementações deste desktop (`app_expe
 
 Presença de pasta aqui **não** significa tela, botão ou rota no app. Separar: planejado neste coletor, implementado no código, liberado pelo servidor, distribuído ao cliente.
 
-Fonte no servidor: `D:\Developer\Node\data7-api-pix Campo\docs\feature`. Contratos HTTP/Socket dos clientes ficam lá em `docs/http/` e `docs/socket/`.
+Fonte no servidor: `D:\Developer\Node\expedicao-server\docs\feature`. Contratos HTTP/Socket dos clientes ficam lá em `docs/http/` e `docs/socket/`.
 
 ## Comece aqui
 

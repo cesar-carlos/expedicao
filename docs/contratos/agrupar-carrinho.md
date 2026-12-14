@@ -155,7 +155,7 @@ As regras de interface (situação do documento, modo de visualização, atalhos
 
 ### Reutilização e dados antigos na tela
 
-Antes da primeira gravação, o serviço relê as linhas exatas da origem e do destino, o cadastro e o estágio. Ambos precisam continuar no último uso encontrado no histórico completo do carrinho, incluindo cancelados, ordenado por percurso e `Item` numérico. Uma origem reutilizada e depois liberada novamente continua sendo recusada, mesmo que seu cadastro esteja `LIBERADO`; um destino reutilizado também impede a ação.
+Antes da primeira gravação, o serviço relê as linhas exatas da origem e do destino, o cadastro e o estágio. Ambos precisam continuar no último uso encontrado no histórico completo do carrinho, incluindo cancelados, ordenado por data e hora de início, com desempate por `Item` numérico no mesmo percurso. Uma origem reutilizada e depois liberada novamente continua sendo recusada, mesmo que seu cadastro esteja `LIBERADO`; um destino reutilizado também impede a ação.
 
 Para agrupar, os cadastros de origem e destino precisam estar `CONFERIDO`, os estágios precisam estar `CONFERIDO` e a origem não pode ter vínculo ativo. Para desagrupar, a origem precisa estar `AGRUPADO`, com cadastro `LIBERADO`; destino permanece `CONFERIDO`. Se o vínculo mudou desde a seleção da linha, a tentativa é recusada antes das gravações.
 

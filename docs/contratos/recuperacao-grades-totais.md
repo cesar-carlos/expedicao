@@ -89,4 +89,4 @@ Adicionar casos isolados para: total antigo com zero itens; total menor que o f�
 
 `lib/src/app/socket_recovery.dart`, `app_socket_config.dart`, `lib/src/repository/socket_event_repository.dart`, `lib/src/service/carrinho_recovery_validation.dart`, controllers `SepararController`, `ConferirController`, `SeparacaoController` e `ConferenciaController`; `test/src/app/socket_recovery_test.dart`.
 
-Servidor `D:\Developer\Node\data7-api-pix Campo`: `src/sql/expedicao/expedicao.item.separar.consulta.sql` e `expedicao.item.conferir.consulta.sql`. Relacionados: [erros após gravação](./erros-pos-gravacao.md), [reconferir tudo](./reconferir-tudo.md), [lotes](./separar-conferir-tudo.md), [concorrência](./concorrencia-idempotencia.md).
+Servidor `D:\Developer\Node\expedicao-server`: `src/sql/expedicao/expedicao.item.separar.consulta.sql` e `expedicao.item.conferir.consulta.sql`. Relacionados: [erros após gravação](./erros-pos-gravacao.md), [reconferir tudo](./reconferir-tudo.md), [lotes](./separar-conferir-tudo.md), [concorrência](./concorrencia-idempotencia.md).

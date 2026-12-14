@@ -1,6 +1,6 @@
 # Dois coletores: concorrência, transações e idempotência
 
-Revisão estática em 2026-11-13. Fontes: este app, `D:\Developer\Node\data7-api-pix Campo\src` e `docs`, e scripts em `D:\Developer\Data7\Expedicao\Expedicao Correcoes`. Sem acesso a API, SQL Server ou executáveis do coletor. Um script local não comprova sua instalação nem o isolamento/índices da base em execução.
+Revisão estática em 2026-11-13. Fontes: este app, `D:\Developer\Node\expedicao-server\src` e `docs`, e scripts em `D:\Developer\Data7\Expedicao\Expedicao Correcoes`. Sem acesso a API, SQL Server ou executáveis do coletor. Um script local não comprova sua instalação nem o isolamento/índices da base em execução.
 
 **O contrato atual não oferece execução única de mutações entre coletores.** O desktop reduz repetições locais e reconcilia falhas incertas; não reserva saldo ou carrinho no servidor. Não enviar `transacao: true` ou chave de idempotência como se já fossem suportados.
 

@@ -4,6 +4,8 @@ Para integrar o desktop à API, comece pelos [contratos](./contratos/README.md).
 
 ## Antes de atualizar os coletores
 
+**Esta revisão exige a API com [F12 transacional](./contratos/salvamento-carrinho.md)**. Verifique a presença de `separacao.carrinho.salvar` e dos arquivos SQL de execução na distribuição posterior à 1.1.40. A versão indicada no manifesto sozinha não comprova compatibilidade.
+
 Instale primeiro o **servidor 1.1.40** ou uma versão compatível. O desktop 1.2.11+21 usa `separacao.carrinho.cancelar` mesmo quando o carrinho está sem faltas. A API 1.1.39 não oferece esse evento. Confira a [base atendida](./feature/falta-estoque/README.md#compatibilidade-do-f9-por-base).
 
 O **F9 está habilitado no desktop** desde 1.2.10+20. Abra um carrinho em edição com a separação em andamento. A API valida a operação. No coletor móvel `exp`, o recurso ainda requer modo debug ou `--dart-define=FALTA_ESTOQUE_TESTE=true`. Consulte o [teste com os dois coletores](./validacao-windows.md#teste-com-os-dois-coletores).
@@ -16,7 +18,7 @@ O **F9 está habilitado no desktop** desde 1.2.10+20. Abra um carrinho em ediç�
 | Conferir produtos e agrupar carrinhos | [Conferência](./conferencia/README.md) e [agrupamento](./contratos/agrupar-carrinho.md) |
 | Usar `5*codigo`, converter unidades ou entender produtos repetidos | [Leitor e conversão](./contratos/conversao-unidade.md) |
 | Registrar, corrigir ou cancelar uma falta | [F9 e compatibilidade por base](./feature/falta-estoque/README.md) e [regras de negócio](./feature/falta-estoque/regras.md) |
-| Cancelar o carrinho inteiro | [Confirmação, versões e releitura](./feature/falta-estoque/implementacao.md#cancelamento-com-controle-de-versão) |
+| Cancelar o carrinho inteiro | [Condições, recusa por percurso fechado e auditoria](./contratos/cancelamento-carrinho.md) |
 | Gerar e validar uma versão de teste | [Build Windows e roteiro de validação](./validacao-windows.md) |
 | Investigar uma recusa | [Erros](./contratos/erros.md), [setor](./contratos/setor-estoque.md) e [chave de item](./contratos/item-chave.md) |
 | Retomar após queda ou resposta perdida | [Recuperação de conexão e gravação incerta](./contratos/consulta-socket.md#recuperação-da-conexão-e-gravação-incerta) |
@@ -30,7 +32,7 @@ Após a reconexão, o coletor recarrega o documento ativo e o carrinho aberto. S
 
 ## Fontes do servidor
 
-Na pasta `D:\Developer\Node\data7-api-pix Campo\docs`, consulte:
+Na pasta `D:\Developer\Node\expedicao-server\docs`, consulte:
 
 - `comunicacao.md`, `contratos/`, `socket/listen.md` e `socket/protecoes-cliente.md` para transporte e eventos.
 - `expedicao/regras.md`, `expedicao/situacoes.md` e `expedicao/erros.md` para regras e diagnóstico.

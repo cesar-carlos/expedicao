@@ -1,3 +1,4 @@
+import 'carrinho_recovery_validation.dart';
 import 'socket_mutation_action.dart';
 import 'separacao_carrinho_validacao.dart';
 import '../repository/expedicao_carrinho_percurso/carrinho_percurso_estagio_repository.dart';
@@ -229,14 +230,7 @@ class SeparacaoAdicionarItemService {
               .equals('CodCarrinho', destino.codCarrinho)
               .allRows(),
         );
-        history.sort((a, b) {
-          final percurso = a.codCarrinhoPercurso.compareTo(
-            b.codCarrinhoPercurso,
-          );
-          return percurso != 0
-              ? percurso
-              : int.parse(a.item).compareTo(int.parse(b.item));
-        });
+        CarrinhoRecoveryValidation.ordenarHistorico(history);
         if (history.length < 2) {
           throw AppError('Histórico insuficiente para recuperar itens.');
         }

@@ -1,3 +1,5 @@
+import 'carrinho_recovery_validation.dart';
+
 import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/carrinho_percurso_estagio_repository.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_model.dart';
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
@@ -16,12 +18,7 @@ class CarrinhoPercursoEstagioServices {
           thenBy: ['Item'],
         ),
       );
-      rows.sort((a, b) {
-        final percurso = a.codCarrinhoPercurso.compareTo(b.codCarrinhoPercurso);
-        return percurso != 0
-            ? percurso
-            : int.parse(a.item).compareTo(int.parse(b.item));
-      });
+      CarrinhoRecoveryValidation.ordenarHistorico(rows);
       return rows;
     } catch (e) {
       throw AppError.fromUnknown(e);

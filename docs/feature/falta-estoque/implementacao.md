@@ -100,7 +100,7 @@ Erros na UI: `AppError.display` / `MessageDialogView.showError`. `[50092]` recar
 8. Converter `SEPARADO PARCIAL` / `PENDENCIA ESTOQUE` em `SEPARADO` / `CONFERIDO`.
 9. Inserir scan das unidades faltantes para “fechar” a conferência.
 10. Usar `POST /scans` para quantidade faltante.
-11. Filtrar `QE` no F12 do lote `FN` para “ajudar”; o servidor preserva.
+11. Omitir `QE` no [F12 transacional](../../contratos/salvamento-carrinho.md) ou convertê-la em `FN`.
 12. Inventar `separacao.falta.delete` ou mandar `CA` na `QE` para “limpar” a falta. Exclusão = lixeira (`separacao.item.delete`) com o carrinho aberto; o servidor faz `DELETE`.
 13. Subtrair a quantidade da `QE` de `quantidadeSeparacao` da demanda ao excluir: a marca **não** entra no físico. A grade é recarregada do servidor.
 14. Usar `separacao.item.update` ou `separacao.falta.registro` para mudar quantidade de falta ativa. Correção = `separacao.falta.correcao.*`. Total zero não é correção.

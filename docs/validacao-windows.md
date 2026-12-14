@@ -2,7 +2,9 @@
 
 ## Preparar o ambiente
 
-Use o Flutter com suporte a Windows e um Dart compatível com o [pubspec.yaml](../pubspec.yaml). Na raiz do projeto, registre a revisão e as versões usadas. Commits diferentes podem manter o número `1.2.8+18`.
+Para o [F12 do carrinho](./contratos/salvamento-carrinho.md), teste com um servidor que já inclua a implementação posterior à 1.1.40. Em duas sessões, dispute F12 com F12, cancelamento e alteração de quantidade. Simule perda de resposta após commit e erro na trigger. Confira as quantidades físicas, a preservação da QE, a ausência de gravações parciais e a atualização nas duas sessões.
+
+Use o Flutter com suporte a Windows e um Dart compatível com o [pubspec.yaml](../pubspec.yaml). Na raiz do projeto, registre a revisão e as versões usadas. Para o desktop `1.2.11+21`, confira `APP_VERSION=1.2.11` no `.env` antes de compilar.
 
 ```powershell
 git status --short --branch
@@ -20,7 +22,7 @@ flutter build windows --release --no-pub
 
 Execute `build\windows\x64\runner\Release\app_expedicao.exe`. Para testar em outra máquina, copie a pasta **Release inteira**, incluindo as DLLs e a pasta `data`. Identifique a cópia com versão e commit antes de gerar outra build na mesma pasta.
 
-Antes de compilar, confira se `APP_VERSION` no `.env` corresponde à versão do pubspec sem o número de build. Na versão distribuída, verifique se o botão **Registrar falta** e a tecla F9 abrem o modal no carrinho em edição. Em consulta ou com separação encerrada, a ação deve ficar bloqueada.
+Na versão distribuída, verifique se o botão **Registrar falta** e a tecla F9 abrem o modal no carrinho em edição. Em consulta ou com separação encerrada, a ação deve ficar bloqueada.
 
 ## Roteiro manual em homologação
 
@@ -43,15 +45,36 @@ Use documentos de teste independentes para os cenários que fecham carrinhos ou 
 | Resposta perdida | Interrompa a conexão após a confirmação da transação no banco. | Após reconectar, confira a situação real. Não há reenvio automático nem exclusões avulsas. |
 | Servidor anterior | Teste o cancelamento com uma API sem o novo evento. | O cliente avisa que não pôde confirmar e não envia operações legadas. |
 | API sem versão da quebra | Simule um contexto válido sem `VersaoQuebra`. | A lixeira informa a incompatibilidade sem enviar exclusão. |
-| Cancelamento | Com o carrinho aberto, use a lixeira da marca `QE` e confirme. | A marca desaparece após a releitura e a quantidade física permanece igual. |
+| Lixeira de uma falta | Com o carrinho aberto, use a lixeira da marca `QE` e confirme. | A marca desaparece após a releitura e a quantidade física permanece igual. |
 | F12 do carrinho | Salve um carrinho com 7 físicas e 3 de falta para demanda 10. | O fechamento preserva a marca e as 7 unidades físicas. |
 | F12 do documento | Com todos os carrinhos fechados, finalize na tela principal. Compare com uma nova consulta do cabeçalho. | A tela acompanha a situação persistida. Se vier `SEPARANDO`, o documento permanece aberto. A criação de conferência cabe ao servidor. |
 
 Os testes automatizados cobrem partes desses fluxos com dados simulados. Para registrar o resultado manual, anote o commit, a base, o documento, o item, o evento e a mensagem recebida. Em caso de resposta perdida, [reconcilie o estado](./contratos/consulta-socket.md#recuperação-da-conexão-e-gravação-incerta) antes de tentar novamente.
 
+## Cancelamento após reabertura pelo F6
+
+1. Em homologação, salve o carrinho pelo F12 e mantenha a separação em andamento. Registre empresa, documento, carrinho, percurso e estágio.
+2. Reabra pelo F6 como autor. Releia o estágio e confira as [condições do percurso](./contratos/cancelamento-carrinho.md) antes de cancelar.
+3. Confirme uma vez. Com todos os requisitos atendidos, verifique um estágio cancelado, um registro de auditoria e a liberação do carrinho. Em caso de recusa, registre a mensagem e os estados observados. Confira se a tentativa preservou os itens e as faltas.
+4. Repita em documentos independentes com e sem falta. Compare com um carrinho que permaneceu aberto desde o início.
+
+## Concorrência e falhas parciais
+
+Use uma base de homologação com as validações de percurso posteriores à API 1.1.40. Registre a revisão do servidor e do desktop. Os testes de serviço estão em [percurso_separacao_test.dart](../test/src/service/percurso_separacao_test.dart).
+
+| Cenário | Resultado esperado |
+| --- | --- |
+| Dois operadores iniciam o mesmo documento | Um único percurso aberto. Após conflito, o segundo consulta o percurso novamente. |
+| F6 com percurso de outro documento ou fechado | A operação termina antes de alterar o cadastro. Nenhum percurso é criado. |
+| Dois percursos com o mesmo número de estágio | F6 e Delete respeitam a linha selecionada, inclusive após recarregar. |
+| F12 concorrente durante a reabertura | Releitura antes de editar ou cancelar. Se houver divergência, interromper e conferir os registros. |
+| Queda após reservar o carrinho e antes de criar o estágio | Conferir cadastro mesmo com grade vazia. Nenhuma liberação automática. |
+| Recusa do cancelamento | Nenhuma nova auditoria. Reconsultar as marcas e confirmar novamente. |
+| Reabrir com falta e itens físicos | A marca continua `QE`. Apenas itens físicos voltam a `SP`. |
+
 ## Teste com os dois coletores
 
-Homologação manual pendente. Use a API 1.1.40 em base de teste com V000019 verificada e registro de falta habilitado. Abra o mesmo documento em duas sessões, uma no Windows e outra no `exp` com as correções de cancelamento e a falta habilitada em debug ou por `--dart-define=FALTA_ESTOQUE_TESTE=true`. Registre as versões dos dois aplicativos. Use o autor da falta para os testes de alteração.
+Homologação manual pendente. Use a API com os eventos de salvamento e cancelamento em base de teste com V000019 verificada e registro de falta habilitado. Abra o mesmo documento em duas sessões, uma no Windows e outra no `exp` com as correções de cancelamento e a falta habilitada em debug ou por `--dart-define=FALTA_ESTOQUE_TESTE=true`. Registre as versões dos dois aplicativos. Use o autor da falta para os testes de alteração.
 
 1. Registre uma falta de 2 unidades em uma linha com saldo suficiente. No outro coletor, releia a linha e altere o total para 3. Confira uma única ocorrência de 3 e o físico inalterado.
 2. Abra a confirmação de cancelamento no Windows. Altere a falta no móvel e confirme a operação antiga. Espere a recusa por conflito, releia a linha e verifique que o carrinho continua aberto com o novo total.

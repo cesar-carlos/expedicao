@@ -17,7 +17,7 @@ import 'package:app_expedicao/src/routes/app_router.dart';
 import 'package:app_expedicao/src/service/carrinho_service.dart';
 import 'package:app_expedicao/src/model/expedicao_origem_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_model.dart';
-import 'package:app_expedicao/src/service/carrinho_percurso_services.dart';
+import 'package:app_expedicao/src/service/percurso_separacao.dart';
 import 'package:app_expedicao/src/service/separacao_consulta_service.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_item_model.dart';
 import 'package:app_expedicao/src/model/repository_event_listener_model.dart';
@@ -54,7 +54,7 @@ import 'package:app_expedicao/src/app/app_setor_log.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 
 class SepararController extends GetxController {
-  bool _iniciada = false;
+  int? _carrinhoEmAbertura;
 
   late String _expedicaoSituacao;
   late SepararGridController _separarGridController;
@@ -74,15 +74,7 @@ class SepararController extends GetxController {
 
   String get expedicaoSituacaoModel => _expedicaoSituacao;
 
-  bool get iniciada {
-    if (_carrinhoPercurso == null) {
-      _iniciada = false;
-      return _iniciada;
-    } else {
-      _iniciada = true;
-      return _iniciada;
-    }
-  }
+  bool get iniciada => _carrinhoPercurso != null;
 
   String get expedicaoSituacaoDisplay {
     return _expedicaoSituacao;
@@ -122,7 +114,7 @@ class SepararController extends GetxController {
   }
 
   @override
-  onInit() async {
+  void onInit() {
     super.onInit();
     _processoExecutavel = Get.find<ProcessoExecutavelModel>();
     _separarConsulta = Get.find<ExpedicaoSepararConsultaModel>();
@@ -138,7 +130,7 @@ class SepararController extends GetxController {
   }
 
   @override
-  onReady() async {
+  void onReady() async {
     super.onReady();
     Get.find<AppSocketConfig>().recovery.register(this, _reloadAfterConnection);
     Get.find<AppSocketConfig>().recovery.registerValidator(this, () async {
@@ -147,15 +139,23 @@ class SepararController extends GetxController {
         codEmpresa: _processoExecutavel.codEmpresa,
         codDocumento: _processoExecutavel.codOrigem,
         conferencia: false,
+        carrinhoEmAbertura: _carrinhoEmAbertura,
       );
+      _carrinhoEmAbertura = null;
     });
     _fillGridSepararItens();
-    _fillCarrinhoPercurso();
     _liteners();
+    try {
+      await _fillCarrinhoPercurso();
+    } catch (error) {
+      if (!isClosed) {
+        await MessageDialogView.showError(context: Get.context!, error: error);
+      }
+    }
   }
 
   @override
-  onClose() {
+  void onClose() {
     Get.find<AppSocketConfig>().recovery.unregister(this);
     _removeAllliteners();
     formFocusNode.dispose();
@@ -233,9 +233,9 @@ class SepararController extends GetxController {
     aplicarSituacao(documento.situacao);
     await _fillGridSepararItens();
     if (isClosed) return;
-    await _fillCarrinhoPercurso();
-    if (isClosed) return;
     await _separarCarrinhosController.reloadFromServer();
+    if (isClosed) return;
+    await _fillCarrinhoPercurso();
   }
 
   Future<void> _fillGridSepararItens() async {
@@ -253,39 +253,42 @@ class SepararController extends GetxController {
     );
   }
 
+  PercursoSeparacao get _contexto => PercursoSeparacao(
+    _processoExecutavel.codEmpresa,
+    _processoExecutavel.codOrigem,
+  );
+
   Future<void> _fillCarrinhoPercurso() async {
-    final queryBuilder = QueryBuilder()
-        .equals('CodEmpresa', _processoExecutavel.codEmpresa)
-        .equals('Origem', _processoExecutavel.origem)
-        .equals('CodOrigem', _processoExecutavel.codOrigem);
-
-    final carrinhoPercursos = await CarrinhoPercursoServices().select(
-      queryBuilder,
-    );
-
-    if (isClosed) return;
-    _carrinhoPercurso = carrinhoPercursos.firstOrNull;
+    _carrinhoPercurso = null;
+    final aberto = await _contexto.aberto();
+    if (!isClosed) _carrinhoPercurso = aberto;
   }
 
-  Future<void> iniciarSeparacao() async {
-    if (_carrinhoPercurso == null) await _fillCarrinhoPercurso();
+  Future<ExpedicaoCarrinhoPercursoModel> iniciarSeparacao() async {
+    final separar = ExpedicaoSepararModel.fromConsulta(_separarConsulta);
+    final atual = await SepararServices(separar).iniciar();
+    if (isClosed) throw AppError('A tela de separação foi fechada.');
+    _carrinhoPercurso = atual;
+    aplicarSituacao(ExpedicaoSituacaoModel.separando);
+    return atual;
+  }
 
-    final separacaoJaIniciada =
-        _expedicaoSituacao == ExpedicaoSituacaoModel.separando &&
-        _carrinhoPercurso != null;
-
-    if (!separacaoJaIniciada) {
-      final separar = ExpedicaoSepararModel.fromConsulta(_separarConsulta);
-      await SepararServices(separar).iniciar();
-
-      _expedicaoSituacao = ExpedicaoSituacaoModel.separando;
-      _separarConsulta.situacao = ExpedicaoSituacaoModel.separando;
-
-      if (_carrinhoPercurso == null) await _fillCarrinhoPercurso();
-      update();
+  Future<void> _reconciliarFalha() async {
+    if (isClosed) return;
+    final recovery = Get.find<AppSocketConfig>().recovery;
+    try {
+      if (recovery.needsRefresh) {
+        await recovery.refresh();
+      } else {
+        _carrinhoEmAbertura = null;
+        await recarregarDocumento();
+      }
+    } catch (erro) {
+      recovery.invalidate();
+      if (!isClosed) {
+        await MessageDialogView.showError(context: Get.context!, error: erro);
+      }
     }
-
-    _iniciada = _carrinhoPercurso != null;
   }
 
   Future<void> recarregarDocumento() => _reloadAfterConnection();
@@ -340,7 +343,7 @@ class SepararController extends GetxController {
           );
         }
       } catch (_) {
-        // O snackbar do loading já mostrou AppError.display.
+        await _reconciliarFalha();
       }
     }
   }
@@ -360,28 +363,44 @@ class SepararController extends GetxController {
   Future<ExpedicaoCarrinhoPercursoEstagioConsultaModel?> _adicionarCarrinho(
     ExpedicaoCarrinhoConsultaModel carrinhoConsulta,
   ) async {
-    await iniciarSeparacao();
+    final percurso = await iniciarSeparacao();
 
     final carrinho = ExpedicaoCarrinhoModel.fromConsulta(carrinhoConsulta)
         .copyWith(situacao: ExpedicaoCarrinhoSituacaoModel.emSeparacao);
 
     final percursoEstagio = await CarrinhoPercursoEstagioAdicionarService(
       carrinho: carrinho,
-      carrinhoPercurso: _carrinhoPercurso!,
+      carrinhoPercurso: percurso,
+      antesDeReservar: () => _carrinhoEmAbertura = carrinho.codCarrinho,
     ).execute();
 
     if (percursoEstagio != null) {
       final percursoEstagioConsulta =
           (await _separarConsultaServices.carrinhosPercurso(
-            codCarrinhoPercurso: percursoEstagio.codCarrinhoPercurso,
-            item: percursoEstagio.item,
-          )).where((el) => el.item == percursoEstagio.item).toList();
+                codCarrinhoPercurso: percursoEstagio.codCarrinhoPercurso,
+                item: percursoEstagio.item,
+              ))
+              .where(
+                (el) =>
+                    el.item == percursoEstagio.item &&
+                    el.codCarrinho == percursoEstagio.codCarrinho &&
+                    el.codCarrinhoPercurso ==
+                        percursoEstagio.codCarrinhoPercurso &&
+                    el.situacao == ExpedicaoSituacaoModel.separando,
+              )
+              .toList();
+      if (percursoEstagioConsulta.length != 1) {
+        throw AppError(
+          'A abertura do carrinho não foi confirmada na consulta.',
+        );
+      }
 
-      _separarCarrinhosController.addCart(percursoEstagioConsulta.last);
+      _carrinhoEmAbertura = null;
+      _separarCarrinhosController.addCart(percursoEstagioConsulta.single);
       _separarCarrinhosController.update();
       update();
 
-      return percursoEstagioConsulta.last;
+      return percursoEstagioConsulta.single;
     }
 
     return null;
@@ -551,6 +570,7 @@ class SepararController extends GetxController {
               }),
             );
       } catch (_) {
+        await _reconciliarFalha();
         return;
       }
 
@@ -678,6 +698,7 @@ class SepararController extends GetxController {
       final cartIsValid = await _separarConsultaServices.cartIsValid(
         carrinho.codCarrinho,
         itemCarrinhoPercurso: carrinho.item,
+        codCarrinhoPercurso: carrinho.codCarrinhoPercurso,
       );
 
       if (!cartIsValid) {
@@ -712,13 +733,17 @@ class SepararController extends GetxController {
     try {
       final situacao = await SepararFinalizarService(
         separarConsulta: _separarConsulta,
-        carrinhoPercurso: _carrinhoPercurso!,
+        carrinhoPercurso: await _contexto.exigirAberto(
+          _carrinhoPercurso?.codCarrinhoPercurso,
+        ),
       ).execute();
 
       if (isClosed) return;
       aplicarSituacao(situacao);
       Get.find<ExpedicaoSepararConsultaModel>().situacao = situacao;
     } catch (e) {
+      await _reconciliarFalha();
+      if (isClosed) return;
       await MessageDialogView.show(
         context: Get.context!,
         message: 'Erro ao finalizar separação!',
@@ -799,7 +824,7 @@ class SepararController extends GetxController {
     );
 
     // O recibo contém a situação do estágio, não a situação do documento.
-    final cancelamento = RepositoryEventListenerModel(
+    final alteracaoCarrinho = RepositoryEventListenerModel(
       id: uuid.v4(),
       event: Event.update,
       allEvent: false,
@@ -810,7 +835,8 @@ class SepararController extends GetxController {
                   m['CodEmpresa'] == _separarConsulta.codEmpresa &&
                   m['CodSepararEstoque'] ==
                       _separarConsulta.codSepararEstoque &&
-                  m['Situacao'] == ExpedicaoSituacaoModel.cancelada,
+                  (m['Situacao'] == ExpedicaoSituacaoModel.cancelada ||
+                      m['Situacao'] == ExpedicaoSituacaoModel.separado),
             )) {
           return;
         }
@@ -819,12 +845,14 @@ class SepararController extends GetxController {
         try {
           await recovery.refresh();
         } catch (erro) {
-          AppSocketListenLog.error('SepararController.cancelamento', erro);
+          AppSocketListenLog.error('SepararController.alteracaoCarrinho', erro);
         }
       },
     );
-    CancelamentoCarrinhoEventRepository.instancia.addListener(cancelamento);
-    _pageListerner.add(cancelamento);
+    CancelamentoCarrinhoEventRepository.instancia.addListener(
+      alteracaoCarrinho,
+    );
+    _pageListerner.add(alteracaoCarrinho);
     carrinhoPercursoEvent.addListener(separarItemConsulta);
     separarEvent.addListener(separar);
 

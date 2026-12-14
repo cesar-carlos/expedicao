@@ -23,18 +23,7 @@ class SeparadoCarrinhoGridEvent {
       return;
     }
 
-    final itemCell = newDataGridRows.first.getCells().where(
-          (cell) => cell.columnName == 'item',
-        );
-    if (itemCell.isEmpty) {
-      return;
-    }
-
-    final item = itemCell.first.value?.toString();
-    if (item == null || item.isEmpty) {
-      return;
-    }
-
-    controller.highlightItem(item, scroll: false);
+    final item = controller.linha(newDataGridRows.first);
+    if (item != null) controller.highlightItem(item, scroll: false);
   }
 }

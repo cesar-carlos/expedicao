@@ -1,10 +1,10 @@
-# Contratos de paginação e consulta
+# Contratos do coletor Windows
 
 O coletor não fala SQL direto com o banco. Toda lista passa pelo servidor: Socket.IO para expedição. O servidor oferece HTTP para login/usuários/versão; neste desktop, o uso HTTP confirmado é o `/health` na configuração da API. [Contrato HTTP](./consulta-http.md).
 
 Esta pasta descreve o contrato **deste app**: o que montamos em Dart, o canal do pedido, a página que o servidor aplica e como o erro chega na tela.
 
-Fonte no servidor: `D:\Developer\Node\data7-api-pix Campo\docs\contratos`. Comunicação: `docs/comunicacao.md`. Proteções: `docs/socket/protecoes-cliente.md`. Dois Flutter consomem o mesmo servidor. Mudança de nome de evento ou de envelope quebra os dois.
+Fonte no servidor: `D:\Developer\Node\expedicao-server\docs\contratos`. Comunicação: `docs/comunicacao.md`. Proteções: `docs/socket/protecoes-cliente.md`. Dois Flutter consomem o mesmo servidor. Mudança de nome de evento ou de envelope quebra os dois.
 
 ## Leia nesta ordem
 
@@ -29,6 +29,8 @@ Fonte no servidor: `D:\Developer\Node\data7-api-pix Campo\docs\contratos`. Comun
 19. [Excluir/cancelar item](./excluir-cancelar-item.md) — saldo individual, seleção antiga, unidades e erro após commit
 20. [Erros após gravação](./erros-pos-gravacao.md) — commit sem resposta de sucesso, lacuna em erro de negócio individual e política proposta
 21. [Recuperação de grades e totais](./recuperacao-grades-totais.md) — limites da validação estrutural e liberação com agregado persistido inconsistente
+22. [Cancelamento integral](./cancelamento-carrinho.md) — condições de abertura, diagnóstico após F6 e auditoria
+23. [Salvamento do carrinho](./salvamento-carrinho.md) — F12 transacional, histórico, recibo e recuperação
 
 ## Código neste app
 
@@ -68,7 +70,7 @@ A conexão **não** exige token (regra 26). HTTP e Socket.IO aceitam qualquer or
 
 ## Falta de estoque e cancelamento
 
-Revisão de 12/12/2026 para o desktop 1.2.11+21 e o servidor 1.1.40. Consulte o [fluxo do F9](../feature/falta-estoque/README.md) e o [contrato de cancelamento](../feature/falta-estoque/implementacao.md#cancelamento-com-controle-de-versão).
+Revisão de 14/12/2026 para o desktop 1.2.11+21 e o servidor 1.1.40. Consulte o [fluxo do F9](../feature/falta-estoque/README.md) e o [contrato de cancelamento](../feature/falta-estoque/implementacao.md#cancelamento-com-controle-de-versão).
 
 - O F9 usa `separacao.falta.*` com a sessão do operador. A correção substitui o total da linha. O desktop não lança `QE` pelo CRUD de itens nem por HTTP.
 - A lixeira envia uma marca por `separacao.item.delete` com a `VersaoQuebra` original e o estágio em `SEPARANDO`. A releitura preserva a quantidade física.

@@ -1,3 +1,5 @@
+import '../app/app_error.dart';
+
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_model.dart';
 import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/carrinho_percurso_repository.dart';
 
@@ -17,8 +19,11 @@ class ExpedicaoPercursoAdicionarService {
   Future<ExpedicaoCarrinhoPercursoModel> execute() async {
     final repository = CarrinhoPercursoRepository();
     final carrinhoPercurso = _createPercurso();
-    final respose = await repository.insert(carrinhoPercurso);
-    return respose.first;
+    final resposta = await repository.insert(carrinhoPercurso);
+    if (resposta.length != 1 || resposta.single.codCarrinhoPercurso <= 0) {
+      throw AppError('Não foi possível confirmar a criação do percurso.');
+    }
+    return resposta.single;
   }
 
   ExpedicaoCarrinhoPercursoModel _createPercurso() {

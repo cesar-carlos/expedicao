@@ -1,6 +1,6 @@
 # Where
 
-O servidor prefere lista `{ key, value, operator? }`. String SQL legado ainda é aceita (warn `Consulta Where em SQL cru`) — regra 26, **ainda não** recusa. Fonte: `D:\Developer\Node\data7-api-pix Campo\docs\contratos\where.md`. Shim de `LIKE` em `separar.consulta`: `docs/socket/protecoes-cliente.md`.
+O servidor prefere lista `{ key, value, operator? }`. String SQL legado ainda é aceita (warn `Consulta Where em SQL cru`) — regra 26, **ainda não** recusa. Fonte: `D:\Developer\Node\expedicao-server\docs\contratos\where.md`. Shim de `LIKE` em `separar.consulta`: `docs/socket/protecoes-cliente.md`.
 
 Este coletor manda **lista** (`QueryBuilder.buildWhereList()`).
 

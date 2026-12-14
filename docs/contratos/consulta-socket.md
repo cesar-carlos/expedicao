@@ -182,7 +182,7 @@ Agrupamento/desagrupamento também valida origem e destino contra o último uso 
 
 Após validar os itens do documento, a recuperação consulta o histórico completo de seus carrinhos em `carrinho.percurso.estagio.select` por `CodEmpresa` + `CodCarrinho IN (...)`, sem restringir documento/origem nem excluir cancelados. Busca também `carrinho.select`. Os códigos são divididos em grupos de até 200 e as consultas usam `allRows`; nenhum `IN` vazio é emitido.
 
-O uso mais recente é o maior `CodCarrinhoPercurso`, seguido pelo `Item` normalizado e comparado numericamente. Não usa a view `carrinho.consulta` para decidir: essa view omite vínculo para cadastro `LIBERADO` e exclui alguns estágios do histórico. Item não numérico impede uma conclusão segura e mantém o bloqueio.
+O [último uso](./salvamento-carrinho.md) é definido por `DataInicio` e `HoraInicio`. Em empate no mesmo percurso, compare o `Item` numérico. Empate entre percursos candidatos ao último uso bloqueia a operação. Não usa a view `carrinho.consulta` para decidir: essa view omite vínculo para cadastro `LIBERADO` e exclui alguns estágios do histórico. Item não numérico impede uma conclusão segura e mantém o bloqueio.
 
 - Se o uso mais recente está em outro estágio/documento, não comparar a situação atual do cadastro com o estágio histórico fechado/cancelado. Os itens do documento antigo continuam sujeitos à validação anterior; reutilização não regulariza seus itens automaticamente.
 - Se o documento antigo ainda contém estágio aberto e o histórico mostra uso posterior do mesmo carrinho, bloquear: há um estágio antigo aberto que precisa de regularização.

@@ -28,38 +28,39 @@ class SepararFinalizarService {
   Future<String> execute() async {
     return runSocketMutation(() async {
       try {
-        //TODO: REVER CONFIGURAÇÃO
-        //final tipoOperacao = await _getTipoOperacao(
-        //  separarConsulta.codEmpresa,
-        //  separarConsulta.codTipoOperacao,
-        //);
-
         final separar = await _getSeparar(
           separarConsulta.codEmpresa,
           separarConsulta.codSepararEstoque,
         );
 
+        if (separar.situacao != ExpedicaoSituacaoModel.separando ||
+            carrinhoPercurso.codEmpresa != separar.codEmpresa ||
+            carrinhoPercurso.codOrigem != separar.codSepararEstoque ||
+            carrinhoPercurso.origem != 'SE' ||
+            carrinhoPercurso.situacao != ExpedicaoSituacaoModel.emSeparacao) {
+          throw AppError(
+            'A separação ou o percurso mudou. Atualize o documento.',
+          );
+        }
         final newSeparar = separar.copyWith(
           situacao: ExpedicaoSituacaoModel.separado,
         );
 
-        final newCarrinhoPercurso = carrinhoPercurso.copyWith(
-          situacao: ExpedicaoSituacaoModel.separado,
-        );
-
         await separarRepository.update(newSeparar);
-        await carrinhoPercursoRepository.update(newCarrinhoPercurso);
-        final confirmado = await _getSeparar(separar.codEmpresa, separar.codSepararEstoque);
+        // A trigger pode manter SEPARANDO ou fechar com falta.
+        // Não sobrescrever a decisão do servidor com SEPARADO.
+        final confirmado = await _getSeparar(
+          separar.codEmpresa,
+          separar.codSepararEstoque,
+        );
+        if (confirmado.situacao == ExpedicaoSituacaoModel.separado) {
+          await carrinhoPercursoRepository.update(
+            carrinhoPercurso.copyWith(
+              situacao: ExpedicaoSituacaoModel.separado,
+            ),
+          );
+        }
         return confirmado.situacao;
-
-        //if (tipoOperacao.fazerConferencia == 'S') {
-        //  await _addConferir(newCarrinhoPercurso);
-        //}
-
-        // if (tipoOperacao.fazerConferencia == 'N' &&
-        //     tipoOperacao.fazerArmazenamento == 'S') {
-        //   await _addArmazenar(newCarrinhoPercurso);
-        // }
       } catch (e) {
         throw AppError.fromUnknown(e);
       }

@@ -1,6 +1,6 @@
 # Pedido ao servidor — falta de estoque via Socket, sem token
 
-Documento para o time da API (`data7-api-pix Campo`). Origem: coletor desktop `app_expedicao`, 2026-12-01.
+Documento para o time da API (`expedicao-server`). Origem: coletor desktop `app_expedicao`, 2026-12-01.
 
 **Contrato publicado no servidor (teste interno).** O desktop usa o par Socket no F9 em produção desde a versão 1.2.10+20. **Não** emula `QE` em `separacao.item`. Verifique as migrações, o correio e a habilitação da API em cada ambiente. O restante deste arquivo é o pedido original + a resposta de 2026-12-01; o contrato vigente está na seção abaixo e em [implementacao.md](./implementacao.md).
 
@@ -46,7 +46,7 @@ Revisão de 07/12/2026. A Estacao V9 limpa recebe o contrato de correção pela 
 
 ## Resposta do servidor — 2026-12-01
 
-Implementado em `data7-api-pix Campo`. Toggle desktop de teste (`faltaEstoqueInterno`) liga `FALTA_ESTOQUE_REGISTRO_ENABLED` + fonte persistida; com isso o par Socket responde. Flag desligada → `[NOT_FOUND]`. Existência do handler **não** libera APK de cliente.
+Implementado em `data7-api-pix Campo` (nome anterior de `expedicao-server`). Toggle desktop de teste (`faltaEstoqueInterno`) liga `FALTA_ESTOQUE_REGISTRO_ENABLED` + fonte persistida; com isso o par Socket responde. Flag desligada → `[NOT_FOUND]`. Existência do handler **não** libera APK de cliente.
 
 ### §1 Decisão
 

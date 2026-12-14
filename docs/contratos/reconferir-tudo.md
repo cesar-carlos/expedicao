@@ -91,6 +91,6 @@ Dois produtos; várias linhas do mesmo produto; UN/CX; outro carrinho com saldo;
 - `lib/src/pages/separacao/separacao_controller.dart` e `lib/src/pages/conferencia/conferencia_controller.dart`: `onReconferirTudo`, recarga e atualização por produto.
 - `lib/src/service/separacao_remover_item_service.dart`, `conferencia_remover_item_service.dart`; comparação com os serviços `*_cancelar_item_service.dart`.
 - `lib/src/app/app_socket_config.dart`, `socket_recovery.dart`, `socket_mutation_operation.dart` e `lib/src/service/carrinho_recovery_validation.dart`.
-- Servidor `D:\Developer\Node\data7-api-pix Campo`: handlers/repositórios Socket de `separacao.item`/`conferencia.item` e SQL `src/sql/expedicao/expedicao.item.{separacao,conferencia}.delete.sql`.
+- Servidor `D:\Developer\Node\expedicao-server`: handlers/repositórios Socket de `separacao.item`/`conferencia.item` e SQL `src/sql/expedicao/expedicao.item.{separacao,conferencia}.delete.sql`.
 
 Relacionados: [recuperar carrinho](./recuperar-carrinho.md), [Item e totais](./item-totais-concorrencia.md), [concorrência e idempotência](./concorrencia-idempotencia.md).

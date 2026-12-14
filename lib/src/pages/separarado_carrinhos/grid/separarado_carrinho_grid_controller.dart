@@ -25,7 +25,32 @@ class SeparadoCarrinhoGridController extends GetxController {
   List<ExpedicaoCarrinhoPercursoEstagioConsultaModel> get itensSort =>
       _itens.toList()..sort((a, b) => b.item.compareTo(a.item));
 
-  String? highlightedItem;
+  (int, int, String, int, int)? _selecionado;
+
+  static (int, int, String, int, int) chave(
+    ExpedicaoCarrinhoPercursoEstagioConsultaModel i,
+  ) =>
+      (i.codEmpresa, i.codOrigem, i.item, i.codCarrinhoPercurso, i.codCarrinho);
+
+  ExpedicaoCarrinhoPercursoEstagioConsultaModel? linha(DataGridRow row) {
+    final valores = {
+      for (final cell in row.getCells()) cell.columnName: cell.value,
+    };
+    return _itens
+        .where(
+          (i) =>
+              chave(i) ==
+              (
+                valores['codEmpresa'],
+                valores['codOrigem'],
+                valores['item'],
+                valores['codCarrinhoPercurso'],
+                valores['codCarrinho'],
+              ),
+        )
+        .firstOrNull;
+  }
+
   bool _applyingSelection = false;
   bool get applyingSelection => _applyingSelection;
 
@@ -65,7 +90,7 @@ class SeparadoCarrinhoGridController extends GetxController {
   }
 
   void updateGrid(ExpedicaoCarrinhoPercursoEstagioConsultaModel item) {
-    final index = _itens.indexWhere((el) => el.item == item.item);
+    final index = _itens.indexWhere((el) => chave(el) == chave(item));
     if (index < 0) {
       return;
     }
@@ -76,18 +101,12 @@ class SeparadoCarrinhoGridController extends GetxController {
     List<ExpedicaoCarrinhoPercursoEstagioConsultaModel> itens,
   ) {
     for (var el in itens) {
-      final index = _itens.indexWhere((i) => i.item == el.item);
-      _itens[index] = el;
+      updateGrid(el);
     }
   }
 
   void removeGrid(ExpedicaoCarrinhoPercursoEstagioConsultaModel item) {
-    _itens.removeWhere(
-      (el) =>
-          el.codEmpresa == item.codEmpresa &&
-          el.codCarrinho == item.codCarrinho &&
-          el.item == item.item,
-    );
+    _itens.removeWhere((el) => chave(el) == chave(item));
   }
 
   void removeAllGrid() {
@@ -193,22 +212,8 @@ class SeparadoCarrinhoGridController extends GetxController {
     );
   }
 
-  int findIndexItem(String item) {
-    return itensSort.indexWhere((el) => el.item == item);
-  }
-
-  ExpedicaoCarrinhoPercursoEstagioConsultaModel? get selectedItem {
-    if (highlightedItem == null) {
-      return null;
-    }
-
-    final match = itensSort.where((el) => el.item == highlightedItem);
-    if (match.isEmpty) {
-      return null;
-    }
-
-    return match.first;
-  }
+  ExpedicaoCarrinhoPercursoEstagioConsultaModel? get selectedItem =>
+      _itens.where((i) => chave(i) == _selecionado).firstOrNull;
 
   void setSelectedRow(int index, {bool scroll = true}) {
     dataGridController.selectAndScrollToRow(
@@ -223,7 +228,7 @@ class SeparadoCarrinhoGridController extends GetxController {
       return;
     }
 
-    highlightItem(itensSort.first.item);
+    highlightItem(itensSort.first);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (gridFocusNode.canRequestFocus) {
         gridFocusNode.requestFocus();
@@ -237,15 +242,13 @@ class SeparadoCarrinhoGridController extends GetxController {
       return;
     }
 
-    var current = highlightedItem == null
-        ? -1
-        : findIndexItem(highlightedItem!);
+    var current = itens.indexWhere((i) => chave(i) == _selecionado);
     if (current < 0) {
       current = delta > 0 ? -1 : 0;
     }
 
     final next = (current + delta).clamp(0, itens.length - 1);
-    highlightItem(itens[next].item);
+    highlightItem(itens[next]);
   }
 
   KeyEventResult handleGridKeyEvent(FocusNode node, KeyEvent event) {
@@ -266,15 +269,21 @@ class SeparadoCarrinhoGridController extends GetxController {
     return KeyEventResult.ignored;
   }
 
-  void highlightItem(String item, {bool scroll = true}) {
-    if (highlightedItem == item && !scroll) {
+  void highlightItem(
+    ExpedicaoCarrinhoPercursoEstagioConsultaModel item, {
+    bool scroll = true,
+  }) {
+    if (_selecionado == chave(item) && !scroll) {
       return;
     }
 
     _applyingSelection = true;
-    highlightedItem = item;
+    _selecionado = chave(item);
     update();
-    setSelectedRow(findIndexItem(item), scroll: scroll);
+    setSelectedRow(
+      itensSort.indexWhere((i) => chave(i) == _selecionado),
+      scroll: scroll,
+    );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _applyingSelection = false;
@@ -282,7 +291,7 @@ class SeparadoCarrinhoGridController extends GetxController {
   }
 
   Color rowColor(ExpedicaoCarrinhoPercursoEstagioConsultaModel item) {
-    if (highlightedItem != null && item.item == highlightedItem) {
+    if (_selecionado == chave(item)) {
       return AppColor.gridRowSelectedRowColor;
     }
 

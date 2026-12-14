@@ -131,13 +131,7 @@ class SeparadoCarrinhoGridSource extends DataGridSource {
 
   @override
   DataGridRowAdapter buildRow(DataGridRow row) {
-    final itemCell = row.getCells().where((cell) => cell.columnName == 'item');
-    final itemValue = itemCell.isEmpty
-        ? null
-        : itemCell.first.value?.toString();
-    final item = itemValue == null
-        ? null
-        : controller.itensSort.where((el) => el.item == itemValue).firstOrNull;
+    final item = controller.linha(row);
 
     return DataGridRowAdapter(
       color: item == null ? Colors.white : controller.rowColor(item),

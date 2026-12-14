@@ -6,7 +6,7 @@ Ponto de entrada para quem altera este coletor desktop (`app_expedicao`).
 
 Contratos **deste app**: `docs/README.md`. Comece por `docs/contratos/README.md`.
 
-Fonte no servidor: `D:\Developer\Node\data7-api-pix Campo\docs`.
+Fonte no servidor: `D:\Developer\Node\expedicao-server\docs`.
 
 1. `docs/comunicacao.md` — HTTP + Socket.IO, handshake sem token, emergência na conexão
 2. `docs/socket/protecoes-cliente.md` — já no servidor / escutar agora / ainda não (guia dos dois Flutter)
@@ -14,6 +14,8 @@ Fonte no servidor: `D:\Developer\Node\data7-api-pix Campo\docs`.
 4. `docs/expedicao/regras.md` — regras 26–27 (lista / emergência) e 28–39 (falta de estoque; 39 = correção V15)
 5. `docs/socket/falta-estoque-cliente.md` — guia dos coletores (Socket `separacao.falta.*`; não emular `QE` no insert/update legado; lixeira `separacao.item.delete` cancela a marca com o carrinho aberto; **bloqueio por ocorrência da linha**; **correção do total sem excluir QE**)
 6. `docs/socket/cancelamento-carrinho.md` — servidor 1.1.40, uma única mutação `separacao.carrinho.cancelar` com todas as marcas e suas versões, inclusive `Quebras: []` quando não houver faltas. Sem reenvio automático.
+
+7. `docs/socket/salvamento-carrinho.md` — F12 do carrinho após a 1.1.40. Uma mutação `separacao.carrinho.salvar` com SP, FN e QE confirmados. Validar o recibo e reler. Sem repetição nem gravações CRUD complementares. Último uso por data e hora, desempate por item numérico somente no mesmo percurso. [Contrato local](docs/contratos/salvamento-carrinho.md).
 
 Neste repositório: `docs/contratos/protecoes-servidor.md`. Features do coletor: `docs/feature/README.md` (falta de estoque: F9 disponível em produção desde a versão 1.2.10+20). Bloqueio por ocorrência: chave `CodEmpresa+CodSepararEstoque+Item`; se `QuantidadeFaltaEstoque > 0` **não** chamar `separacao.falta.contexto`/`registro` — com suporte à correção consultar `separacao.falta.correcao.contexto`. `[50090] Linha já possui ocorrência.` no contexto inicial **não** é concorrência (`[50092]`) e **não** se repete.
 
@@ -24,7 +26,7 @@ Neste repositório: `docs/contratos/protecoes-servidor.md`. Features do coletor:
 - `protecoes-servidor.mdc` — `servidor.emergencia.listen`, `Where` lista, sem token
 - `setor-estoque.mdc`, `item-chave.mdc`, `agrupar-carrinho.mdc`, `recuperar-carrinho.mdc`, `conversao-unidade.mdc`
 
-## Estado (2026-12-12)
+## Estado (2026-12-14)
 
 - Canal `servidor.emergencia.listen`: **já registrado** (`ServidorEmergenciaService`, `allEvent: true`).
 - `Where` vai como lista (`QueryBuilder.buildWhereList()`). Handshake **sem token**.

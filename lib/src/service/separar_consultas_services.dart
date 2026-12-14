@@ -155,6 +155,7 @@ class SepararConsultaServices {
 
   Future<bool> cartIsValid(
     int codCarrinho, {
+    int? codCarrinhoPercurso,
     String? itemCarrinhoPercurso,
   }) async {
     try {
@@ -171,7 +172,10 @@ class SepararConsultaServices {
               el.itemCarrinhoPercurso,
               itemCarrinhoPercurso,
             );
-        return mesmoCarrinho && mesmoPercurso;
+        return mesmoCarrinho &&
+            mesmoPercurso &&
+            (codCarrinhoPercurso == null ||
+                el.codCarrinhoPercurso == codCarrinhoPercurso);
       }).toList();
 
       if (itensSeparadosCarrinho.isEmpty) {

@@ -131,6 +131,10 @@ Validação de query (login, usuários) responde 400 com `message` e `errors[]` 
 
 HTTP `/expedicao/falta-estoque` é teste interno da API — este desktop **não** chama. Registro de falta: envelope Socket `[50090]` / `[50091]` / `[50092]` / `[NOT_FOUND]`. [Consulta HTTP](./consulta-http.md).
 
+## Cancelamento integral
+
+Em `separacao.carrinho.cancelar`, leia a mensagem que acompanha `[50090]`. Para `Percurso nao esta aberto.`, confira o [vínculo do percurso com a separação](./cancelamento-carrinho.md). A recusa ocorre antes da validação das marcas de falta.
+
 ## Regras deste coletor
 
 - Não embrulhar erro de socket. `AppError.display` já é o texto da tela.

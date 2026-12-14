@@ -4,6 +4,8 @@ Aplicativo Flutter para Windows usado na separação e na conferência de estoqu
 
 **Antes de instalar o desktop 1.2.11+21, atualize o servidor.** O [cancelamento integral do carrinho](./docs/feature/falta-estoque/implementacao.md#cancelamento-com-controle-de-versão) exige o evento `separacao.carrinho.cancelar`, inclusive em carrinhos sem faltas. Use o servidor 1.1.40 ou uma versão posterior compatível. O instalador 1.1.39 não inclui esse evento. A lixeira individual exige `VersaoQuebra` no contexto de correção.
 
+**Para distribuir esta revisão**, confirme que o servidor oferece [salvamento transacional do carrinho](./docs/contratos/salvamento-carrinho.md). O evento `separacao.carrinho.salvar` foi implementado depois da 1.1.40. O instalador original dessa versão não basta para o F12 desta revisão.
+
 ## Executar em desenvolvimento
 
 Com o Flutter para Windows e um SDK Dart compatível com o [pubspec.yaml](./pubspec.yaml), execute na raiz do projeto.

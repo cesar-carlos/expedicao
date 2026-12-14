@@ -57,6 +57,7 @@ Dialog “finalizado/cancelado por outro usuário”: só se `!AppSocketListenLo
 | `carrinho.percurso.estagio.update.listen` | `SeparadoCarrinhosController`, `SeparacaoController` | update | `true` | Situação do carrinho (`SEPARANDO`/`SEPARADO`) |
 | `carrinho.percurso.estagio.delete.listen` | `SeparadoCarrinhosController` | delete | `false` | `removeGrid`. Cancelar local já fez. |
 | `separacao.item.insert.listen` | `SeparacaoController` | insert | `false` | `addGrid` no carrinho. O bip / separar tudo já fez. Ignora `SessionId` da linha. |
+| `separacao.carrinho.salvar.listen` | `SepararController` | update | `false` | A outra sessão relê o documento e o carrinho. `SEPARADO` é a situação do estágio. A sessão de origem relê após o recibo. |
 | `separacao.carrinho.cancelar.listen` | `SepararController` | update | `false` | A outra sessão relê o documento e o carrinho se empresa e separação coincidirem. `CANCELADA` refere-se ao estágio. |
 | `separacao.item.delete.listen` | `SeparacaoController` | delete | `false` | `removeGrid`. Remover local já fez. |
 | `separacao.item.update.listen` | — | update | bound, **sem listener** | Edição de item na separação não está implementada. |

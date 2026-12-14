@@ -58,10 +58,15 @@ CancelamentoQuebra criar(
 
 class _Socket extends AppSocketConfig {
   late void Function(dynamic) emitir;
+  late void Function(dynamic) emitirSalvo;
   @override
   String get sessionId => 'local';
   @override
   void listen(String event, void Function(dynamic data) handler) {
+    if (event == 'separacao.carrinho.salvar.listen') {
+      emitirSalvo = handler;
+      return;
+    }
     expect(event, 'separacao.carrinho.cancelar.listen');
     emitir = handler;
   }
@@ -110,31 +115,36 @@ class _SocketCarrinho extends AppSocketConfig {
 }
 
 void main() {
-  test(
-    'aviso de cancelamento só chega à outra sessão enquanto a tela está aberta',
-    () {
-      final socket = _Socket();
-      Get.put<AppSocketConfig>(socket);
-      addTearDown(() => Get.reset());
-      final repo = CancelamentoCarrinhoEventRepository.instancia;
-      final avisos = <String>[];
-      final listener = RepositoryEventListenerModel(
-        id: 'teste',
-        event: Event.update,
-        callback: (dados) => avisos.add(dados.session),
-      );
-      repo.addListener(listener);
-      void emitir(String session) => socket.emitir({
+  test('aviso de cancelamento ou salvamento só chega à outra sessão enquanto a tela está aberta', () {
+    final socket = _Socket();
+    Get.put<AppSocketConfig>(socket);
+    addTearDown(() => Get.reset());
+    final repo = CancelamentoCarrinhoEventRepository.instancia;
+    final avisos = <String>[];
+    final listener = RepositoryEventListenerModel(
+      id: 'teste',
+      event: Event.update,
+      callback: (dados) => avisos.add(dados.session),
+    );
+    repo.addListener(listener);
+    void emitir(String session) => socket.emitir({
+      'Session': session,
+      'Mutation': [_SocketCarrinho().resposta],
+    });
+    emitir('local');
+    emitir('remota');
+    for (final session in ['local', 'outra']) {
+      socket.emitirSalvo({
         'Session': session,
-        'Mutation': [_SocketCarrinho().resposta],
+        'Mutation': [
+          {..._SocketCarrinho().resposta, 'Situacao': 'SEPARADO'},
+        ],
       });
-      emitir('local');
-      emitir('remota');
-      repo.removeListener(listener);
-      emitir('encerrada');
-      expect(avisos, ['remota']);
-    },
-  );
+    }
+    repo.removeListener(listener);
+    emitir('encerrada');
+    expect(avisos, ['remota', 'outra']);
+  });
   test(
     'repositório envia uma QE por chamada com sua versão e rejeita lote legado',
     () async {

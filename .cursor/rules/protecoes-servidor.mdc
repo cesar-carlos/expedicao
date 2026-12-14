@@ -6,7 +6,7 @@ alwaysApply: false
 
 # Proteções do servidor
 
-Fonte no servidor: `D:\Developer\Node\data7-api-pix Campo\docs\socket\protecoes-cliente.md`. Neste app: `docs/contratos/protecoes-servidor.md`. Regras 26–27 em `docs/expedicao/regras.md` do servidor.
+Fonte no servidor: `D:\Developer\Node\expedicao-server\docs\socket\protecoes-cliente.md`. Neste app: `docs/contratos/protecoes-servidor.md`. Regras 26–27 em `docs/expedicao/regras.md` do servidor.
 
 ## Já neste desktop
 

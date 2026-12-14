@@ -28,7 +28,11 @@ ExpedicaoCarrinhoPercursoEstagioModel stage({
   codCarrinho: 4,
   situacao: situation,
   dataInicio: DateTime(2026, 11, 13),
-  horaInicio: '10:00:00',
+  horaInicio: percurso == 9
+      ? '09:00:00'
+      : percurso == 11
+      ? '11:00:00'
+      : '10:00:00',
   codUsuarioInicio: 7,
   nomeUsuarioInicio: 'Teste',
 );
@@ -179,12 +183,12 @@ void main() {
           ).execute(),
         };
         await expectLater(action, throwsA(isA<AppError>()));
-        expect(socket.sent, hasLength(1));
+        expect(socket.sent, hasLength(2));
         expect(config.recovery.needsRefresh, isTrue);
-        expect(socket.sent.single.containsKey('Mutation'), isFalse);
+        expect(socket.sent.any((m) => m.containsKey('Mutation')), isFalse);
         expect(
           {
-            for (final p in socket.sent.single['Where'] as List)
+            for (final p in socket.sent.last['Where'] as List)
               p['key']: p['value'],
           },
           {'CodEmpresa': 1, 'CodCarrinho': 4},

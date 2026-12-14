@@ -1,6 +1,6 @@
 # Geração de Item e totais sob concorrência
 
-Revisão estática de 2026-11-13, continuação de [concorrência e idempotência](./concorrencia-idempotencia.md). Propostas abaixo **não implementadas**. Nenhuma consulta à API/base, execução de SQL, migração ou teste real. Caminhos `src/` referem-se ao servidor `D:\Developer\Node\data7-api-pix Campo`; caminhos `lib/`, ao desktop.
+Revisão estática de 2026-11-13, continuação de [concorrência e idempotência](./concorrencia-idempotencia.md). Propostas abaixo **não implementadas**. Nenhuma consulta à API/base, execução de SQL, migração ou teste real. Caminhos `src/` referem-se ao servidor `D:\Developer\Node\expedicao-server`; caminhos `lib/`, ao desktop.
 
 ## Geração atual de Item
 

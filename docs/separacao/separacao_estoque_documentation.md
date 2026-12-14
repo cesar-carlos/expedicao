@@ -2,6 +2,12 @@
 
 Para validar a operação no Windows, consulte o [roteiro de testes](../validacao-windows.md). Veja também as regras do [leitor para produtos repetidos](../contratos/conversao-unidade.md#mesmo-produto-em-várias-linhas) e o [diagnóstico do F9](../feature/falta-estoque/README.md).
 
+## Reabrir ou cancelar um carrinho
+
+Use **Reabrir Carrinho (F6)** para editar um estágio finalizado (`SEPARADO`) enquanto o documento permanece `SEPARANDO`. O operador deve ser o autor ou ter permissão para salvar carrinho de outro usuário. Para recuperar um estágio cancelado, consulte [F11](../contratos/recuperar-carrinho.md).
+
+Para retirar apenas uma falta, use a lixeira da marca. Para cancelar todo o estágio, confira o carrinho e as faltas na confirmação. Se a API recusar o percurso após F6, siga o [diagnóstico de cancelamento integral](../contratos/cancelamento-carrinho.md).
+
 ## 🏗️ Arquitetura do Sistema
 
 ### Estrutura de Páginas

@@ -283,11 +283,17 @@ class SeparacaoController extends GetxController {
           ),
     );
     if (isClosed) return;
-    if (stages.isEmpty) {
+    if (stages.length != 1 ||
+        stages.single.codEmpresa != percursoEstagioConsulta.codEmpresa ||
+        stages.single.codOrigem != percursoEstagioConsulta.codOrigem ||
+        stages.single.origem != percursoEstagioConsulta.origem ||
+        stages.single.codCarrinho != percursoEstagioConsulta.codCarrinho ||
+        stages.single.codCarrinhoPercurso != percursoEstagioConsulta.codCarrinhoPercurso ||
+        !AppHelper.sameGridItem(stages.single.item, percursoEstagioConsulta.item)) {
       _viewMode.value = true;
       update();
       throw AppError(
-        'O estágio do carrinho não existe mais. Feche o carrinho e confira o documento.',
+        'Não foi possível confirmar o estágio original. Feche o carrinho e confira o documento.',
       );
     }
     setSituacao = stages.single.situacao;

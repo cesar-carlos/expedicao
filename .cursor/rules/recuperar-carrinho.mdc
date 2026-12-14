@@ -15,7 +15,7 @@ Dois F11. Conferência não tem.
 - Itens: só `CA`. Copiar com `addRecuperados` (lista, setor, teto do pedido). Não `add` cru da quantidade cancelada.
 - `ItemCarrinhoPercurso` no `select`: `itemSequenceKey`.
 - Reabrir (F6) é outro fluxo: mesmo estágio, não copiar itens.
-- Releia histórico, cadastro, documento e itens antes da cópia. Destino deve ser a última utilização; origem, a imediatamente anterior. Ordene percurso/Item numericamente.
+- Releia histórico, cadastro, documento e itens antes da cópia. Destino deve ser a última utilização; origem, a imediatamente anterior. Ordene por DataInicio e HoraInicio. Em empate use o Item numérico apenas no mesmo percurso. Bloqueie empates entre percursos que impeçam identificar a origem ou o destino.
 - Cancelamento parcial (origem com qualquer item não CA) bloqueia o lote. Não pule silenciosamente esses itens.
 - Por produto/unidade, desconte do total cancelado tudo que já está ativo no destino e respeite o saldo ativo do documento. Isso inclui bipagens manuais equivalentes; não há vínculo de origem persistido.
 - Some todas as linhas do pedido do mesmo produto/unidade e desconte o ativo uma única vez. Nunca use só a primeira linha. Se somente parte dessas linhas passar na permissão de setor, recuse o grupo por falta de vínculo com a linha atendida; se nenhuma passar, pule o grupo.

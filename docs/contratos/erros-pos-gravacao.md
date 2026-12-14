@@ -91,6 +91,6 @@ Esses testes não demonstram que todo erro individual ocorre antes do commit. Ao
 
 App: `lib/src/app/app_socket_config.dart::{request,mutateMapped}`, `socket_mutation_operation.dart`, `socket_recovery.dart`, `app_error.dart`; serviços de adicionar estágio/item e controllers de exclusão/reconferência.
 
-Servidor `D:\Developer\Node\data7-api-pix Campo`: `src/socket/socket.event.helpers.ts::runSocketHandler`, `src/socket/protocol/socket.response.builder.ts`, `src/model/expedicao.basic.error.event.ts`, `src/utils/repository.error.ts`, handlers de `separacao.item`/`conferencia.item`.
+Servidor `D:\Developer\Node\expedicao-server`: `src/socket/socket.event.helpers.ts::runSocketHandler`, `src/socket/protocol/socket.response.builder.ts`, `src/model/expedicao.basic.error.event.ts`, `src/utils/repository.error.ts`, handlers de `separacao.item`/`conferencia.item`.
 
 Relacionados: [erros](./erros.md), [exclusão/cancelamento individual](./excluir-cancelar-item.md), [reconferir tudo](./reconferir-tudo.md), [concorrência/idempotência](./concorrencia-idempotencia.md).
