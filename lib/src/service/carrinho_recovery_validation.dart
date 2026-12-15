@@ -290,8 +290,8 @@ class CarrinhoRecoveryValidation {
         allowed = switch (stage.situacao) {
           'CONFERINDO' ||
           'EM CONFERENCIA' ||
-          'EM ANDAMENTO' ||
-          'CANCELADA' => {'EM CONFERENCIA', 'CONFERINDO'},
+          'EM ANDAMENTO' => {'EM CONFERENCIA', 'CONFERINDO'},
+          'CANCELADA' => {'SEPARADO'},
           'CONFERIDO' => {'CONFERIDO'},
           'AGRUPADO' => {'LIBERADO'},
           _ => null,

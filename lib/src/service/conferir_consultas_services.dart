@@ -52,7 +52,10 @@ class ConferirConsultaServices {
         return null;
       }
 
-      return response.first;
+      if (response.length != 1) {
+        throw AppError('Mais de um documento para a conferência selecionada.');
+      }
+      return response.single;
     } catch (e) {
       throw AppError.fromUnknown(e);
     }

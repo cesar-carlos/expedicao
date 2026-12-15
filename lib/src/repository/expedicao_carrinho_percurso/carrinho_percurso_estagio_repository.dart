@@ -1,5 +1,7 @@
 import 'package:get/get.dart';
 
+import '../../app/app_error.dart';
+
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_model.dart';
@@ -20,6 +22,9 @@ class CarrinhoPercursoEstagioRepository {
   Future<List<ExpedicaoCarrinhoPercursoEstagioModel>> insert(
     ExpedicaoCarrinhoPercursoEstagioModel entity,
   ) {
+    if (entity.origem == 'CO') {
+      throw AppError('Use a abertura transacional da conferência.');
+    }
     return _socket.mutateMapped(
       eventSuffix: 'carrinho.percurso.estagio.insert',
       mutation: entity.toJson(),

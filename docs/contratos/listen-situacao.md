@@ -72,7 +72,7 @@ Não escutar `separar.item.update.listen`. O picking usa `separar.item.consulta.
 | --- | --- | --- | --- | --- |
 | `conferir.update.listen` | `ConferirController`, `ConferirCarrinhosController`, `ConferenciaController` | update | `true` | `aplicarSituacao`. A faixa é `ConferirCarrinhosController`. |
 | `conferir.item.update.listen` | `ConferenciaController` | update | `false` | Quantidade a conferir. O bip / conferir tudo já somou. |
-| `carrinho.percurso.estagio.insert.listen` | `ConferidoCarrinhosController`, `ConferirCarrinhosController` | insert | `false` | `addGrid`. Adicionar carrinho local já fez. Update de estágio **não** dá `addGrid` na própria sessão. |
+| `conferencia.carrinho.abrir.listen` | `ConferirController` | insert | `false` | Relê documento, percurso e ambas as listas da conferência. A sessão local relê após o recibo. |
 | `carrinho.percurso.estagio.update.listen` | `ConferidoCarrinhosController`, `ConferirCarrinhosController`, `ConferenciaController` | update | `true` | Situação do carrinho. Sem `addGrid` se a linha já existe; própria sessão não insere linha nova. |
 | `carrinho.percurso.estagio.delete.listen` | `ConferidoCarrinhosController` | delete | `false` | `removeGrid` |
 | `conferencia.item.insert.listen` | `ConferenciaController` | insert | `false` | `addGrid`. O bip / conferir tudo já fez. Ignora `SessionId` da linha. |

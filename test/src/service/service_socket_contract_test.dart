@@ -125,103 +125,10 @@ void main() {
         carrinhoPercurso: percurso,
       );
 
-  test(
-    'sem estágio ativo não altera carrinho nem envia estágio zero',
-    () async {
-      await expectLater(abrir().execute(), throwsA(isA<AppError>()));
-      expect(socket.sent, hasLength(1));
-      expect(
-        socket.sent.single['event'],
-        endsWith(' expedicao.percurso.estagio.select'),
-      );
-      expect(filters(socket.sent.single), {'Origem': 'CO', 'Ativo': 'S'});
-      expect(socket.sent.single['Pagination'], 'LIMIT=1&OFFSET=0&PAGE=1');
-      expect(
-        socket.sent.single['OrderBy'],
-        'order_by=Sequencia,CodPercursoEstagio&order_direction=ASC,ASC',
-      );
-    },
-  );
-
-  test(
-    'falha ao inserir estágio após atualizar carrinho exige reconciliação',
-    () async {
-      socket.respond = (body) {
-        final event = socket.sent.last['event'] as String;
-        if (event.endsWith('expedicao.percurso.estagio.select')) {
-          socket.reply(body, {
-            'Data': [
-              {
-                'CodPercursoEstagio': 8,
-                'Descricao': 'Conferir',
-                'Ativo': 'S',
-                'Origem': 'CO',
-                'Sequencia': 1,
-              },
-            ],
-          });
-        } else if (event.endsWith('carrinho.update')) {
-          socket.reply(body, {'Mutation': body['Mutation']});
-        } else {
-          socket.reply(body, {
-            'Error': ['[50014] Estágio recusado.'],
-          });
-        }
-      };
-      await expectLater(abrir().execute(), throwsA(isA<AppError>()));
-      expect(config.recovery.needsRefresh, isTrue);
-      expect(
-        socket.sent.where((body) => body.containsKey('Mutation')),
-        hasLength(2),
-      );
-      var reads = 0;
-      config.recovery.register('documento', () async {
-        reads++;
-      });
-      final before = socket.sent.length;
-      await expectLater(abrir().execute(), throwsA(isA<AppError>()));
-      expect(reads, 1);
-      expect(socket.sent, hasLength(before));
-    },
-  );
-
-  test('abertura relê estágio e envia origem CO sobre percurso SE', () async {
-    var stage = 8;
-    socket.respond = (body) {
-      if (!body.containsKey('Mutation')) {
-        socket.reply(body, {
-          'Data': [
-            {
-              'CodPercursoEstagio': stage,
-              'Descricao': 'Conferir',
-              'Ativo': 'S',
-              'Origem': 'CO',
-              'Sequencia': 1,
-            },
-          ],
-        });
-      } else {
-        socket.reply(body, {
-          'Mutation': {...body['Mutation'] as Map, 'Item': '3'},
-        });
-      }
-    };
-    await abrir().execute();
-    stage = 9;
-    await abrir().execute();
-    final inserts = socket.sent
-        .where((e) => (e['event'] as String).endsWith('estagio.insert'))
-        .toList();
-    expect(inserts, hasLength(2));
-    expect(inserts.map((e) => e['Mutation']['CodPercursoEstagio']), [8, 9]);
-    final mutation = inserts.last['Mutation'] as Map;
-    expect(mutation['CodEmpresa'], 1);
-    expect(mutation['CodCarrinhoPercurso'], 31);
-    expect(mutation['CodCarrinho'], 4);
-    expect(mutation['Origem'], 'CO');
-    expect(mutation['CodOrigem'], 81);
-    expect(mutation['Situacao'], 'CONFERINDO');
-    expect(mutation['CodUsuarioInicio'], 7);
+  test('serviço genérico recusa CO antes de consultar ou reservar', () async {
+    await expectLater(abrir().execute(), throwsA(isA<AppError>()));
+    expect(socket.sent, isEmpty);
+    expect(config.recovery.needsRefresh, isFalse);
   });
 
   test(

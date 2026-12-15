@@ -101,6 +101,8 @@ void main() {
     ('SE', 'CANCELADA', 'EM SEPARACAO'),
     ('CO', 'CONFERINDO', 'CONFERIDO'),
     ('CO', 'CONFERIDO', 'EM CONFERENCIA'),
+    ('CO', 'CANCELADA', 'EM CONFERENCIA'),
+    ('CO', 'CANCELADA', 'LIBERADO'),
     ('CO', 'AGRUPADO', 'CONFERIDO'),
   ]) {
     test(
@@ -117,13 +119,10 @@ void main() {
     );
   }
   test(
-    'cancelamento CO mantém cadastro em conferência e liberação SE é válida',
+    'cancelamento CO devolve cadastro a SEPARADO e liberação SE é válida',
     () {
       expect(
-        () => validate(
-          stage(origin: 'CO', situation: 'CANCELADA'),
-          'EM CONFERENCIA',
-        ),
+        () => validate(stage(origin: 'CO', situation: 'CANCELADA'), 'SEPARADO'),
         returnsNormally,
       );
       expect(() => validate(stage(), 'LIBERADO'), returnsNormally);

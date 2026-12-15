@@ -193,7 +193,7 @@ class ConferidoCarrinhosController extends GetxController {
                 }
 
                 final newCarrinho = carrinho.last.copyWith(
-                  situacao: ExpedicaoCarrinhoSituacaoModel.emConferencia,
+                  situacao: ExpedicaoCarrinhoSituacaoModel.separado,
                 );
 
                 await CarrinhoPercursoEstagioCancelarService(

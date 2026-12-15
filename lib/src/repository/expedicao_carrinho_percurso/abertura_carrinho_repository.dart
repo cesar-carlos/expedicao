@@ -32,14 +32,21 @@ class AberturaCarrinhoRepository {
     required int carrinho,
     required int percurso,
     required int usuario,
+    bool conferencia = false,
     String? item,
     ({int percurso, String item})? origem,
     void Function()? antesDeEnviar,
   }) async {
+    if (conferencia && (item != null || origem != null)) {
+      throw AppError('Operação inválida para a conferência.');
+    }
     final cadastro = {'CodEmpresa': empresa, 'CodCarrinho': carrinho};
     final chave = {
       ...cadastro,
-      'CodSepararEstoque': documento,
+      if (conferencia)
+        'CodConferir': documento
+      else
+        'CodSepararEstoque': documento,
       'CodCarrinhoPercurso': percurso,
     };
     final sessao = socket.sessionId;
@@ -70,7 +77,7 @@ class AberturaCarrinhoRepository {
     if (versao is! String || !_versao.hasMatch(versao)) {
       throw AppError('[50092] Versão inválida do carrinho. Atualize os dados.');
     }
-    if (origem != null && sessao != socket.sessionId) {
+    if ((conferencia || origem != null) && sessao != socket.sessionId) {
       throw AppError('Sessão alterada. Confira o carrinho.');
     }
     final recuperacao = <String, dynamic>{
@@ -86,7 +93,10 @@ class AberturaCarrinhoRepository {
         (true, true) => 'separacao.carrinho.recuperar.itens',
         (true, false) => 'separacao.carrinho.recuperar',
         (false, true) => 'separacao.carrinho.reabrir',
-        (false, false) => 'separacao.carrinho.abrir',
+        (false, false) =>
+          conferencia
+              ? 'conferencia.carrinho.abrir'
+              : 'separacao.carrinho.abrir',
       },
       payload: {
         'Mutation': [
@@ -102,11 +112,10 @@ class AberturaCarrinhoRepository {
       },
     );
     try {
-      final recibo = _linha(
-        resposta['Mutation'],
-        chave,
-        origem == null ? 6 : 10,
-      );
+      final recibo = _linha(resposta['Mutation'], {
+        ...chave,
+        if (conferencia) 'CodUsuario': usuario,
+      }, conferencia ? 7 : (origem == null ? 6 : 10));
       if (origem != null &&
           (recuperacao.entries.any((e) => recibo[e.key] != e.value) ||
               recibo['CodCarrinhoPercursoOrigem'] is! int ||
@@ -121,7 +130,7 @@ class AberturaCarrinhoRepository {
       final recebido = recibo['ItemCarrinhoPercurso'];
       if (!_item(recebido) ||
           (item != null && recebido != item) ||
-          recibo['Situacao'] != 'SEPARANDO') {
+          recibo['Situacao'] != (conferencia ? 'CONFERINDO' : 'SEPARANDO')) {
         throw AppError(
           '[50092] A abertura do estágio não foi confirmada. Releia o carrinho.',
         );

@@ -54,7 +54,13 @@ O update da tela de picking escuta `separar.item.consulta.update.listen` (emitid
 | `conferencia.item.consulta` | `ConferenciaItemConsultaRepository` | Scans. Mandar `CodCarrinho` no `WHERE`. **Não** traz setor — na exclusão buscar o item em `conferir.item.consulta` |
 | `conferencia.item.select` | `ConferenciaItemRepository` | Tabela `ItemConferencia` |
 
-Abrir estágio `CO` / `CONFERINDO` é `carrinho.percurso.estagio.insert`, não `conferir.insert`. Sem `ItemConferir` no carrinho a base deve recusar com `[50014]`. [Erros](./erros.md).
+### F4 da conferência
+
+A abertura exige servidor com `conferencia.carrinho.abrir`. Após validar o documento e o [percurso herdado](./recuperacao-grades-totais.md), o coletor consulta `separacao.carrinho.contexto` com `Where` em lista por `CodEmpresa` e `CodCarrinho`. O único registro de `Data` deve repetir a chave e fornecer `VersaoCarrinho` com 64 caracteres hexadecimais maiúsculos.
+
+A única `Mutation` contém uma lista com um objeto formado por `CodEmpresa`, `CodConferir`, `CodCarrinho`, `CodCarrinhoPercurso`, `CodUsuario` (inteiros positivos) e `VersaoCarrinho` intacta. O servidor inicia o documento e o percurso SE, reserva o cadastro e cria o estágio CO. O recibo contém os cinco códigos, `ItemCarrinhoPercurso` com cinco dígitos diferente de zero e `Situacao = CONFERINDO`. A resposta do próprio operador pode confirmar o mesmo estágio sem novo evento.
+
+O coletor relê documento, percurso, demanda, estágio exato e grades. Falha ou perda de resposta exige releitura e revisão, sem repetir a mutação ou recorrer ao CRUD. Editar abre o estágio existente. Agrupar e desagrupar atualizam estágios existentes. Cancelar CO devolve o cadastro a `SEPARADO` e continua sendo uma operação em etapas.
 
 Lista vazia em `conferir.item.consulta` **não** significa conferência completa.
 
@@ -87,7 +93,7 @@ Scan emite `conferir.item.update.listen` para a quantidade conferida atualizar n
 
 Listen: `carrinho.*.listen`, `carrinho.percurso.estagio.*.listen`, `carrinho.percurso.agrupamento.*.listen`. Estágio update também emite `carrinho.percurso.update.listen`.
 
-Abrir estágio `CO` / `CONFERINDO` é `carrinho.percurso.estagio.insert` (`CarrinhoPercursoEstagioAdicionarService`), não o `select` nem `conferir.insert`.
+A abertura usa o [comando de conferência](#f4-da-conferência).
 
 ### Scan do carrinho — o que consulta
 

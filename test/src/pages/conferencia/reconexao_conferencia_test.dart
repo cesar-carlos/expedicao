@@ -1,3 +1,5 @@
+import 'package:app_expedicao/src/model/repository_event_listener_model.dart';
+import 'package:app_expedicao/src/repository/expedicao_conferir/abertura_conferencia_event_repository.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
 import 'package:app_expedicao/src/app/app_event_state.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
@@ -75,17 +77,111 @@ void main() {
     'Quantidade': '1.0000',
     'QuantidadeConferida': '0.0000',
   };
+  final versao = 'AB' * 32;
+  const chave = {
+    'CodEmpresa': 1,
+    'CodConferir': 10,
+    'CodCarrinho': 94,
+    'CodCarrinhoPercurso': 100,
+    'CodUsuario': 1,
+  };
+  const recibo = {
+    ...chave,
+    'ItemCarrinhoPercurso': '00010',
+    'Situacao': 'CONFERINDO',
+  };
+  var telas = 0;
+  Future<void> abrir({int percursoEsperado = 100}) async {
+    final etapa = await servico.abrirCarrinho(
+      percursoEsperado: percursoEsperado,
+      carrinho: 94,
+      usuario: 1,
+      telaAtiva: () => true,
+      atualizarTelas: () async {
+        telas++;
+      },
+    );
+    expect(etapa.item, '00010');
+  }
+
   void rotas(
     List<Map<String, Object>> se,
     List<Map<String, Object>> co, {
     List<Map<String, Object>> itens = const [demanda],
     List<Map<String, Object>>? aposUpdate,
+    Map<String, Object> resposta = recibo,
+    Map<String, Object> alteracoes = const {},
+    bool desconectar = false,
+    bool semResposta = false,
+    bool aguardando = false,
+    String? erro,
+    String? token,
   }) {
     var atualizado = false;
     socket.respond = (body) {
+      final canal = socket.sent.last['event'];
+      if (canal == 'inicial conferir.consulta') {
+        socket.reply(body, {
+          'Data': [
+            {
+              ...Get.find<ExpedicaoConferirConsultaModel>().toJson(),
+              if (aguardando && !atualizado) 'Situacao': 'AGUARDANDO',
+            },
+          ],
+        });
+        return;
+      }
+      if (canal == 'inicial separacao.carrinho.contexto') {
+        socket.reply(body, {
+          'Data': [
+            {
+              'CodEmpresa': 1,
+              'CodCarrinho': 94,
+              'VersaoCarrinho': token ?? versao,
+            },
+          ],
+        });
+        return;
+      }
+      if (canal == 'inicial carrinho.percurso.estagio.consulta') {
+        socket.reply(body, {
+          'Data': [
+            {
+              ...percurso,
+              'CodCarrinho': 94,
+              'Item': '00010',
+              'Origem': 'CO',
+              'CodOrigem': 10,
+              'Situacao': 'CONFERINDO',
+              'CodUsuarioInicio': 1,
+              'NomeUsuarioInicio': 'Teste',
+              'CodPercursoEstagio': 8,
+              'CarrinhoAgrupador': 'N',
+              'Ativo': 'S',
+              'NomeCarrinho': 'Teste',
+              'CodigoBarrasCarrinho': '94',
+              ...alteracoes,
+            },
+          ],
+        });
+        return;
+      }
       if (body.containsKey('Mutation')) {
+        if (erro != null) {
+          socket.reply(body, {
+            'Error': [erro],
+          });
+          return;
+        }
+        if (semResposta) return;
+        if (desconectar) {
+          socket.onclose('transport close');
+          return;
+        }
         atualizado = true;
-        socket.reply(body, {'Mutation': body['Mutation']});
+        socket.reply(body, {
+          'Mutation': [resposta],
+        });
         return;
       }
       if (socket.sent.last['event'] == 'inicial conferir.item.select') {
@@ -95,27 +191,29 @@ void main() {
       final origem = (body['Where'] as List).singleWhere(
         (e) => e['key'] == 'Origem',
       )['value'];
-      socket.reply(body, {'Data': origem == 'SE' ? se : co});
+      socket.reply(body, {
+        'Data': origem == 'SE'
+            ? (aguardando && !atualizado
+                  ? [
+                      {...percurso, 'Situacao': 'SEPARADO PARCIAL'},
+                    ]
+                  : se)
+            : co,
+      });
     };
   }
 
   test('recusa percursos concorrentes antes de qualquer gravação', () async {
     final outro = {...percurso, 'CodCarrinhoPercurso': 101};
     rotas([percurso, outro], []);
-    await expectLater(
-      servico.iniciar(percursoEsperado: 100),
-      throwsA(isA<AppError>()),
-    );
+    await expectLater(abrir(percursoEsperado: 100), throwsA(isA<AppError>()));
     rotas(
       [percurso],
       [
         {...outro, 'Origem': 'CO', 'CodOrigem': 10},
       ],
     );
-    await expectLater(
-      servico.iniciar(percursoEsperado: 100),
-      throwsA(isA<AppError>()),
-    );
+    await expectLater(abrir(percursoEsperado: 100), throwsA(isA<AppError>()));
     expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
   });
 
@@ -133,10 +231,7 @@ void main() {
       ],
     ]) {
       rotas(rows, []);
-      await expectLater(
-        servico.iniciar(percursoEsperado: 100),
-        throwsA(isA<AppError>()),
-      );
+      await expectLater(abrir(percursoEsperado: 100), throwsA(isA<AppError>()));
     }
     expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
   });
@@ -145,17 +240,11 @@ void main() {
     rotas([], [
       {...percurso, 'Origem': 'CO', 'CodOrigem': 10},
     ]);
-    await expectLater(
-      servico.iniciar(percursoEsperado: 100),
-      throwsA(isA<AppError>()),
-    );
+    await expectLater(abrir(percursoEsperado: 100), throwsA(isA<AppError>()));
     rotas([], []);
-    await expectLater(servico.iniciar(), throwsA(isA<AppError>()));
+    await expectLater(abrir(), throwsA(isA<AppError>()));
     rotas([percurso], []);
-    await expectLater(
-      servico.iniciar(percursoEsperado: 0),
-      throwsA(isA<AppError>()),
-    );
+    await expectLater(abrir(percursoEsperado: 0), throwsA(isA<AppError>()));
     expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
   });
 
@@ -177,57 +266,57 @@ void main() {
       ]) {
         rotas([percurso], [], itens: itens);
         await expectLater(
-          servico.iniciar(percursoEsperado: 100),
+          abrir(percursoEsperado: 100),
           throwsA(isA<AppError>()),
         );
       }
       rotas([
         {...percurso, 'Situacao': 'EM SEPARACAO'},
       ], []);
-      await expectLater(
-        servico.iniciar(percursoEsperado: 100),
-        throwsA(isA<AppError>()),
-      );
+      await expectLater(abrir(percursoEsperado: 100), throwsA(isA<AppError>()));
       expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
     },
   );
 
-  test(
-    'mudança após atualizar percurso impede gravação do documento',
-    () async {
-      rotas(
-        [percurso],
-        [],
-        aposUpdate: [
-          {...demanda, 'CodCarrinhoPercurso': 101},
-        ],
-      );
-      await expectLater(
-        servico.iniciar(percursoEsperado: 100),
-        throwsA(isA<AppError>()),
-      );
-      expect(
-        socket.sent.where((e) => e.containsKey('Mutation')).single['event'],
-        'inicial carrinho.percurso.update',
-      );
-    },
-  );
+  test('mudança após abertura bloqueia o uso do estágio', () async {
+    rotas(
+      [percurso],
+      [],
+      aposUpdate: [
+        {...demanda, 'CodCarrinhoPercurso': 101},
+      ],
+    );
+    await expectLater(abrir(percursoEsperado: 100), throwsA(isA<AppError>()));
+    expect(
+      socket.sent.where((e) => e.containsKey('Mutation')).single['event'],
+      'inicial conferencia.carrinho.abrir',
+    );
+  });
 
   test(
-    'atualiza apenas o percurso validado e relê antes do documento',
+    'abertura única com versão e releitura de percurso, estágio e telas',
     () async {
       rotas([percurso], []);
-      await servico.iniciar(percursoEsperado: 100);
+      await abrir(percursoEsperado: 100);
       final escritas = socket.sent
           .where((e) => e.containsKey('Mutation'))
           .toList();
       expect(escritas.map((e) => e['event']), [
-        'inicial carrinho.percurso.update',
-        'inicial conferir.update',
+        'inicial conferencia.carrinho.abrir',
       ]);
-      expect(escritas.first['Mutation']['Origem'], 'SE');
-      expect(escritas.first['Mutation']['CodOrigem'], 71);
-      expect(escritas.first['Mutation']['CodCarrinhoPercurso'], 100);
+      expect(escritas.single['Mutation'], [
+        {...chave, 'VersaoCarrinho': versao},
+      ]);
+      expect(
+        socket.sent.singleWhere(
+          (e) => e['event'] == 'inicial separacao.carrinho.contexto',
+        )['Where'],
+        [
+          {'key': 'CodEmpresa', 'value': 1},
+          {'key': 'CodCarrinho', 'value': 94},
+        ],
+      );
+      expect(telas, 1);
       expect(
         socket.sent.where(
           (e) => e['event'] == 'inicial carrinho.percurso.select',
@@ -236,6 +325,102 @@ void main() {
       );
     },
   );
+
+  test(
+    'primeira abertura sobre separado parcial impede duplo clique',
+    () async {
+      rotas([percurso], [], aguardando: true);
+      final primeira = abrir();
+      await expectLater(abrir(), throwsA(isA<AppError>()));
+      await primeira;
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(1));
+    },
+  );
+  for (final codigo in ['50090', '50092']) {
+    test('recusa [$codigo] sem reenvio ou CRUD', () async {
+      rotas([percurso], [], erro: '[$codigo] Carrinho indisponível.');
+      await expectLater(abrir(), throwsA(isA<AppError>()));
+      expect(
+        socket.sent.where((e) => e.containsKey('Mutation')).single['event'],
+        'inicial conferencia.carrinho.abrir',
+      );
+    });
+  }
+  test('não envia versão inválida', () async {
+    rotas([percurso], [], token: versao.toLowerCase());
+    await expectLater(abrir(), throwsA(isA<AppError>()));
+    expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+  });
+
+  for (final erro in [
+    {'CodUsuario': 2},
+    {'Situacao': 'SEPARANDO'},
+    {'ItemCarrinhoPercurso': '00000'},
+    {'Extra': 1},
+  ]) {
+    test('recibo inválido exige revisão $erro', () async {
+      rotas([percurso], [], resposta: {...recibo, ...erro});
+      await expectLater(abrir(), throwsA(isA<AppError>()));
+      expect(config.recovery.blocksMutation, isTrue);
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(1));
+    });
+  }
+  test('estágio de outro autor bloqueia edição', () async {
+    rotas([percurso], [], alteracoes: {'CodUsuarioInicio': 2});
+    await expectLater(abrir(), throwsA(isA<AppError>()));
+    expect(config.recovery.blocksMutation, isTrue);
+  });
+  test('queda após envio exige releitura sem repetir o comando', () async {
+    rotas([percurso], [], desconectar: true);
+    var leituras = 0;
+    config.recovery.register(servico, () async {
+      leituras++;
+    });
+    await expectLater(abrir(), throwsA(isA<AppError>()));
+    socket.onconnect('nova', null);
+    await expectLater(abrir(), throwsA(isA<AppError>()));
+    expect(leituras, greaterThan(0));
+    expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(1));
+  });
+
+  testWidgets('timeout do F4 exige revisão sem reenvio', (tester) async {
+    rotas([percurso], [], semResposta: true);
+    var leituras = 0;
+    config.recovery.register(servico, () async {
+      leituras++;
+    });
+    final expirou = expectLater(abrir(), throwsA(isA<AppError>()));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 31));
+    await expirou;
+    expect(config.recovery.needsRefresh, isTrue);
+    await config.recovery.refresh();
+    await expectLater(abrir(), throwsA(isA<AppError>()));
+    expect(leituras, 1);
+    expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(1));
+  });
+
+  test('listen CO entrega apenas a abertura remota', () {
+    final eventos = AberturaConferenciaEventRepository.instancia;
+    final recebidos = <Map<String, dynamic>>[];
+    final listener = RepositoryEventListenerModel(
+      id: 'teste',
+      event: Event.insert,
+      callback: (data) => recebidos.addAll(data.mutation),
+    );
+    eventos.addListener(listener);
+    for (final sessao in ['inicial', 'outro']) {
+      socket.emitEvent([
+        'conferencia.carrinho.abrir.listen',
+        {
+          'Session': sessao,
+          'Mutation': [recibo],
+        },
+      ]);
+    }
+    eventos.removeListeners([listener]);
+    expect(recebidos, [recibo]);
+  });
 
   testWidgets('falhas na reconexão preservam as duas grades até a revisão', (
     tester,

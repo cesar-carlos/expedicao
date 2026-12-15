@@ -193,7 +193,8 @@ O [último uso](./salvamento-carrinho.md) é definido por `DataInicio` e `HoraIn
 | SE aberto | `EM SEPARACAO` / `SEPARANDO` |
 | SE `SEPARADO` | `SEPARADO` ou `LIBERADO` (liberação usada pelo fluxo de armazenagem) |
 | SE `CANCELADA` / `AGRUPADO` | `LIBERADO` |
-| CO aberto ou `CANCELADA` | `EM CONFERENCIA` / `CONFERINDO` |
+| CO aberto | `EM CONFERENCIA` / `CONFERINDO` |
+| CO `CANCELADA` | `SEPARADO` |
 | CO `CONFERIDO` | `CONFERIDO` |
 | CO `AGRUPADO` | `LIBERADO` |
 
