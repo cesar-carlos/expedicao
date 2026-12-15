@@ -154,6 +154,80 @@ void main() {
     tearDown(() {
       Get.reset();
     });
+    final co = stage(origin: 'CO', item: '00003', situation: 'CONFERINDO');
+    final cadastro = ExpedicaoCarrinhoModel(
+      codEmpresa: 1,
+      codCarrinho: 4,
+      descricao: 'Teste',
+      ativo: 'S',
+      codigoBarras: '4',
+      situacao: 'CONFERIDO',
+    );
+    Future<void> confirmar(
+      ExpedicaoCarrinhoModel cart,
+      ExpedicaoCarrinhoPercursoEstagioModel alvo,
+    ) => CarrinhoPercursoEstagioFinalizarService(
+      carrinho: cart,
+      carrinhoPercursoEstagio: alvo.copyWith(situacao: 'CONFERIDO'),
+    ).execute();
+
+    test(
+      'F10 identifica o CO somente no cadastro e depois grava o estágio',
+      () async {
+        socket.respond = (body) {
+          final mutation = body['Mutation'];
+          if (mutation == null) {
+            socket.reply(body, {
+              'Data': [co.toJson()],
+            });
+          } else {
+            socket.reply(body, {
+              'Mutation': [
+                socket.sent.length == 2 ? cadastro.toJson() : mutation,
+              ],
+            });
+          }
+        };
+        await confirmar(cadastro, co);
+        expect(socket.sent, hasLength(3));
+        expect(socket.sent[1]['event'], endsWith(' carrinho.update'));
+        expect(socket.sent[1]['Mutation'], {
+          ...cadastro.toJson(),
+          'CodConferir': 71,
+          'CodCarrinhoPercurso': 10,
+          'ItemCarrinhoPercurso': '00003',
+        });
+        expect(
+          socket.sent.last['event'],
+          endsWith('carrinho.percurso.estagio.update'),
+        );
+        final estagio = socket.sent.last['Mutation'] as Map;
+        expect(estagio.keys, unorderedEquals(co.toJson().keys));
+        expect(estagio['Item'], '00003');
+        expect(estagio['Situacao'], 'CONFERIDO');
+      },
+    );
+    for (final caso in [
+      (cadastro.copyWith(codEmpresa: 2), co),
+      (cadastro.copyWith(codCarrinho: 5), co),
+      (cadastro, co.copyWith(item: '00000')),
+      (cadastro, co.copyWith(item: '3')),
+      (cadastro, co.copyWith(origem: 'SE')),
+    ]) {
+      test(
+        'F10 bloqueia cadastro ${caso.$1.codEmpresa}/${caso.$1.codCarrinho} com ${caso.$2.origem} ${caso.$2.item} inválido',
+        () async {
+          socket.respond = (body) => socket.reply(body, {
+            'Data': [caso.$2.toJson()],
+          });
+          await expectLater(
+            confirmar(caso.$1, caso.$2),
+            throwsA(isA<AppError>()),
+          );
+          expect(socket.sent.any((m) => m.containsKey('Mutation')), isFalse);
+        },
+      );
+    }
     for (final operation in ['cancelar', 'finalizar', 'reabrir']) {
       test('$operation não grava no carrinho reutilizado', () async {
         socket.respond = (body) => socket.reply(body, {

@@ -24,6 +24,7 @@ class CarrinhoPercursoEstagioFinalizarService {
     return runSocketMutation(() async {
       await CarrinhoRecoveryValidation.assertLatestStage(
         carrinhoPercursoEstagio,
+        situacao: 'CONFERINDO',
       );
       final newEstagio = carrinhoPercursoEstagio.copyWith(
         dataFinalizacao: DateTime.now(),
@@ -32,7 +33,7 @@ class CarrinhoPercursoEstagioFinalizarService {
         nomeUsuarioFinalizacao: _processo.nomeUsuario,
       );
 
-      await CarrinhoRepository().update(carrinho);
+      await CarrinhoRepository().update(carrinho, confirmacaoCO: newEstagio);
       await CarrinhoPercursoEstagioRepository().update(newEstagio);
     });
   }
