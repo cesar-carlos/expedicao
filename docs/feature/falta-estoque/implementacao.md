@@ -1,10 +1,10 @@
 # Implementação no coletor — falta de estoque
 
-O que **já está** neste desktop e o que ainda falta. Regras: [regras.md](./regras.md). Contrato Socket: [ajustes-servidor-socket.md](./ajustes-servidor-socket.md). Envelope e erros: [consultas](../../contratos/consultas.md), [erros](../../contratos/erros.md).
+Consulte as [regras de negócio](./regras.md), o [histórico da integração](./ajustes-servidor-socket.md), o [envelope de consulta](../../contratos/consultas.md) e o [tratamento de erros](../../contratos/erros.md).
 
 O botão **Registrar falta** e o atalho F9 estão disponíveis no carrinho da separação em todas as compilações desde a versão 1.2.10+20. Não emular `QE` no insert/update de `separacao.item`. Excluir a marca: lixeira (`separacao.item.delete`) com o carrinho aberto.
 
-Revisão do desktop em 12/12/2026. Veja o [roteiro de validação](../../validacao-windows.md).
+Antes de distribuir, confira a [compatibilidade da API](./README.md#compatibilidade-do-f9-por-base) e execute o [roteiro de validação](../../validacao-windows.md).
 
 ## O que já está neste desktop
 
@@ -57,7 +57,7 @@ Em caso de conflito, resposta perdida ou servidor sem o evento, o app não repet
 6. Quantidade faltando (registro: restante; correção: total atual, que **substitui**) e observação obrigatória. O desktop valida de 1 a 1000 caracteres após remover espaços nas extremidades. Uma observação inválida mantém o modal aberto e recebe foco. Se a API devolver `[INVALID_PAYLOAD]` referente ao motivo, a orientação aparece junto ao campo.
 7. Confirmar: um envio, sem duplo toque. Sucesso só após a resposta. F12 confirma, ESC fecha. Se a linha já tem ocorrência e a consulta de correção respondeu, Confirmar grava a correção (total diferente). Sem suporte à correção, Confirmar/Enter/F12 só fecham.
 8. Depois: relê consultas. `QE` aparece no carrinho com linha âmbar e o triângulo do F9; **não** soma no físico.
-9. Lixeira da `QE` com o carrinho ainda `SEPARANDO`: confirmação **Cancelar falta de estoque?**, `separacao.item.delete`, relê documento e grade. Não desconta o físico. Depois do F12 a lixeira continua `[50090]`. F9 de novo revive a mesma ocorrência. Reconferir tudo deixa a `QE` no carrinho.
+9. A lixeira da `QE` solicita confirmação com **Cancelar falta de estoque?**. Com o estágio original `SEPARANDO` e as demais condições atendidas, `separacao.item.delete` cancela a falta. A releitura mantém o físico. Com o estágio fechado, a API recusa a exclusão. Após cancelamento confirmado, um novo registro pode reativar a ocorrência conforme a [regra 36](./regras.md#regras-2839-servidor--coletor). Reconferir tudo preserva a `QE`.
 
 Ao sair, o foco retorna ao leitor do carrinho. Se a API recusar a correção por migração ausente, o F9 mostra a mensagem do servidor. Se indicar vínculo comercial divergente, solicite revisão do vínculo e consulte novamente após o reparo. Não tente outro item para contornar a recusa.
 
@@ -86,7 +86,20 @@ Quantidades: **string** decimal (`"3.0000"`), até 14 + 4 casas, sem vírgula/ex
 
 Registro: `CodEmpresa`, `CodSepararEstoque`, `Item` (5 dígitos, linha pedida), `CodCarrinho`, `CodCarrinhoPercurso`, `ItemCarrinhoPercurso` (5 dígitos, estágio do carrinho aberto), `Operacao` (UUID), `Total`, `RevisaoEsperada`, `Motivo` (1–1000), `CodUsuario`, `CodSetorEstoqueUsuario`, `SessionId` (sessão do operador). Os três campos do carrinho vão juntos (regra 38). Sem `SessionId` o servidor usa `Session` do envelope; sem os dois → `[INVALID_PAYLOAD]`. Sem os três do carrinho o servidor cai na regra 34 (estágio inequívoco). Não enviar `Situacao`, `QE` nem o `CodSetorEstoque` do produto.
 
-Erros na UI: `AppError.display` / `MessageDialogView.showError`. `[50092]` recarrega o contexto (registro ou correção) e pede de novo; **não** soma — isso **é** concorrência de revisão/vínculo. `[50090] Linha já possui ocorrência.` no **contexto inicial** **não** é concorrência: tenta a correção V15 uma vez; sem suporte à correção o aviso fecha o modal. Outros `[50090]`: permissão/estágio/`QE` no insert/update, lixeira depois do F12, autor, conferência, retirada, migração de correção ausente. `[50091]` UUID divergente ou excesso; `[NOT_FOUND]` flag desligada ou evento de correção indisponível.
+**Correção.** A `Mutation` inclui também `Ocorrencia` e `ItemMarca`. Copie esses campos, `CodCarrinho`, `CodCarrinhoPercurso`, `ItemCarrinhoPercurso` e a revisão do contexto de correção. `Item` continua identificando a linha pedida. `RevisaoEsperada` controla a alteração do total. `VersaoQuebra` controla o cancelamento. A correção preserva a chave e a autoria da marca.
+
+### Como tratar a resposta
+
+| Resposta | Conduta |
+| --- | --- |
+| `[50090] Linha já possui ocorrência.` no contexto inicial | Consultar o contexto de correção uma vez para a mesma linha. Não repetir o contexto inicial. |
+| `[NOT_FOUND]` ou timeout na consulta de correção | Manter o aviso de ocorrência. Fechar o aviso não grava nada. |
+| Outro `[50090]` | Exibir a causa específica. Verificar setor, autor, estágio, conferência, armazenagem, retirada da venda, vínculo comercial ou migração conforme a mensagem. |
+| `[50092]` ao gravar | Recarregar o contexto da operação e aguardar nova confirmação com outro UUID. Não somar os totais. |
+| `[50091]` | Conferir excesso na linha ou reutilização do UUID com conteúdo diferente. |
+| Resposta perdida na gravação do F9 | Conferir o estado persistido. Para repetir a mesma operação em trânsito, o serviço reutiliza UUID e conteúdo. Uma nova alteração exige novo contexto e novo UUID. |
+
+Essa reutilização se aplica ao registro e à correção do F9. O [salvamento](../../contratos/salvamento-carrinho.md) e o [cancelamento integral](../../contratos/cancelamento-carrinho.md) do carrinho não têm reenvio automático.
 
 ## O que não fazer
 
@@ -117,7 +130,7 @@ Os pontos abaixo distinguem o comportamento local das capacidades da API e dos t
 | Conferência | Continua só com físico | Falta total não deve abrir conferência vazia; `[50014]` já recusa carrinho sem `ItemConferir` |
 | Homologação neste repo | Não executada | Aceite 7+3, falta total, duplo toque, dois operadores: nenhum cenário de tela rodou aqui. O SQL da V000013 no Carpello não substitui o teste do coletor |
 | Correção V15 na tela | Código e testes unitários | Homologação do servidor foi nas cópias Estacao/Carpello; falta o teste manual do F9 **Alterar falta** nas linhagens homologadas (V000015 ou V000016) |
-| V000010 | Rascunho no servidor | Devolução comercial / `ItemOrcamentoBalcaoAlterado`. O agente Flutter **não** aplica migração |
+| Devolução comercial | O servidor avalia a retirada da venda e o físico separado. | Verificar as migrações na base atendida. O coletor não aplica SQL. |
 
 `aplicarSituacao` grava a string do listen. **Não** traduzir para `SEPARADO`. Desconhecido = incompatível, não concluído.
 

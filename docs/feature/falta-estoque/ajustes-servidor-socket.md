@@ -1,14 +1,12 @@
-# Pedido ao servidor — falta de estoque via Socket, sem token
+# Histórico do pedido de falta de estoque via Socket
 
-Documento para o time da API (`expedicao-server`). Origem: coletor desktop `app_expedicao`, 2026-12-01.
-
-**Contrato publicado no servidor (teste interno).** O desktop usa o par Socket no F9 em produção desde a versão 1.2.10+20. **Não** emula `QE` em `separacao.item`. Verifique as migrações, o correio e a habilitação da API em cada ambiente. O restante deste arquivo é o pedido original + a resposta de 2026-12-01; o contrato vigente está na seção abaixo e em [implementacao.md](./implementacao.md).
+Este arquivo preserva a solicitação do desktop e as respostas de dezembro de 2026. As propostas, exemplos e restrições abaixo refletem as respectivas datas. Para implementar ou diagnosticar o F9 atual, consulte o [contrato Socket do desktop](./implementacao.md#contrato-socket-o-que-este-app-manda), o [cancelamento com versão](./implementacao.md#cancelamento-com-controle-de-versão) e o [F12 do carrinho](../../contratos/salvamento-carrinho.md).
 
 Fonte no servidor: `docs/socket/separar.md` (par `separacao.falta.*`), `docs/socket/falta-estoque-cliente.md` (seleção explícita do carrinho e correção V15), regras 28–39 em `docs/expedicao/regras.md`, `docs/expedicao/erros.md`. HTTP `/expedicao/falta-estoque` **não** é este coletor.
 
 **Setor (coletor, contrato 1.1.19):** o coletor envia `CodSetorEstoqueUsuario` (`ProcessoExecutavelModel.codSetorEstoque`; `0` se não houver) no `Where` de `separacao.falta.contexto` e na `Mutation` de `separacao.falta.registro`. O `CodSetorEstoque` do produto **não** vai no payload. Bind só se os dois forem `> 0`. Sem o campo: `[INVALID_PAYLOAD]`. [Setor](../../contratos/setor-estoque.md), [regras](./regras.md#setor-bind). Os §5 e §7 abaixo são o snapshot do pedido original.
 
-## Contrato vigente — 2026-12-02
+## Atualização de 2026-12-02
 
 Atualização no servidor (`e494bc1`): a marca `QE` deixa de usar `SessionId` inventado `falta-qe:<UUID>`.
 
@@ -526,4 +524,4 @@ Até o servidor publicar e liberar: nenhuma chamada nova neste app.
 
 ## 18. Resumo em uma frase
 
-**Novo par Socket `separacao.falta.contexto` + `separacao.falta.registro`, transação única, `CodUsuario` do processo, sem JWT, sem `QE` em insert/update de `separacao.item`.** (Pedido original. Exclusão da marca pela lixeira: ver [contrato vigente](#contrato-vigente--2026-12-02).)
+**Pedido original** — criar `separacao.falta.contexto` e `separacao.falta.registro` com autoria pelo `CodUsuario` do processo, sem JWT e sem `QE` no insert/update de `separacao.item`. A [atualização de 2026-12-02](#atualização-de-2026-12-02) documenta a exclusão pela lixeira.

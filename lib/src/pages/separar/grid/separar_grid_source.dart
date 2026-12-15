@@ -187,6 +187,10 @@ class SepararSource extends DataGridSource {
                   value: i.quantidadeExterna,
                 ),
                 DataGridCell<double>(
+                  columnName: 'quantidadeFaltaEstoque',
+                  value: i.quantidadeFaltaEstoque,
+                ),
+                DataGridCell<double>(
                   columnName: 'quantidadeSeparacao',
                   value: i.quantidadeSeparacao,
                 ),
@@ -208,7 +212,11 @@ class SepararSource extends DataGridSource {
             : controller.rowColor(row, item),
         cells: row.getCells().map<Widget>((cell) {
           if (cell.value is double) {
-            return SepararGridCell.defaultMoneyCell(cell.value);
+            return SepararGridCell.defaultMoneyCell(
+              cell.value,
+              destacar: cell.columnName == 'quantidadeFaltaEstoque' &&
+                  cell.value > 0,
+            );
           }
 
           if (cell.value is int) {

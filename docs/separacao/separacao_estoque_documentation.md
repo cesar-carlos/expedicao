@@ -4,7 +4,7 @@ Para validar a operação no Windows, consulte o [roteiro de testes](../validaca
 
 ## Reabrir ou cancelar um carrinho
 
-Use **Reabrir Carrinho (F6)** para editar um estágio finalizado (`SEPARADO`) enquanto o documento permanece `SEPARANDO`. O operador deve ser o autor ou ter permissão para salvar carrinho de outro usuário. Para recuperar um estágio cancelado, consulte [F11](../contratos/recuperar-carrinho.md).
+Use **Reabrir Carrinho (F6)** para editar um estágio finalizado (`SEPARADO`) enquanto o documento permanece `SEPARANDO`. O operador deve ser o autor ou ter permissão para editar carrinho de outro usuário. Para recuperar um estágio cancelado, consulte [F11](../contratos/recuperar-carrinho.md).
 
 Para retirar apenas uma falta, use a lixeira da marca. Para cancelar todo o estágio, confira o carrinho e as faltas na confirmação. Se a API recusar o percurso após F6, siga o [diagnóstico de cancelamento integral](../contratos/cancelamento-carrinho.md).
 
@@ -395,7 +395,7 @@ Contrato: [recuperar-carrinho.md](../contratos/recuperar-carrinho.md).
 
 - **F11 tela inicial**: bipa carrinho `LIBERADO` cujo último estágio está `CANCELADA` + `SE` neste documento
 - **F11 dentro do carrinho**: copia o penúltimo estágio cancelado para o carrinho aberto (`EM SEPARACAO`)
-- Só itens `CA`; setor e teto do pedido em `addRecuperados`
+- Os dois comandos exigem documento `SEPARANDO` e percurso SE aberto. O servidor valida a origem cancelada, o setor e o saldo na transação.
 - Não é Reabrir (F6)
 
 ### **3. Validação de Setor**

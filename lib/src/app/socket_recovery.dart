@@ -10,6 +10,8 @@ class SocketRecovery {
   int _revision = 0;
   bool _dirty = false;
   bool _reviewRequired = false;
+  int _uncertainties = 0;
+  final List<Future<void> Function()> _pendingChecks = [];
 
   SocketRecovery({required this.canRead});
 
@@ -40,8 +42,27 @@ class SocketRecovery {
   }
 
   void mutationUncertain() {
+    _uncertainties++;
     _reviewRequired = true;
     invalidate();
+  }
+
+  /// Guarda apenas a releitura, nunca a mutação. A operação de escrita é
+  /// serializada por SocketMutationOperation e pode sobreviver à tela.
+  Future<void> monitorMutation(
+    Future<void> Function() send, {
+    required Future<void> Function() reconcile,
+  }) async {
+    final before = _uncertainties;
+    try {
+      await send();
+    } catch (_) {
+      if (_uncertainties != before) {
+        _pendingChecks.add(reconcile);
+        invalidate();
+      }
+      rethrow;
+    }
   }
 
   void receivedChange() {
@@ -76,10 +97,15 @@ class SocketRecovery {
         if (_validators[entry.key] != entry.value) continue;
         await entry.value();
       }
+      if (revision != _revision) continue;
+      for (final check in List.of(_pendingChecks)) {
+        await check();
+      }
       if (!canRead()) {
         throw AppError('A conexão caiu durante a atualização dos dados.');
       }
       if (revision == _revision) {
+        _pendingChecks.clear();
         _dirty = false;
         return;
       }

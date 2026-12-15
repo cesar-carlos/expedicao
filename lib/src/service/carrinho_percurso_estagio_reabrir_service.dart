@@ -1,3 +1,4 @@
+import '../app/app_socket_config.dart';
 import 'percurso_separacao.dart';
 import '../app/app_error.dart';
 import '../model/processo_executavel_model.dart';
@@ -9,8 +10,6 @@ import 'carrinho_recovery_validation.dart';
 
 import 'package:app_expedicao/src/model/expedicao_carrinho_model.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_model.dart';
-import 'package:app_expedicao/src/repository/expedicao_carrinhos/carrinho_repository.dart';
-import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/carrinho_percurso_estagio_repository.dart';
 
 class CarrinhoPercursoEstagioReabrirService {
   final ExpedicaoCarrinhoPercursoEstagioModel carrinhoPercursoEstagio;
@@ -42,19 +41,13 @@ class CarrinhoPercursoEstagioReabrirService {
           carrinho.codCarrinho != etapa.codCarrinho) {
         throw AppError('O estágio selecionado não pertence à separação atual.');
       }
-      await contexto.cabecalho();
-      await contexto.exigirAberto(etapa.codCarrinhoPercurso);
-      final atual = await contexto.validarCarrinho(etapa.codCarrinho, const {
-        'SEPARADO',
-        'LIBERADO',
-      });
-      await CarrinhoRepository().update(
-        atual.copyWith(situacao: 'EM SEPARACAO'),
+      await contexto.abrirCarrinho(
+        socket: Get.find<AppSocketConfig>(),
+        carrinho: etapa.codCarrinho,
+        percurso: etapa.codCarrinhoPercurso,
+        usuario: processo.codUsuario,
+        original: etapa,
       );
-      await CarrinhoPercursoEstagioRepository().update(
-        carrinhoPercursoEstagio.reabrir(),
-      );
-      await contexto.validarEstagio(etapa.reabrir());
     });
   }
 }

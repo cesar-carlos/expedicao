@@ -1,0 +1,305 @@
+import 'package:app_expedicao/src/app/app_error.dart';
+import 'package:app_expedicao/src/app/app_socket_config.dart';
+import 'package:app_expedicao/src/model/expedicao_cancelamento_model.dart';
+import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_model.dart';
+import 'package:app_expedicao/src/model/expedicao_separacao_item_model.dart';
+import 'package:app_expedicao/src/service/recuperacao_operacao_carrinho.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+
+import '../app/app_socket_recovery_test.dart' show MemorySocket;
+
+void main() {
+  final inicio = DateTime(2026, 12, 15);
+  final etapa = ExpedicaoCarrinhoPercursoEstagioModel(
+    codEmpresa: 1,
+    codOrigem: 71,
+    origem: 'SE',
+    codCarrinho: 4,
+    codCarrinhoPercurso: 31,
+    item: '00001',
+    codPercursoEstagio: 8,
+    situacao: 'SEPARANDO',
+    codUsuarioInicio: 7,
+    nomeUsuarioInicio: 'Teste',
+    dataInicio: inicio,
+    horaInicio: '10:00:00',
+  );
+  final salvo = etapa.copyWith(situacao: 'SEPARADO', codUsuarioFinalizacao: 9);
+  final cancelado = salvo.copyWith(situacao: 'CANCELADA');
+  final cp = ExpedicaoCancelamentoModel(
+    codEmpresa: 1,
+    origem: 'CP',
+    codOrigem: 31,
+    itemOrigem: '00001',
+    codCancelamento: 23,
+    codMotivoCancelamento: 1,
+    codUsuarioCancelamento: 9,
+    nomeUsuarioCancelamento: 'Operador',
+    dataCancelamento: inicio,
+    horaCancelamento: '10:30:00',
+  );
+  final scan = ExpedicaoSeparacaoItemModel(
+    codEmpresa: 1,
+    codSepararEstoque: 71,
+    item: '00003',
+    sessionId: 's',
+    situacao: 'SP',
+    codCarrinhoPercurso: 31,
+    itemCarrinhoPercurso: '00001',
+    codSeparador: 7,
+    nomeSeparador: 'Teste',
+    dataSeparacao: inicio,
+    horaSeparacao: '10:10:00',
+    codProduto: 5,
+    codUnidadeMedida: 'UN',
+    quantidade: 7.1234,
+  );
+  final qe = scan.copyWith(
+    item: '00004',
+    situacao: 'QE',
+    quantidade: 2.8766,
+    codSeparador: 9,
+  );
+  final fn = scan.copyWith(situacao: 'FN');
+  final ca = scan.copyWith(situacao: 'CA');
+  final erro = throwsA(isA<AppError>());
+  RecuperacaoOperacaoCarrinho foto(bool cancelar) =>
+      RecuperacaoOperacaoCarrinho(
+        etapa: etapa,
+        usuario: 9,
+        cancelamento: cancelar,
+        confirmados: [scan, qe],
+      );
+
+  test('F12 aceita apenas o conjunto confirmado, com FN e QE originais', () {
+    final f = foto(false);
+    expect(f.validar([salvo], [qe, fn], []), salvo);
+    for (final itens in [
+      [scan, qe],
+      [fn],
+      [fn, qe, qe],
+      [fn, qe.copyWith(situacao: 'FN')],
+      [fn.copyWith(quantidade: 7.1235), qe],
+      [fn, qe.copyWith(quantidade: 2.8765)],
+      [fn.copyWith(codProduto: 6), qe],
+      [fn, qe.copyWith(codSeparador: 8)],
+      [fn, qe, fn.copyWith(item: '00009')],
+    ]) {
+      expect(() => f.validar([salvo], itens, []), erro);
+    }
+    expect(
+      () => f.validar([salvo.copyWith(codUsuarioFinalizacao: 7)], [fn, qe], []),
+      erro,
+    );
+  });
+
+  test(
+    'cancelamento exige autor, uma CP original, físicos CA e remoção de QE',
+    () {
+      final f = foto(true);
+      expect(f.validar([cancelado], [ca], [cp]), cancelado);
+      for (final auditoria in <List<ExpedicaoCancelamentoModel>>[
+        [],
+        [cp, cp],
+        [cp.copyWith(codOrigem: 71)],
+        [cp.copyWith(origem: 'OB')],
+        [cp.copyWith(itemOrigem: '00002')],
+        [cp.copyWith(codUsuarioCancelamento: 7)],
+        [cp.copyWith(codEmpresa: 2)],
+        [cp.copyWith(codMotivoCancelamento: 2)],
+      ]) {
+        expect(() => f.validar([cancelado], [ca], auditoria), erro);
+      }
+      expect(() => f.validar([cancelado], [ca, qe], [cp]), erro);
+      expect(() => f.validar([cancelado], [scan], [cp]), erro);
+      expect(() => f.validar([cancelado], [], [cp]), erro);
+    },
+  );
+
+  test('aberto só admite foto intacta sem auditoria e sem uso posterior', () {
+    final f = foto(true);
+    expect(f.validar([etapa], [scan, qe], []), etapa);
+    expect(() => f.validar([etapa], [scan, qe], [cp]), erro);
+    expect(() => f.validar([etapa], [scan], []), erro);
+    for (final hora in ['10:00:00', '11:00:00']) {
+      final outro = etapa.copyWith(codCarrinhoPercurso: 2, horaInicio: hora);
+      expect(() => f.validar([cancelado, outro], [ca], [cp]), erro);
+    }
+  });
+
+  test('F12 distingue totais 14+4 mesmo quando o double coincide', () {
+    ExpedicaoSeparacaoItemModel grande(String valor, String estado) =>
+        ExpedicaoSeparacaoItemModel.fromJson({
+          ...scan.toJson(),
+          'Quantidade': valor,
+          'Situacao': estado,
+        });
+    final original = grande('99999999999999.0001', 'SP');
+    final alterado = grande('99999999999999.0002', 'FN');
+    expect(original.quantidade, alterado.quantidade);
+    final f = RecuperacaoOperacaoCarrinho(
+      etapa: etapa,
+      usuario: 9,
+      cancelamento: false,
+      confirmados: [original],
+    );
+    expect(() => f.validar([salvo], [alterado], []), erro);
+    expect(f.validar([salvo], [original.copyWith(situacao: 'FN')], []), salvo);
+  });
+
+  test(
+    'cancelamento vazio também exige auditoria e nenhuma marca restante',
+    () {
+      final f = RecuperacaoOperacaoCarrinho(
+        etapa: etapa,
+        usuario: 9,
+        cancelamento: true,
+        confirmados: [],
+      );
+      expect(f.validar([cancelado], [], [cp]), cancelado);
+      expect(() => f.validar([cancelado], [], []), erro);
+      expect(() => f.validar([cancelado], [qe], [cp]), erro);
+    },
+  );
+
+  group('recuperação pelo Socket', () {
+    late MemorySocket socket;
+    late AppSocketConfig config;
+    setUp(() {
+      Get.testMode = true;
+      socket = MemorySocket();
+      config = AppSocketConfig(socketFactory: (_, _) => socket);
+      config.initSocket();
+      Get.put(config);
+      socket.onconnect('recuperacao', null);
+      config.recovery.register('documento', () async {});
+    });
+    tearDown(() => Get.reset());
+
+    test(
+      '50092 explícito exige nova decisão e não registra resultado incerto',
+      () async {
+        var verificacoes = 0;
+        final recovery = config.recovery;
+        await expectLater(
+          recovery.monitorMutation(
+            () async => throw AppError('[50092] Histórico divergente.'),
+            reconcile: () async {
+              verificacoes++;
+            },
+          ),
+          erro,
+        );
+        recovery.invalidate();
+        await recovery.refresh();
+        expect(verificacoes, 0);
+      },
+    );
+
+    for (final (cancelar, queda) in [
+      (false, false),
+      (false, true),
+      (true, false),
+      (true, true),
+    ]) {
+      test(
+        'retém a foto até leitura coerente, cancelar=$cancelar, queda=$queda',
+        () async {
+          final f = foto(cancelar);
+          var consistente = false;
+          socket.respond = (body) {
+            final evento = (socket.sent.last['event'] as String)
+                .split(' ')
+                .last;
+            if (body.containsKey('Mutation')) {
+              if (queda) {
+                socket.onclose('transport close');
+              } else {
+                socket.reply(body, {'Mutation': []});
+              }
+              return;
+            }
+            final dados = switch (evento) {
+              'separacao.item.select' =>
+                cancelar
+                    ? [ca.toJson()]
+                    : [fn.toJson(), if (consistente) qe.toJson()],
+              'expedicao.cancelamento.select' => [if (consistente) cp.toJson()],
+              'carrinho.percurso.estagio.select' => [
+                (cancelar ? cancelado : salvo).toJson(),
+              ],
+              'carrinho.select' => [
+                {
+                  'CodEmpresa': 1,
+                  'CodCarrinho': 4,
+                  'Ativo': 'S',
+                  'Descricao': 'Teste',
+                  'CodigoBarras': '4',
+                  'Situacao': cancelar ? 'LIBERADO' : 'SEPARADO',
+                },
+              ],
+              _ => throw StateError(evento),
+            };
+            socket.reply(body, {'Data': dados});
+          };
+          final recovery = config.recovery;
+          await expectLater(
+            recovery.monitorMutation(() async {
+              await config.mutateMapped(
+                eventSuffix: cancelar
+                    ? 'separacao.carrinho.cancelar'
+                    : 'separacao.carrinho.salvar',
+                mutation: [
+                  {'CodEmpresa': 1},
+                ],
+                fromJson: (_) => true,
+              );
+            }, reconcile: f.conferir),
+            erro,
+          );
+          if (queda) {
+            recovery.unregister('documento');
+            recovery.register('nova tela', () async {});
+            socket.onconnect('reconectado', null);
+          }
+          await expectLater(recovery.refresh(), erro);
+          expect(recovery.blocksMutation, isTrue);
+          consistente = true;
+          var mudouDuranteLeitura = true;
+          final responder = socket.respond!;
+          socket.respond = (body) {
+            if (mudouDuranteLeitura &&
+                socket.sent.last['event'].toString().endsWith(
+                  'carrinho.select',
+                )) {
+              mudouDuranteLeitura = false;
+              recovery.receivedChange();
+            }
+            responder(body);
+          };
+          await recovery.refresh();
+          expect(
+            socket.sent.where(
+              (e) => e['event'].toString().endsWith('carrinho.select'),
+            ),
+            hasLength(2),
+          );
+          await expectLater(recovery.beforeMutation(), erro);
+          expect(recovery.blocksMutation, isFalse);
+          expect(
+            socket.sent.where((e) => e.containsKey('Mutation')),
+            hasLength(1),
+          );
+          if (cancelar) {
+            final consulta = socket.sent.firstWhere(
+              (e) => e['event'].toString().endsWith('cancelamento.select'),
+            );
+            expect(consulta['Where'].toString(), contains('00001'));
+            expect(consulta['Where'].toString(), contains('CP'));
+          }
+        },
+      );
+    }
+  });
+}

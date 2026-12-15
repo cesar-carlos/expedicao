@@ -51,7 +51,7 @@ Fonte no servidor: `D:\Developer\Node\expedicao-server\docs\contratos`. Comunica
 | `Item` `00001` vs `1` | `lib/src/app/app_helper.dart` (`itemSequenceKey`, `sameGridItem`) |
 | Conversão `Codigo` | `AppHelper.conversaoCodigo` / `sameBarCode`; `_itemUnids` no grid; atalho `X*codigo` em `AppScanQuantidade` |
 | Setor estoque / conferência | `AppHelper.setorPermitido`; usuário `codSetorEstoque` ou `codSetorConferencia` × item `codSetorEstoque`; falta: `FaltaEstoqueItemLookup` |
-| Recuperar carrinho / itens | `SeparacaoAdicionarItemService.addRecuperados`; F11 tela vs F11 no carrinho |
+| Recuperar carrinho / itens | `PercursoSeparacao.recuperar`; F11 tela vs F11 no carrinho |
 | Agrupar carrinho | `CarrinhoPercursoEstagioAgruparService`; F6 destino, F7 assistente |
 | Fechar modal | `lib/src/app/app_dialog_close.dart` — não usar `Get.back()` no loading |
 | Snackbar | `LoadingProcessDialogGenericWidget` usa `AppError.display` |

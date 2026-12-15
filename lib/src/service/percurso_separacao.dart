@@ -1,3 +1,7 @@
+import '../model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
+import '../app/app_socket_config.dart';
+import '../repository/expedicao_carrinho_percurso/abertura_carrinho_repository.dart';
+import '../repository/expedicao_carrinho_percurso/carrinho_percurso_estagio_repository.dart';
 import '../model/expedicao_carrinho_model.dart';
 import '../app/app_error.dart';
 import '../model/expedicao_carrinho_percurso_model.dart';
@@ -89,6 +93,132 @@ class PercursoSeparacao {
       );
     }
     return rows.single;
+  }
+
+  Future<ExpedicaoCarrinhoPercursoEstagioModel> abrirCarrinho({
+    required AppSocketConfig socket,
+    required int carrinho,
+    required int percurso,
+    required int usuario,
+    ExpedicaoCarrinhoPercursoEstagioModel? original,
+    void Function()? antesDeEnviar,
+  }) async {
+    await cabecalho();
+    await exigirAberto(percurso);
+    await validarCarrinho(
+      carrinho,
+      original == null ? const {'LIBERADO'} : const {'SEPARADO', 'LIBERADO'},
+    );
+    final item = await AberturaCarrinhoRepository(socket).executar(
+      empresa: empresa,
+      documento: documento,
+      carrinho: carrinho,
+      percurso: percurso,
+      usuario: usuario,
+      item: original?.item.padLeft(5, '0'),
+      antesDeEnviar: antesDeEnviar,
+    );
+    return _relerDestino(carrinho, percurso, item, usuario, original);
+  }
+
+  Future<ExpedicaoCarrinhoPercursoEstagioModel> recuperar({
+    required AppSocketConfig socket,
+    required int carrinho,
+    required int usuario,
+    ExpedicaoCarrinhoPercursoEstagioConsultaModel? destino,
+    void Function()? antesDeEnviar,
+  }) async {
+    await cabecalho();
+    final percurso = (await exigirAberto(destino?.codCarrinhoPercurso))
+        .codCarrinhoPercurso;
+    await validarCarrinho(
+      carrinho,
+      destino == null ? const {'LIBERADO'} : const {'EM SEPARACAO'},
+    );
+    final usos = await CarrinhoPercursoEstagioRepository().select(
+      QueryBuilder()
+          .equals('CodEmpresa', empresa)
+          .equals('CodCarrinho', carrinho)
+          .withAllRows(orderField: 'CodCarrinhoPercurso', thenBy: ['Item']),
+    );
+    final posicao = destino == null ? 1 : 2;
+    CarrinhoRecoveryValidation.ordenarHistorico(usos, usosRelevantes: posicao);
+    if (usos.length < posicao ||
+        usos.any((e) => e.codEmpresa != empresa || e.codCarrinho != carrinho)) {
+      throw AppError(
+        'Histórico insuficiente ou inválido para recuperar o carrinho.',
+      );
+    }
+    final origem = usos[usos.length - posicao];
+    if (origem.origem != 'SE' ||
+        origem.codOrigem != documento ||
+        origem.situacao != 'CANCELADA') {
+      throw AppError(
+        'A origem precisa ser um estágio cancelado desta separação.',
+      );
+    }
+    final atual = destino == null ? null : usos.last;
+    if (destino != null &&
+        (destino.codEmpresa != empresa ||
+            destino.codOrigem != documento ||
+            destino.codCarrinho != carrinho ||
+            destino.origem != 'SE' ||
+            destino.situacao != 'SEPARANDO' ||
+            atual!.codCarrinhoPercurso != percurso ||
+            atual.item.padLeft(5, '0') != destino.item.padLeft(5, '0') ||
+            atual.codPercursoEstagio != destino.codPercursoEstagio ||
+            atual.codUsuarioInicio != destino.codUsuarioInicio ||
+            atual.origem != 'SE' ||
+            atual.codOrigem != documento ||
+            atual.situacao != 'SEPARANDO')) {
+      throw AppError(
+        '[50092] O destino da recuperação mudou. Confira o carrinho.',
+      );
+    }
+    final item = await AberturaCarrinhoRepository(socket).executar(
+      empresa: empresa,
+      documento: documento,
+      carrinho: carrinho,
+      percurso: percurso,
+      usuario: usuario,
+      item: atual?.item.padLeft(5, '0'),
+      origem: (
+        percurso: origem.codCarrinhoPercurso,
+        item: origem.item.padLeft(5, '0'),
+      ),
+      antesDeEnviar: antesDeEnviar,
+    );
+    return _relerDestino(carrinho, percurso, item, usuario, atual);
+  }
+
+  Future<ExpedicaoCarrinhoPercursoEstagioModel> _relerDestino(
+    int carrinho,
+    int percurso,
+    String item,
+    int usuario,
+    ExpedicaoCarrinhoPercursoEstagioModel? original,
+  ) async {
+    final etapas = await CarrinhoPercursoEstagioRepository().select(
+      QueryBuilder()
+          .equals('CodEmpresa', empresa)
+          .equals('CodCarrinhoPercurso', percurso)
+          .equals('Item', item),
+    );
+    if (etapas.length != 1 ||
+        etapas.single.codCarrinho != carrinho ||
+        etapas.single.codCarrinhoPercurso != percurso ||
+        etapas.single.item.padLeft(5, '0') != item ||
+        etapas.single.codPercursoEstagio <= 0 ||
+        etapas.single.codUsuarioInicio !=
+            (original?.codUsuarioInicio ?? usuario) ||
+        (original != null &&
+            etapas.single.codPercursoEstagio != original.codPercursoEstagio)) {
+      throw AppError(
+        '[50092] O estágio relido diverge da abertura confirmada.',
+      );
+    }
+    await validarEstagio(etapas.single);
+    return etapas.single;
   }
 
   Future<void> validarEstagio(

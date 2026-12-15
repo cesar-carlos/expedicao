@@ -1,3 +1,4 @@
+import '../../service/percurso_separacao.dart';
 import '../../service/socket_mutation_action.dart';
 
 import 'package:get/get.dart';
@@ -18,7 +19,6 @@ import 'package:app_expedicao/src/service/separacao_carrinho_validacao.dart';
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
 import 'package:app_expedicao/src/model/expedicao_item_situacao_model.dart';
 import 'package:app_expedicao/src/pages/separar/falta_estoque/falta_estoque_dialog_view.dart';
-import 'package:app_expedicao/src/service/separacao_consulta_service.dart';
 import 'package:app_expedicao/src/service/separar_consultas_services.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_item_model.dart';
 import 'package:app_expedicao/src/model/repository_event_listener_model.dart';
@@ -38,11 +38,9 @@ import 'package:app_expedicao/src/pages/common/message_dialog/message_dialog_vie
 import 'package:app_expedicao/src/model/expedicao_separar_item_consulta_model.dart';
 import 'package:app_expedicao/src/service/carrinho_percurso_estagio_services.dart';
 import 'package:app_expedicao/src/service/separacao_adicionar_item_service.dart';
-import 'package:app_expedicao/src/model/expedicao_carrinho_situacao_model.dart';
 import 'package:app_expedicao/src/model/processo_executavel_model.dart';
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 import 'package:app_expedicao/src/service/cancelamento_service.dart';
-import 'package:app_expedicao/src/service/carrinho_service.dart';
 import 'package:app_expedicao/src/app/app_audio_helper.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/app/app_socket_listen_log.dart';
@@ -288,8 +286,12 @@ class SeparacaoController extends GetxController {
         stages.single.codOrigem != percursoEstagioConsulta.codOrigem ||
         stages.single.origem != percursoEstagioConsulta.origem ||
         stages.single.codCarrinho != percursoEstagioConsulta.codCarrinho ||
-        stages.single.codCarrinhoPercurso != percursoEstagioConsulta.codCarrinhoPercurso ||
-        !AppHelper.sameGridItem(stages.single.item, percursoEstagioConsulta.item)) {
+        stages.single.codCarrinhoPercurso !=
+            percursoEstagioConsulta.codCarrinhoPercurso ||
+        !AppHelper.sameGridItem(
+          stages.single.item,
+          percursoEstagioConsulta.item,
+        )) {
       _viewMode.value = true;
       update();
       throw AppError(
@@ -305,7 +307,7 @@ class SeparacaoController extends GetxController {
     if (!isClosed) update();
   }
 
-  Future<void> _fillGridSeparacaoItens() async {
+  Future<void> _fillGridSeparacaoItens({bool propagarErro = false}) async {
     try {
       final separar = await _separarConsultaServices.separar();
       final separacaoItens = await _separarConsultaServices.itensSeparacao();
@@ -334,6 +336,7 @@ class SeparacaoController extends GetxController {
 
       if (!isClosed) update();
     } catch (e) {
+      if (propagarErro) rethrow;
       if (isClosed) return;
       await MessageDialogView.showError(context: Get.context!, error: e);
     }
@@ -660,7 +663,7 @@ class SeparacaoController extends GetxController {
       final faltas = await LoadingProcessDialogGenericWidget.show(
         context: Get.context!,
         process: () =>
-            remocao.prepararQuebras(_processoExecutavel, escolhida: marca),
+            remocao.prepararQuebras(_processoExecutavel, marcas: [marca]),
       );
       if (isClosed || !podeRegistrarFalta) return;
       final confirmou = await ConfirmationDialogView.show(
@@ -918,147 +921,51 @@ class SeparacaoController extends GetxController {
       return;
     }
 
-    final confirmation = await ConfirmationDialogView.show(
-      context: Get.context!,
-      message: 'Deseja realmente recuperar?',
-      detail: 'O sistema localiza os itens do penúltimo carrinho cancelado!',
-    );
-
-    if (confirmation != null && confirmation) {
-      _processando = true;
-      try {
-        await _recuperarItensConfirmado();
-      } finally {
-        _processando = false;
-      }
-    }
-  }
-
-  Future<void> _recuperarItensConfirmado() async {
-    final carrinhoPercursoEstagioServices = CarrinhoPercursoEstagioServices();
-    final carrinhoService = CarrinhoService();
-
-    final queryBuilder = QueryBuilder()
-        .equals('CodEmpresa', percursoEstagioConsulta.codEmpresa)
-        .equals('CodCarrinho', percursoEstagioConsulta.codCarrinho);
-
-    final carrinhos = await carrinhoService.select(queryBuilder);
-
-    if (carrinhos.isEmpty) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Carrinho não encontrado!',
-        detail: 'Carrinho não encontrado, verifique.',
-      );
-
-      return;
-    }
-
-    if (carrinhos.first.situacao !=
-        ExpedicaoCarrinhoSituacaoModel.emSeparacao) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Carrinho não esta em separação!',
-        detail: 'Carrinho não esta em separação, verifique.',
-      );
-
-      return;
-    }
-
-    final carrinhosPercurso = await carrinhoPercursoEstagioServices.select(
-      queryBuilder,
-    );
-
-    if (carrinhosPercurso.isEmpty || carrinhosPercurso.length < 2) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Carrinho não encontrado.',
-        detail: 'Verifique. Carrinho nunca esteve em percurso anteriores!.',
-      );
-
-      return;
-    }
-
-    final penultimoCarrinhoPercurso =
-        carrinhosPercurso[carrinhosPercurso.length - 2];
-
-    if (penultimoCarrinhoPercurso.situacao !=
-        ExpedicaoSituacaoModel.cancelada) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Carrinho não cancelado!',
-        detail: 'Carrinho não foi cancelado na separação.',
-      );
-
-      return;
-    }
-
-    if (penultimoCarrinhoPercurso.origem != ExpedicaoOrigemModel.separacao) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Origem não é separação!',
-        detail: 'Origem do carrinho cancelado não é separação.',
-      );
-
-      return;
-    }
-
-    if (penultimoCarrinhoPercurso.codOrigem !=
-        percursoEstagioConsulta.codOrigem) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Carrinho de outro documento!',
-        detail: 'O estágio cancelado não pertence a esta separação. Não é possível recuperar.',
-      );
-
-      return;
-    }
-
-    final separacaoItens =
-        await SeparacaoConsultaService.getSeparacaoItensCarrinho(
-          codEmpresa: penultimoCarrinhoPercurso.codEmpresa,
-          codCarrinhoPercurso: penultimoCarrinhoPercurso.codCarrinhoPercurso,
-          itemCarrinhoPercurso: penultimoCarrinhoPercurso.item,
-        );
-
-    if (separacaoItens.isEmpty) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Itens não encontrados!',
-        detail: 'Itens não encontrados no carrinho cancelado.',
-      );
-
-      return;
-    }
-
+    _processando = true;
     try {
-      await adicionarItensRecuperadoSeparacao(
-        percursoEstagioConsulta,
-        separacaoItens,
+      final confirmation = await ConfirmationDialogView.show(
+        context: Get.context!,
+        message: 'Deseja recuperar os itens?',
+        detail: 'A origem deve ser o estágio cancelado imediatamente anterior deste carrinho.',
       );
-    } catch (_) {
-      return;
+      if (confirmation != true || isClosed || viewMode) return;
+      final socket = Get.find<AppSocketConfig>();
+      try {
+        await LoadingProcessDialogGenericWidget.show<bool>(
+          context: Get.context!,
+          process: () => runSocketMutation(() async {
+            await PercursoSeparacao(
+              _processoExecutavel.codEmpresa,
+              _processoExecutavel.codOrigem,
+            ).recuperar(
+              socket: socket,
+              usuario: _processoExecutavel.codUsuario,
+              carrinho: percursoEstagioConsulta.codCarrinho,
+              destino: percursoEstagioConsulta,
+            );
+            final itens = await _separarConsultaServices.itensSaparar();
+            _separarGridController.updateAllGrid(itens);
+            _separarGridController.update();
+            await _fillGridSeparacaoItens(propagarErro: true);
+            return true;
+          }),
+        );
+      } catch (_) {
+        socket.recovery.invalidate();
+        try {
+          await socket.recovery.refresh();
+        } catch (erro) {
+          if (!isClosed) {
+            await MessageDialogView.showError(
+              context: Get.context!,
+              error: erro,
+            );
+          }
+        }
+      }
+    } finally {
+      _processando = false;
     }
-  }
-
-  Future<bool> adicionarItensRecuperadoSeparacao(
-    ExpedicaoCarrinhoPercursoEstagioConsultaModel percursoEstagio,
-    List<ExpedicaoSeparacaoItemModel> separacaoItensRecuperado,
-  ) async {
-    return await LoadingProcessDialogGenericWidget.show<bool>(
-      context: Get.context!,
-      process: () => runSocketMutation(() async {
-        await SeparacaoAdicionarItemService(
-          percursoEstagioConsulta: percursoEstagio,
-        ).addRecuperados(separacaoItensRecuperado);
-
-        final newSepararItens = await _separarConsultaServices.itensSaparar();
-        _separarGridController.updateAllGrid(newSepararItens);
-
-        await _fillGridSeparacaoItens();
-        return true;
-      }),
-    );
   }
 
   Future<void> onSaveCarrinho() async {

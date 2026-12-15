@@ -16,6 +16,8 @@ class ExpedicaoSeparacaoItemModel {
   final int codProduto;
   final String codUnidadeMedida;
   final double quantidade;
+  // A precisão de decimal(18,4) pode exceder a de double.
+  final String? quantidadeOriginal;
 
   ExpedicaoSeparacaoItemModel({
     required this.codEmpresa,
@@ -32,6 +34,7 @@ class ExpedicaoSeparacaoItemModel {
     required this.codProduto,
     required this.codUnidadeMedida,
     required this.quantidade,
+    this.quantidadeOriginal,
   });
 
   ExpedicaoSeparacaoItemModel copyWith({
@@ -65,6 +68,7 @@ class ExpedicaoSeparacaoItemModel {
       codProduto: codProduto ?? this.codProduto,
       codUnidadeMedida: codUnidadeMedida ?? this.codUnidadeMedida,
       quantidade: quantidade ?? this.quantidade,
+      quantidadeOriginal: quantidade == null ? quantidadeOriginal : null,
     );
   }
 
@@ -86,6 +90,7 @@ class ExpedicaoSeparacaoItemModel {
       codProduto: model.codProduto,
       codUnidadeMedida: model.codUnidadeMedida,
       quantidade: model.quantidade,
+      quantidadeOriginal: model.quantidadeOriginal,
     );
   }
 
@@ -106,6 +111,7 @@ class ExpedicaoSeparacaoItemModel {
         codProduto: json['CodProduto'],
         codUnidadeMedida: json['CodUnidadeMedida'],
         quantidade: AppHelper.stringToDouble(json['Quantidade']),
+        quantidadeOriginal: json['Quantidade'],
       );
     } catch (_) {
       rethrow;

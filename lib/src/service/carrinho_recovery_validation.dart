@@ -339,6 +339,7 @@ class CarrinhoRecoveryValidation {
   static void ordenarHistorico(
     List<ExpedicaoCarrinhoPercursoEstagioModel> rows, {
     bool apenasUltimo = false,
+    int? usosRelevantes,
   }) {
     final inicio = {for (final r in rows) r: _inicio(r)};
     rows.sort((a, b) {
@@ -349,11 +350,18 @@ class CarrinhoRecoveryValidation {
           ? percurso
           : int.parse(a.item).compareTo(int.parse(b.item));
     });
+    final contagem = <int, int>{};
+    // Verifique o grupo de horário inteiro, inclusive se atravessa o limite.
+    final limite = apenasUltimo ? 1 : usosRelevantes ?? rows.length;
     final verificados = <int>{};
     final anterior = <int, ExpedicaoCarrinhoPercursoEstagioModel>{};
     for (final r in rows.reversed) {
       final outro = anterior[r.codCarrinho];
-      if (apenasUltimo && outro != null && inicio[outro] != inicio[r]) {
+      final posteriores = contagem[r.codCarrinho] ?? 0;
+      contagem[r.codCarrinho] = posteriores + 1;
+      if (posteriores >= limite &&
+          outro != null &&
+          inicio[outro] != inicio[r]) {
         verificados.add(r.codCarrinho);
       }
       if (outro != null && _isOpen(r.situacao)) {

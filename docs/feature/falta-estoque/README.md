@@ -1,8 +1,24 @@
 # Falta de estoque — este coletor
 
-Registro das regras de negócio e dos pontos de implementação **deste desktop**, contra o servidor de expedição.
+No carrinho da separação em edição, pressione **F9** ou clique em **Registrar falta**. O recurso está disponível no Windows desde a versão 1.2.10+20. A separação precisa estar em andamento.
 
-O botão **Registrar falta** e o atalho F9 estão disponíveis no carrinho da separação em todas as compilações desde a versão 1.2.10+20. Não emular `QE` no insert/update de `separacao.item`. Excluir a marca: lixeira (`separacao.item.delete`) com o carrinho ainda `SEPARANDO`.
+## Registrar, corrigir ou cancelar
+
+1. Informe o item da separação, o código de barras ou o código do produto e pressione **Enter**. Se houver mais de uma linha possível, informe o item da separação, por exemplo `00001`. Confira o produto e os saldos.
+2. Para registrar, confira o restante sugerido. Se o pedido é de 10 e você separou 7, informe **3** quando faltarem todas as unidades restantes. Para corrigir, informe o **novo total** em **Alterar falta de estoque**. Se já faltavam 2 e falta mais 1, digite **3**. Manter a quantidade original fecha a janela sem gravar, mesmo se você editar apenas a observação.
+3. Pressione **Enter** para passar à observação, informe o motivo e confirme com **Enter** ou **F12**. **Esc** fecha a janela. Após o sucesso, confira a marca `QE` na grade do carrinho. No exemplo, o físico continua em 7.
+
+Para cancelar **uma falta**, use a lixeira da marca `QE` enquanto o estágio original estiver `SEPARANDO`. Confira o produto e o total antes de confirmar. Zero não é uma correção. **Reconferir tudo** preserva as marcas. O [cancelamento integral](../../contratos/cancelamento-carrinho.md) inclui o carrinho inteiro e todas as suas faltas.
+
+## O que o F12 confirma
+
+| Onde | Resultado esperado |
+| --- | --- |
+| Janela do F9 | Confirma o registro ou a alteração da falta. Se houver apenas um aviso de ocorrência existente, fecha o aviso. |
+| [Carrinho](../../contratos/salvamento-carrinho.md) | Salva o estágio e preserva as marcas `QE`. Com o estágio fechado, a API recusa correção e exclusão. |
+| Documento | Solicita o fechamento da separação. Confira a situação após a releitura. Com cobertura completa de 7 físicas e 3 faltantes, o resultado esperado é `SEPARADO PARCIAL` e conferência de 7. Falta total resulta em `PENDENCIA ESTOQUE`, sem conferência vazia. |
+
+Se a resposta se perder, releia o documento e o carrinho antes de decidir o que fazer. Se o documento continuar `SEPARANDO`, o fechamento permanece pendente.
 
 ## Compatibilidade do F9 por base
 
@@ -14,9 +30,9 @@ As rotas abaixo habilitam os mesmos eventos de consulta e gravação da correç�
 | Estacao com o snapshot intermediário reconhecido | V000014 → V000015 |
 | Estacao V9 limpa, com histórico verificado | V000009 → V000016 diretamente |
 
-Instale primeiro a API **1.1.40** ou uma versão compatível. A 1.1.39 pode ter a mesma migração e ainda assim não oferecer o cancelamento integral. Confira no log da **base atendida** a mensagem `Migrações automáticas verificadas version=V000019` e a habilitação do registro via Socket. A V18 trata compras e a V19 ajusta a devolução após alteração da venda. A versão do instalador sozinha não comprova a implantação.
+Antes de atualizar o desktop, confirme na API os eventos `separacao.carrinho.cancelar` (1.1.40, inclusive para `Quebras: []`) e `separacao.carrinho.salvar` (**posterior à 1.1.40**), com os respectivos arquivos SQL. A 1.1.40 sozinha não cobre o F12 desta revisão. Desde 1.2.11+21, a lixeira exige `VersaoQuebra` no contexto de correção. Veja o [controle de versão](./implementacao.md#cancelamento-com-controle-de-versão).
 
-Desde o desktop 1.2.11+21, a lixeira requer um contexto com `VersaoQuebra`. Confira o produto e a quantidade antes de confirmar. A revisão transacional da 1.2.11+21 exige o evento `separacao.carrinho.cancelar` para cancelar o carrinho inteiro, inclusive sem faltas. Atualize o servidor primeiro. Em caso de interrupção, confira o estado do carrinho antes de tentar de novo. [Como funciona o cancelamento](./implementacao.md#cancelamento-com-controle-de-versão).
+Confira também a habilitação do registro via Socket e a migração verificada no log da base atendida. A mensagem `Migrações automáticas verificadas version=V000019` identifica a revisão da base. Ela não comprova a presença dos eventos do carrinho.
 
 A homologação da V000016 ocorreu em uma cópia da Estacao. Para diagnosticar uma recusa de migração, confira a base atendida e a versão verificada no log de inicialização da API. Evidência no repositório do servidor em `docs/feature/falta-estoque/homologacao-estacao-v16.md`.
 
@@ -26,7 +42,7 @@ O envio de correio depende das flags da instalação. O servidor serializa envio
 
 A API permite **uma ocorrência de falta ativa por linha do pedido**. A linha é identificada por empresa, documento de separação e item solicitado (`CodEmpresa + CodSepararEstoque + Item`). O mesmo operador pode registrar faltas em outras linhas. Duas linhas do mesmo produto têm chaves distintas. Se ambas usam a mesma unidade e o servidor não consegue atribuir o scan físico a uma delas, o registro pode ser recusado com `[50090] Scan sem vínculo inequívoco.` Essa recusa tem causa diferente do aviso de ocorrência existente.
 
-Se a linha já tem falta de **2 unidades** e o operador identifica mais **1**, o total desejado passa a **3**. Quando a API devolve um contexto de correção válido, o F9 abre **Alterar falta de estoque** com o total atual. O operador informa **3**, preenche a observação e confirma. A correção preserva a ocorrência e a marca `QE`. A lixeira é a ação de cancelamento.
+Para corrigir, o servidor exige o mesmo autor, setor permitido e estágio original aberto. Conferência ou armazenagem ativa, retirada da venda e ocorrência cancelada impedem a alteração. Reabrir o carrinho não dispensa essas verificações.
 
 ### Diagnóstico do aviso
 
@@ -40,9 +56,9 @@ No fluxo legado, Enter, Confirmar ou F12 apenas fecham o aviso. O conflito de re
 
 ## Leia nesta ordem
 
-1. [Pedido ao servidor — resposta](./ajustes-servidor-socket.md) — contrato publicado: eventos, `CodUsuario`, `SessionId`, erros
-2. [Regras de negócio](./regras.md) — D1–D4, 7+3, setor, regras 28–39
-3. [Implementação no coletor](./implementacao.md) — o que já está no desktop, Socket, lacunas
+1. [Regras de negócio](./regras.md) — saldos por linha, setor e fechamento.
+2. [Implementação no coletor](./implementacao.md) — eventos atuais, campos, erros e limites da validação.
+3. [Pedido original à API](./ajustes-servidor-socket.md) — histórico da integração de dezembro de 2026.
 
 ## Fonte no servidor (oficial)
 

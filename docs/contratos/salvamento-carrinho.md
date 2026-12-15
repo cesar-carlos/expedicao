@@ -25,4 +25,14 @@ Quando a identidade do último estágio diverge, o coletor repete a consulta uma
 | `INVALID_PAYLOAD` ou `NOT_FOUND` | Formato, duplicidade, versão da API e disponibilidade do evento. |
 | Timeout, desconexão ou recibo divergente | Releia o estágio original, autor da finalização, físicos e marcas. Se já foi salvo, não repita. Só confirme novamente se continuar aberto e coerente. Divergências exigem revisão. |
 
-Não há reenvio automático nem complementação por CRUD. A abertura e o F6 continuam em [etapas separadas](./cancelamento-carrinho.md). Consulte o [roteiro de homologação](../validacao-windows.md) e o contrato `docs/socket/salvamento-carrinho.md` no servidor.
+Não há reenvio automático nem complementação por CRUD. A [abertura e o F6](./cancelamento-carrinho.md#contrato-de-abertura-do-desktop) têm comandos transacionais próprios. Consulte o [roteiro de homologação](../validacao-windows.md) e o contrato `docs/socket/salvamento-carrinho.md` no servidor.
+
+## Recuperação de um F12 sem confirmação
+
+O desktop mantém em memória o estágio, o operador e os itens confirmados. Após perda de resposta ou recibo inválido, a [recuperação](../../lib/src/service/recuperacao_operacao_carrinho.dart) consulta todas as páginas dos itens do estágio e o histórico da empresa e do carrinho. A consulta independe da seleção atual da grade.
+
+- **Salvo** exige o último uso original em `SEPARADO`, o operador da gravação como autor da finalização e cadastro compatível. Cada físico confirmado como `SP` ou `FN` deve estar em `FN`. Cada `QE` deve conservar a própria chave e situação. O conjunto ativo precisa coincidir por item, produto, unidade, separador e quantidade. A comparação preserva o decimal recebido pelo Socket até a quarta casa.
+- **Ainda aberto** exige `SEPARANDO`, vínculo e cadastro válidos e os mesmos itens nas situações originais. Confira os dados e inicie uma nova confirmação.
+- **Divergente** mantém as gravações bloqueadas. Isso inclui uso posterior, empate entre percursos, autor diferente, marca ausente e quantidade alterada. A releitura não conclui a operação por conta própria.
+
+A verificação permanece pendente até uma leitura estável e coerente na sessão do Socket, mesmo se a tela original fechar. Reiniciar o aplicativo perde a foto em memória. Nesse caso, confira o estágio original e os itens antes de decidir sobre nova ação.

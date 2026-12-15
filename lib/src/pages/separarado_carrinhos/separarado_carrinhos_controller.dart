@@ -15,9 +15,11 @@ import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
 import 'package:app_expedicao/src/model/expedicao_item_situacao_model.dart';
 import 'package:app_expedicao/src/model/repository_event_listener_model.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_model.dart';
-import 'package:app_expedicao/src/model/expedicao_carrinho_situacao_model.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_item_consulta_model.dart';
+import 'package:app_expedicao/src/model/expedicao_separacao_item_model.dart';
+import 'package:app_expedicao/src/service/recuperacao_operacao_carrinho.dart';
+import 'package:app_expedicao/src/app/app_helper.dart';
 import 'package:app_expedicao/src/repository/expedicao_separacao_item/salvar_carrinho_repository.dart';
 import 'package:app_expedicao/src/service/separacao_reabrir_item_service.dart';
 import 'package:app_expedicao/src/service/carrinho_percurso_estagio_services.dart';
@@ -127,7 +129,8 @@ class SeparadoCarrinhosController extends GetxController {
         item.origem != etapa.origem ||
         item.codCarrinho != etapa.codCarrinho ||
         item.codCarrinhoPercurso != etapa.codCarrinhoPercurso ||
-        item.item != etapa.item ||
+        !AppHelper.sameGridItem(item.item, etapa.item) ||
+        item.codUsuarioInicio != etapa.codUsuarioInicio ||
         item.codPercursoEstagio != etapa.codPercursoEstagio) {
       throw AppError('[50092] O estágio selecionado mudou. Atualize os dados.');
     }
@@ -173,10 +176,32 @@ class SeparadoCarrinhosController extends GetxController {
     var conferirConflito = false;
     final remocao = SeparacaoRemoverItemService(percursoEstagioConsulta: item);
     try {
-      final faltas = await LoadingProcessDialogGenericWidget.show(
+      final preparo = await LoadingProcessDialogGenericWidget.show(
         context: Get.context!,
-        process: () => remocao.prepararQuebras(_processoExecutavel),
+        process: () async {
+          final original = await _carregarCarrinhoEstagio(item);
+          if (original == null) {
+            throw AppError('[50092] Estágio original não encontrado.');
+          }
+          await _validarAberto(item, original.estagio);
+          final foto = RecuperacaoOperacaoCarrinho(
+            etapa: original.estagio,
+            usuario: _processoExecutavel.codUsuario,
+            cancelamento: true,
+            confirmados: await RecuperacaoOperacaoCarrinho.consultarItens(
+              original.estagio,
+            ),
+          );
+          final faltas = await remocao.prepararQuebras(
+            _processoExecutavel,
+            marcas: foto.itens.where(
+              (i) => ExpedicaoItemSituacaoModel.isQuebra(i.situacao),
+            ),
+          );
+          return (foto: foto, faltas: faltas);
+        },
       );
+      final faltas = preparo.faltas;
       if (isClosed) return;
       final confirmation = await ConfirmationDialogView.show(
         context: Get.context!,
@@ -215,10 +240,13 @@ class SeparadoCarrinhosController extends GetxController {
               throw AppError('O estágio do carrinho já foi encerrado.');
             }
             await _validarAberto(item, carrinhoPercursoEstagio);
-            await CancelamentoCarrinhoSeparacaoRepository().cancelar(
-              etapa: item,
-              usuario: _processoExecutavel.codUsuario,
-              faltas: faltas,
+            await Get.find<AppSocketConfig>().recovery.monitorMutation(
+              () => CancelamentoCarrinhoSeparacaoRepository().cancelar(
+                etapa: item,
+                usuario: preparo.foto.usuario,
+                faltas: faltas,
+              ),
+              reconcile: preparo.foto.conferir,
             );
             return true;
           });
@@ -275,7 +303,7 @@ class SeparadoCarrinhosController extends GetxController {
         .equals('CodEmpresa', item.codEmpresa)
         .equals('CodCarrinhoPercurso', item.codCarrinhoPercurso)
         .equals('CodCarrinho', item.codCarrinho)
-        .equals('Item', item.item);
+        .equals('Item', AppHelper.itemSequenceKey(item.item));
 
     final carrinhosPercursoEstagio = await CarrinhoPercursoEstagioServices()
         .select(carrinhosPercursoEstagioQueryBuilder);
@@ -578,16 +606,37 @@ class SeparadoCarrinhosController extends GetxController {
       throw AppError('O operador não pode salvar este carrinho.');
     }
     await _validarAberto(item, carrinhoPercursoEstagio);
-    await SalvarCarrinhoRepository(Get.find<AppSocketConfig>()).salvar(
-      etapa: item,
+    final socket = Get.find<AppSocketConfig>();
+    final foto = RecuperacaoOperacaoCarrinho(
+      etapa: carrinhoPercursoEstagio,
       usuario: _processoExecutavel.codUsuario,
-      confirmados: confirmados,
+      cancelamento: false,
+      confirmados: confirmados.map(ExpedicaoSeparacaoItemModel.fromConsulta),
+    );
+    await socket.recovery.monitorMutation(
+      () => SalvarCarrinhoRepository(socket)
+          .salvar(etapa: item, usuario: foto.usuario, confirmados: confirmados),
+      reconcile: foto.conferir,
     );
 
     return const _SaveCartResultado.ok();
   }
 
-  FutureOr<bool> reopenCart(
+  bool _confirmandoReabertura = false;
+
+  Future<bool> reopenCart(
+    ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
+  ) async {
+    if (_confirmandoReabertura || _processando) return false;
+    _confirmandoReabertura = true;
+    try {
+      return await _confirmarReabertura(item);
+    } finally {
+      _confirmandoReabertura = false;
+    }
+  }
+
+  Future<bool> _confirmarReabertura(
     ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
   ) async {
     if (_processando) {
@@ -664,7 +713,7 @@ class SeparadoCarrinhosController extends GetxController {
 
     if (carrinhoPercursoEstagio.codUsuarioInicio !=
             _processoExecutavel.codUsuario &&
-        _usuarioLogado.salvaCarrinhoOutroUsuario != 'S') {
+        _usuarioLogado.editaCarrinhoOutroUsuario != 'S') {
       await MessageDialogView.show(
         context: Get.context!,
         message: 'Carrinho não pertence a você!',
@@ -777,7 +826,7 @@ class SeparadoCarrinhosController extends GetxController {
 
     if (carrinhoPercursoEstagio.codUsuarioInicio !=
             _processoExecutavel.codUsuario &&
-        _usuarioLogado.salvaCarrinhoOutroUsuario != 'S') {
+        _usuarioLogado.editaCarrinhoOutroUsuario != 'S') {
       return _SaveCartResultado.erro(
         'Carrinho não pertence a você!',
         'Carrinho não pode ser reaberto. Solicite para o usuário ${carrinhoPercursoEstagio.nomeUsuarioInicio} reabrir!',
@@ -787,36 +836,22 @@ class SeparadoCarrinhosController extends GetxController {
     if (item.codOrigem != _contexto.documento ||
         item.codEmpresa != _contexto.empresa ||
         item.origem != 'SE' ||
+        item.codUsuarioInicio != carrinhoPercursoEstagio.codUsuarioInicio ||
         item.codPercursoEstagio != carrinhoPercursoEstagio.codPercursoEstagio ||
         item.codCarrinhoPercurso !=
             carrinhoPercursoEstagio.codCarrinhoPercurso ||
         item.codCarrinho != carrinhoPercursoEstagio.codCarrinho ||
-        item.item != carrinhoPercursoEstagio.item) {
+        !AppHelper.sameGridItem(item.item, carrinhoPercursoEstagio.item)) {
       throw AppError('A seleção do carrinho mudou. Atualize o documento.');
     }
     final itensSeparacaoCarrinho = await _itensNaoCanceladosDoCarrinho(item);
 
-    final newCarrinho = carrinhoEstagio.carrinho.copyWith(
-      situacao: ExpedicaoCarrinhoSituacaoModel.emSeparacao,
-    );
-
+    final foto = SeparacaoReabrirItemService(itensSeparacaoCarrinho);
     await CarrinhoPercursoEstagioReabrirService(
-      carrinho: newCarrinho,
+      carrinho: carrinhoEstagio.carrinho,
       carrinhoPercursoEstagio: carrinhoPercursoEstagio,
     ).execute();
-
-    if (itensSeparacaoCarrinho.isNotEmpty) {
-      await SeparacaoReabrirItemService().updateAll(itensSeparacaoCarrinho);
-    }
-
-    final persistidos = await _itensNaoCanceladosDoCarrinho(item);
-    if (persistidos.any(
-      (i) => i.situacao == ExpedicaoItemSituacaoModel.finalizado,
-    )) {
-      throw AppError(
-        'Há itens finalizados após a reabertura. Confira o carrinho.',
-      );
-    }
+    foto.conferir(await _itensNaoCanceladosDoCarrinho(item));
     await _validarAberto(item, carrinhoPercursoEstagio.reabrir());
     _separadoCarrinhoGridController.updateGrid(item.reabrir());
     _separadoCarrinhoGridController.update();
@@ -883,7 +918,7 @@ class SeparadoCarrinhosController extends GetxController {
         .equals('CodEmpresa', item.codEmpresa)
         .equals('CodCarrinhoPercurso', item.codCarrinhoPercurso)
         .equals('CodCarrinho', item.codCarrinho)
-        .equals('Item', item.item);
+        .equals('Item', AppHelper.itemSequenceKey(item.item));
 
     final carrinhosPercursoEstagio = await CarrinhoPercursoEstagioServices()
         .select(carrinhosPercursoEstagioQueryBuilder);

@@ -174,6 +174,9 @@ class CarrinhoController extends GetxController {
 
   FutureOr<String?> validCarrinhoSeparacao(
       ExpedicaoCarrinhoConsultaModel input) {
+    if (input.ativo != 'S') {
+      return 'Selecione um carrinho ativo para a separação.';
+    }
     if (input.situacao != ExpedicaoCarrinhoSituacaoModel.liberado) {
       return 'Carrinho não está liberado. Somente carrinhos liberados podem ser adicionados.';
     }

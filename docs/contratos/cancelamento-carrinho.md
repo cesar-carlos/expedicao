@@ -7,9 +7,18 @@ O desktop 1.2.11+21 envia `separacao.carrinho.cancelar` uma vez por confirmaçã
 Na revisão local posterior ao desktop 1.2.11+21, o [controle de percurso](../../lib/src/service/percurso_separacao.dart) consulta empresa, origem `SE`, documento e situação `EM SEPARACAO`. Dois percursos abertos impedem a operação. O início admite cabeçalho `AGUARDANDO` ou `SEPARANDO`. Se a criação retornar `[50092]`, o coletor consulta novamente e só prossegue com um único percurso válido. O insert não se repete.
 
 - **F6 e Delete** atuam sobre a linha selecionada. A grade preserva empresa, documento, percurso, item do estágio e carrinho ao recarregar. Confira os identificadores na confirmação.
-- **F6** exige o último estágio `SEPARADO` no percurso original aberto. Antes de alterar itens, o coletor relê o estágio, o cadastro, o documento e o percurso. Depois confere se restaram itens `FN` e preserva `QE`. O F6 não cria percurso.
+- **F4** exige cadastro ativo e `LIBERADO`. O [F11 inicial](./recuperar-carrinho.md) abre e recupera em um único comando próprio.
+- **F6** exige o último estágio `SEPARADO` no percurso original aberto. O operador precisa ser o autor ou ter permissão de editar carrinho de outro usuário. O F6 não cria percurso.
 - **F12 do documento** lê o cabeçalho após solicitar o fechamento. O coletor só envia `SEPARADO` ao percurso se o cabeçalho confirmar essa situação. Se o servidor mantiver `SEPARANDO` ou tratar a falta, o coletor respeita o resultado.
-- **Falha parcial** exige releitura. O cadastro, o estágio e os itens são gravações separadas. Se o cadastro ficar reservado sem estágio correspondente, a recuperação sinaliza a divergência e bloqueia gravações. Não libere o carrinho automaticamente.
+
+### Contrato de abertura do desktop
+
+O processo `SE` usa o número da separação inclusive em documentos de origem `OB` e `CP`. A conferência mantém o fluxo próprio. O início do documento e a criação do percurso precedem a transação do carrinho.
+
+1. Releia cabeçalho, percurso e cadastro. O [repositório de abertura](../../lib/src/repository/expedicao_carrinho_percurso/abertura_carrinho_repository.dart) consulta `separacao.carrinho.contexto` com `Where` em lista de pares `key` e `value` para `CodEmpresa` e `CodCarrinho`. Exija uma única linha em `Data`, com as duas chaves e `VersaoCarrinho` de 64 dígitos hexadecimais maiúsculos.
+2. Envie uma única linha em `Mutation` para `separacao.carrinho.abrir` com `CodEmpresa`, `CodSepararEstoque`, `CodCarrinho`, `CodCarrinhoPercurso`, `CodUsuario` e a versão intacta. Os códigos são inteiros positivos. Em `separacao.carrinho.reabrir`, acrescente `ItemCarrinhoPercurso` do estágio selecionado com cinco dígitos, diferente de zero.
+3. Confirme uma única linha em `Mutation` com empresa, separação, carrinho, percurso, item do estágio e `Situacao` igual a `SEPARANDO`. No F6, o item precisa coincidir com o original. Releia o estágio pela chave, confira autor, último uso, cadastro, documento e percurso. No F6, valide a passagem de `FN` para `SP` e a preservação de `QE` por item, produto e quantidade.
+4. Em recusa `[50090]` ou conflito `[50092]`, atualize a tela e confira a seleção. Uma perda de resposta ou um recibo incompatível deixa o resultado incerto e exige reconciliação. Não repita o comando automaticamente, não libere o cadastro e não complete por CRUD. O servidor precisa oferecer os novos canais. As outras sessões releem os dados após o [listen](./listen-situacao.md).
 
 ## Antes de confirmar
 
@@ -32,7 +41,7 @@ O código do servidor posterior à 1.1.40 distingue percurso ausente na empresa,
 | `Expedicao.CarrinhoPercursoEstagio` | Mesmo percurso, item e carrinho, origem SE vinculada à separação, estágio em `SEPARANDO` e operador autorizado. |
 | `Expedicao.Carrinho` | `EM SEPARACAO` ou `EM USO`, sem outro estágio aberto de separação ou conferência. |
 
-Após **Reabrir Carrinho (F6)**, releia também o percurso. O [serviço de reabertura](../../lib/src/service/carrinho_percurso_estagio_reabrir_service.dart) atualiza diretamente o carrinho e o estágio. A situação exibida na grade não comprova a situação persistida do percurso. Registre as chaves e os estados antes e depois do F6 conforme o [roteiro de homologação](../validacao-windows.md#cancelamento-após-reabertura-pelo-f6).
+Após **Reabrir Carrinho (F6)**, releia também o percurso. O [serviço de reabertura](../../lib/src/service/carrinho_percurso_estagio_reabrir_service.dart) solicita a transação ao servidor e verifica o estágio persistido. A situação exibida na grade não comprova a situação persistida do percurso. Registre as chaves e os estados antes e depois do F6 conforme o [roteiro de homologação](../validacao-windows.md#cancelamento-após-reabertura-pelo-f6).
 
 ## Depois da tentativa
 
@@ -41,10 +50,18 @@ O [controlador](../../lib/src/pages/separarado_carrinhos/separarado_carrinhos_co
 | Resultado | Como proceder |
 | --- | --- |
 | Sucesso | Confira o estágio `CANCELADA`, a liberação do carrinho e os totais dos demais carrinhos. |
-| `[50092]` | Releia o uso do carrinho, as marcas e suas versões. Solicite nova confirmação com os dados atuais. |
+| `[50092]` | Confira histórico inválido, uso posterior ou simultâneo, estágio aberto anterior, marcas e versões. Resolva a divergência antes de confirmar novamente. |
 | `[INVALID_PAYLOAD]` | Confira a mutação única, as chaves, as versões e possíveis duplicações de marca. |
 | `[NOT_FOUND]` | Verifique a disponibilidade do evento e, se houver marcas, a habilitação da falta na API. |
-| Timeout ou queda de conexão | Consulte o estágio original e a auditoria antes de decidir se ainda cabe cancelar. |
+| Timeout, queda de conexão ou recibo inválido | Aguarde a conferência do estágio original, da auditoria e dos itens antes de decidir se ainda cabe cancelar. |
+
+### Recuperação pela auditoria CP
+
+Antes da confirmação, o desktop lê os itens do estágio, inclusive os físicos já cancelados, e obtém as versões das marcas dessa mesma lista. Após uma resposta incerta, a [verificação pendente](../../lib/src/service/recuperacao_operacao_carrinho.dart) lê todas as páginas de `expedicao.cancelamento.select` pela chave original, mesmo para venda OB e para `Quebras: []`.
+
+Para reconhecer o cancelamento, o último uso deve ser o estágio original em `CANCELADA`, o cadastro deve estar `LIBERADO` e a auditoria CP deve conter exatamente um registro de motivo 1. O autor da auditoria e o da finalização devem coincidir com o operador que confirmou. Os físicos devem permanecer como `CA`, com as quantidades originais, e as marcas `QE` devem ter desaparecido. Uso posterior, histórico ambíguo ou dados incompatíveis mantêm as gravações bloqueadas.
+
+Um estágio ainda aberto só passa nessa conferência sem auditoria e com os itens originais intactos. Uma nova tentativa requer nova leitura das versões e confirmação. A foto dura apenas durante a sessão do Socket. Após reiniciar o aplicativo, confira os registros manualmente.
 
 Em `Expedicao.Cancelamento`, procure pela empresa, origem `CP`, `CodOrigem` igual ao percurso e `ItemOrigem` igual ao estágio. Cada sucesso gera uma linha, mesmo sem falta. Compare autor, bipagens e marcas. Se o estágio continuar aberto e sem auditoria, atualize os contextos e peça nova confirmação. Encaminhe divergências para análise. **Nunca reenvie automaticamente nem execute exclusões individuais para completar a operação.**
 

@@ -2,334 +2,299 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
-import 'package:app_expedicao/src/model/pagination/query_builder.dart';
-import 'package:app_expedicao/src/service/carrinho_percurso_estagio_services.dart';
-import 'package:app_expedicao/src/service/carrinho_recovery_validation.dart';
-import 'package:app_expedicao/src/model/processo_executavel_model.dart';
-import 'package:app_expedicao/src/model/expedicao_separacao_item_model.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
-import 'package:app_expedicao/src/service/separacao_adicionar_item_service.dart';
+import 'package:app_expedicao/src/service/percurso_separacao.dart';
 
 import '../app/app_socket_recovery_test.dart' show MemorySocket;
-import '../app/two_collectors_recovery_test.dart' show ServerFixture;
-import 'carrinho_cadastro_recovery_test.dart' show stage;
 
 void main() {
+  const processo = PercursoSeparacao(1, 71);
+  const percurso = {
+    'CodEmpresa': 1,
+    'CodCarrinhoPercurso': 31,
+    'Origem': 'SE',
+    'CodOrigem': 71,
+    'Situacao': 'EM SEPARACAO',
+  };
+  final destino = {
+    ...percurso,
+    'CodCarrinho': 4,
+    'CodPercursoEstagio': 8,
+    'Item': '10',
+    'Situacao': 'SEPARANDO',
+    'DataInicio': '2026-12-15',
+    'HoraInicio': '10:00:00',
+    'CodUsuarioInicio': 7,
+    'NomeUsuarioInicio': 'Teste',
+    'CarrinhoAgrupador': 'N',
+    'NomeCarrinho': 'Teste',
+    'CodigoBarrasCarrinho': '4',
+    'Ativo': 'S',
+  };
+  final origem = {...destino, 'Item': '9', 'Situacao': 'CANCELADA'};
+  final velho = {
+    ...origem,
+    'CodCarrinhoPercurso': 33,
+    'HoraInicio': '09:00:00',
+  };
+  final versao = 'AB12' * 16;
   late MemorySocket socket;
-  late SeparacaoAdicionarItemService service;
-  late List<Map<String, dynamic>> history;
-  late List<Map<String, dynamic>> rows;
-  late List<ExpedicaoSeparacaoItemModel> source;
-  var inserts = 0;
-  var failView = false;
-  var failAfterInsert = false;
-  var orderOverrides = <Map<String, dynamic>>[];
+  late AppSocketConfig config;
+  late List<Map<String, Object>> usos;
+  late String situacao;
+  late Map<String, dynamic> ajuste;
+  late String erro;
+  late bool perder, falharLeitura;
+  List<Map<String, dynamic>> escritas() =>
+      socket.sent.where((b) => b.containsKey('Mutation')).toList();
+
   setUp(() {
     Get.testMode = true;
-    inserts = 0;
-    failView = false;
-    failAfterInsert = false;
-    orderOverrides = [{}];
     socket = MemorySocket();
-    final config = AppSocketConfig(socketFactory: (_, _) => socket);
+    config = AppSocketConfig(socketFactory: (_, _) => socket);
     config.initSocket();
-    config.recovery.register('documento', () async {
-      expect(rows.where((row) => row['Situacao'] != 'CA'), hasLength(1));
-    });
     Get.put(config);
-    Get.put(ProcessoExecutavelModel.empty());
-    socket.onconnect('recovery-test', null);
-    history = [
-      stage(item: '9', situation: 'CANCELADA').toJson(),
-      stage(item: '10', situation: 'SEPARANDO').toJson(),
-    ];
-    final target = ExpedicaoCarrinhoPercursoEstagioConsultaModel.fromJson({
-      ...history.last,
-      'NomeCarrinho': 'Teste',
-      'CodigoBarrasCarrinho': '4',
-      'Ativo': 'S',
-      'CarrinhoAgrupador': 'N',
-    });
-    service = SeparacaoAdicionarItemService(percursoEstagioConsulta: target);
-    rows = [
-      {
-        ...ServerFixture('separacao.item').makeRow(1, 5, 'old'),
-        'CodSepararEstoque': 71,
-        'CodCarrinhoPercurso': 10,
-        'ItemCarrinhoPercurso': '00009',
-        'Situacao': 'CA',
-      },
-    ];
-    source = rows.map(ExpedicaoSeparacaoItemModel.fromJson).toList();
+    socket.onconnect('operador', null);
+    usos = [origem];
+    ajuste = {};
+    situacao = 'SEPARANDO';
+    erro = '';
+    perder = falharLeitura = false;
     socket.respond = (body) {
       final event = (socket.sent.last['event'] as String).split(' ').last;
-      if (event == 'separacao.item.insert') {
-        inserts++;
-        final row = {
-          ...rows.first,
-          ...Map<String, dynamic>.from(body['Mutation']),
-          'Item': '${inserts + 1}',
-        };
-        rows.add(row);
-        if (failAfterInsert) {
+      if (body.containsKey('Mutation')) {
+        final m = body['Mutation'].single;
+        if (erro.isNotEmpty) {
           socket.reply(body, {
-            'Error': ['[50014] Falha ao atualizar total após INSERT.'],
+            'Error': [erro],
           });
           return;
         }
-        socket.reply(body, {'Mutation': row});
-        return;
-      }
-      if (event == 'separacao.item.consulta' && failView) {
+        usos = [destino];
+        if (perder) {
+          socket.onclose('transport close');
+          return;
+        }
         socket.reply(body, {
-          'Error': ['[50014] Falha simulada após gravação.'],
-        });
-        return;
-      }
-      final List<Map<String, dynamic>> result;
-      switch (event) {
-        case 'carrinho.percurso.estagio.select':
-          result = history;
-        case 'carrinho.select':
-          result = [
-            {
-              'CodEmpresa': 1,
-              'CodCarrinho': 4,
-              'Descricao': 'Teste',
-              'Ativo': 'S',
-              'CodigoBarras': '4',
-              'Situacao': 'EM SEPARACAO',
-            },
-          ];
-        case 'separar.select':
-          result = [
+          'Mutation': [
             {
               'CodEmpresa': 1,
               'CodSepararEstoque': 71,
-              'Origem': 'PV',
-              'CodOrigem': 1,
-              'CodTipoOperacaoExpedicao': 1,
-              'TipoEntidade': 'C',
-              'CodEntidade': 1,
-              'NomeEntidade': 'Teste',
+              'CodCarrinho': 4,
+              'CodCarrinhoPercurso': 31,
+              'ItemCarrinhoPercurso': '00010',
               'Situacao': 'SEPARANDO',
-              'Data': '2026-11-13',
-              'CodPrioridade': 1,
+              'Operacao': m['Operacao'],
+              'CodCarrinhoPercursoOrigem': m['CodCarrinhoPercursoOrigem'],
+              'ItemCarrinhoPercursoOrigem': '00009',
+              'ItensRecuperados': 2,
+              ...ajuste,
             },
-          ];
-        case 'separar.item.select':
-          result = [
-            for (final overrides in orderOverrides)
-              {
-                'CodEmpresa': 1,
-                'CodSepararEstoque': 71,
-                'Item': '1',
-                'Origem': 'PV',
-                'CodOrigem': 1,
-                'CodLocalArmazenagem': 1,
-                'CodProduto': 123,
-                'CodUnidadeMedida': 'UN',
-                'Quantidade': '20',
-                'QuantidadeInterna': '20',
-                'QuantidadeExterna': '0',
-                'QuantidadeSeparacao': '0',
-                ...overrides,
-              },
-          ];
-        case 'separacao.item.select':
-          result = rows;
-        case 'separacao.item.consulta':
-          result = [rows.last];
-        default:
-          throw StateError('Consulta inesperada: $event');
+          ],
+        });
+        return;
       }
-      socket.reply(body, {'Data': result});
+      final rows = switch (event) {
+        'separar.select' => [
+          {
+            'CodEmpresa': 1,
+            'CodSepararEstoque': 71,
+            'Origem': 'SE',
+            'CodOrigem': 7,
+            'CodTipoOperacaoExpedicao': 1,
+            'TipoEntidade': 'C',
+            'CodEntidade': 2,
+            'NomeEntidade': 'Cliente',
+            'CodPrioridade': 1,
+            'Situacao': situacao,
+          },
+        ],
+        'carrinho.percurso.select' => [percurso],
+        'carrinho.select' => [
+          {
+            'CodEmpresa': 1,
+            'CodCarrinho': 4,
+            'Ativo': 'S',
+            'Descricao': 'Teste',
+            'CodigoBarras': '4',
+            'Situacao': usos.contains(destino) ? 'EM SEPARACAO' : 'LIBERADO',
+          },
+        ],
+        'carrinho.percurso.estagio.select' =>
+          falharLeitura && escritas().isNotEmpty ? [] : usos,
+        'separacao.carrinho.contexto' => [
+          {'CodEmpresa': 1, 'CodCarrinho': 4, 'VersaoCarrinho': versao},
+        ],
+        _ => throw StateError(event),
+      };
+      socket.reply(body, {'Data': rows});
     };
   });
-  tearDown(() {
-    Get.reset();
-  });
-  test('F11 repetido relê destino e não copia novamente', () async {
-    expect(await service.addRecuperados(source), hasLength(1));
-    expect(await service.addRecuperados(source), isEmpty);
-    expect(inserts, 1);
-  });
-  const orders = [
+  tearDown(() => Get.reset());
+  Future<void> executar([bool interno = false]) =>
+      config.mutationOperation.run(() async {
+        await processo.recuperar(
+          socket: config,
+          carrinho: 4,
+          usuario: 7,
+          destino: interno
+              ? ExpedicaoCarrinhoPercursoEstagioConsultaModel.fromJson(destino)
+              : null,
+        );
+      });
+
+  for (final interno in [false, true]) {
+    test(
+      'F11 interno=$interno envia somente o comando e relê o destino',
+      () async {
+        usos = [
+          if (interno) destino,
+          velho,
+          {...velho, 'CodCarrinhoPercurso': 32},
+          origem,
+        ];
+        await executar(interno);
+        final gravacao = escritas().single;
+        expect(
+          gravacao['event'],
+          endsWith(
+            interno
+                ? ' separacao.carrinho.recuperar.itens'
+                : ' separacao.carrinho.recuperar',
+          ),
+        );
+        final m = gravacao['Mutation'].single;
+        expect(
+          m['Operacao'],
+          matches(
+            RegExp(
+              r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+            ),
+          ),
+        );
+        expect(m, {
+          'CodEmpresa': 1,
+          'CodSepararEstoque': 71,
+          'CodCarrinho': 4,
+          'CodCarrinhoPercurso': 31,
+          'CodUsuario': 7,
+          'VersaoCarrinho': versao,
+          'SessionId': 'operador',
+          'Operacao': m['Operacao'],
+          'CodCarrinhoPercursoOrigem': 31,
+          'ItemCarrinhoPercursoOrigem': '00009',
+          if (interno) 'ItemCarrinhoPercurso': '00010',
+        });
+        expect(socket.sent.last['event'], endsWith('carrinho.percurso.select'));
+      },
+    );
+    test('empate relevante bloqueia F11 interno=$interno', () async {
+      usos = [
+        if (interno) destino,
+        {...origem, 'HoraInicio': '09:00:00'},
+        velho,
+      ];
+      await expectLater(executar(interno), throwsA(isA<AppError>()));
+      expect(escritas(), isEmpty);
+    });
+    test('queda após F11 interno=$interno não repete', () async {
+      if (interno) usos.add(destino);
+      perder = true;
+      await expectLater(executar(interno), throwsA(isA<AppError>()));
+      expect(config.recovery.needsRefresh, isTrue);
+      expect(escritas(), hasLength(1));
+    });
+  }
+  for (final ordem in [
     [0, 1, 2],
     [0, 2, 1],
     [1, 0, 2],
     [1, 2, 0],
     [2, 0, 1],
     [2, 1, 0],
-  ];
-  for (final order in orders) {
-    test(
-      'histórico $order identifica origem e destino numericamente',
-      () async {
-        final stages = [
-          stage(percurso: 9, item: '999', document: 70).toJson(),
-          stage(item: '00009', situation: 'CANCELADA').toJson(),
-          stage(item: '10', situation: 'SEPARANDO').toJson(),
-        ];
-        history = [for (final index in order) stages[index]];
-
-        // Caminho usado pelo F11 inicial e pela seleção do penúltimo estágio.
-        final sorted = await CarrinhoPercursoEstagioServices().select(
-          QueryBuilder().equals('CodEmpresa', 1).equals('CodCarrinho', 4),
-        );
-        expect(sorted.map((row) => '${row.codCarrinhoPercurso}/${row.item}'), [
-          '9/999',
-          '10/00009',
-          '10/10',
-        ]);
-        await CarrinhoRecoveryValidation.assertLatestStage(sorted.last);
-
-        // A cópia consulta novamente a mesma resposta fora de ordem.
-        final copied = await service.addRecuperados(source);
-        expect(copied.single.quantidade, 5);
-        expect(copied.single.codCarrinhoPercurso, 10);
-        expect(int.parse(copied.single.itemCarrinhoPercurso), 10);
-        expect(inserts, 1);
-      },
-    );
-    for (final newRoute in [false, true]) {
-      test(
-        'reutilização fora de ordem $order, novo percurso: $newRoute',
-        () async {
-          final stages = [
-            ...history,
-            stage(
-              percurso: newRoute ? 11 : 10,
-              item: newRoute ? '1' : '11',
-              document: 72,
-              situation: 'SEPARANDO',
-            ).toJson(),
-          ];
-          history = [for (final index in order) stages[index]];
-          final before = rows
-              .map((row) => Map<String, dynamic>.from(row))
-              .toList();
-          await expectLater(
-            service.addRecuperados(source),
-            throwsA(isA<AppError>()),
-          );
-          await expectLater(
-            CarrinhoRecoveryValidation.assertLatestStage(
-              stage(item: '10', situation: 'SEPARANDO'),
-            ),
-            throwsA(isA<AppError>()),
-          );
-          expect(inserts, 0);
-          expect(rows, before);
-          expect(
-            socket.sent.where(
-              (request) =>
-                  (request['event'] as String).endsWith('.insert') ||
-                  (request['event'] as String).endsWith('.update') ||
-                  (request['event'] as String).endsWith('.delete'),
-            ),
-            isEmpty,
-          );
-        },
-      );
-    }
-  }
-  test(
-    'nova tentativa relê histórico e detecta reutilização posterior',
-    () async {
-      expect(await service.addRecuperados(source), hasLength(1));
-      history.insert(
-        0,
-        stage(percurso: 11, document: 72, situation: 'SEPARANDO').toJson(),
-      );
-      await expectLater(
-        service.addRecuperados(source),
-        throwsA(isA<AppError>()),
-      );
-      expect(inserts, 1);
-      expect(rows.where((row) => row['Situacao'] != 'CA'), hasLength(1));
-    },
-  );
-  test('soma linhas repetidas e desconta outros carrinhos uma vez', () async {
-    orderOverrides = [
-      {'Item': '1', 'Quantidade': '5'},
-      {'Item': '2', 'Quantidade': '5'},
-    ];
-    rows.first['Quantidade'] = '10';
-    rows.add({
-      ...rows.first,
-      'Item': '99',
-      'ItemCarrinhoPercurso': '00008',
-      'Situacao': 'SP',
-      'Quantidade': '3',
-    });
-    final result = await service.addRecuperados(source);
-    expect(result.single.quantidade, 7);
-    expect(await service.addRecuperados(source), isEmpty);
-    expect(inserts, 1);
-  });
-  test('unidades diferentes não aumentam o saldo recuperável', () async {
-    orderOverrides = [
-      {'Quantidade': '2'},
-      {'Item': '2', 'Quantidade': '100', 'CodUnidadeMedida': 'CX'},
-    ];
-    expect((await service.addRecuperados(source)).single.quantidade, 2);
-  });
-  for (final reverse in [false, true]) {
-    test('setores mistos recusam sem depender da ordem: $reverse', () async {
-      Get.find<ProcessoExecutavelModel>().codSetorEstoque = 1;
-      orderOverrides = [
-        {'Item': '1', 'CodSetorEstoque': 1},
-        {'Item': '2', 'CodSetorEstoque': 2},
+  ]) {
+    test('ordem $ordem usa item numérico no mesmo percurso', () async {
+      usos = [
+        for (final i in ordem) [velho, origem, destino][i],
       ];
-      if (reverse) orderOverrides = orderOverrides.reversed.toList();
-      await expectLater(service.addRecuperados(source), throwsException);
-      expect(inserts, 0);
-      expect(Get.find<AppSocketConfig>().recovery.blocksMutation, isFalse);
+      await executar(true);
+      expect(
+        escritas().single['Mutation'].single['ItemCarrinhoPercursoOrigem'],
+        '00009',
+      );
+    });
+    test('reutilização $ordem bloqueia destino antigo', () async {
+      usos = [
+        for (final i in ordem)
+          [
+            origem,
+            destino,
+            {...destino, 'Item': '11', 'CodOrigem': 72},
+          ][i],
+      ];
+      await expectLater(executar(true), throwsA(isA<AppError>()));
+      expect(escritas(), isEmpty);
     });
   }
-  test('usuário sem restrição recupera soma de setores diferentes', () async {
-    rows.first['Quantidade'] = '10';
-    orderOverrides = [
-      {'Item': '1', 'Quantidade': '5', 'CodSetorEstoque': 1},
-      {'Item': '2', 'Quantidade': '5', 'CodSetorEstoque': 2},
-    ];
-    expect((await service.addRecuperados(source)).single.quantidade, 10);
+  for (final campo in <Map<String, dynamic>>[
+    {'Operacao': 'outra'},
+    {'ItensRecuperados': 0},
+    {'ItensRecuperados': 1.5},
+    {'CodCarrinhoPercursoOrigem': 32},
+    {'ItemCarrinhoPercursoOrigem': '9'},
+    {'ItemCarrinhoPercurso': '00011'},
+    {'extra': 1},
+  ]) {
+    test('recibo inválido $campo exige revisão', () async {
+      usos.add(destino);
+      ajuste = campo;
+      await expectLater(executar(true), throwsA(isA<AppError>()));
+      expect(config.recovery.needsRefresh, isTrue);
+      expect(escritas(), hasLength(1));
+    });
+  }
+  for (final codigo in ['50090', '50092']) {
+    test('recusa $codigo sem fallback', () async {
+      erro = '[$codigo] Recuperação recusada.';
+      await expectLater(executar(), throwsA(isA<AppError>()));
+      expect(escritas(), hasLength(1));
+    });
+  }
+  test('AGUARDANDO não inicia nem abre', () async {
+    situacao = 'AGUARDANDO';
+    await expectLater(executar(), throwsA(isA<AppError>()));
+    expect(escritas(), isEmpty);
   });
-  test('erro de negócio no primeiro INSERT exige recarga e não duplica na retomada', () async {
-    failAfterInsert = true;
-    await expectLater(service.addRecuperados(source), throwsException);
-    expect(Get.find<AppSocketConfig>().recovery.needsRefresh, isTrue);
-    expect(inserts, 1);
-    failAfterInsert = false;
-    await expectLater(service.addRecuperados(source), throwsException);
-    expect(Get.find<AppSocketConfig>().recovery.needsRefresh, isFalse);
-    expect(inserts, 1);
-    expect(await service.addRecuperados(source), isEmpty);
-    expect(inserts, 1);
+  test('falha após recibo exige revisão', () async {
+    falharLeitura = true;
+    await expectLater(executar(), throwsA(isA<AppError>()));
+    expect(config.recovery.needsRefresh, isTrue);
+    expect(escritas(), hasLength(1));
   });
-  test('cancelamento parcial recusa antes de inserir', () async {
-    rows.first['Situacao'] = 'SP';
-    await expectLater(service.addRecuperados(source), throwsException);
-    expect(inserts, 0);
-  });
-  test('reutilização em outro documento recusa antes de inserir', () async {
-    history.add(
-      stage(percurso: 11, document: 72, situation: 'SEPARANDO').toJson(),
+
+  test('cada confirmação usa UUID novo, mesmo com recusa anterior', () async {
+    erro = '[50090] Nenhum grupo elegível.';
+    await expectLater(executar(), throwsA(isA<AppError>()));
+    erro = '';
+    await executar();
+    expect(
+      escritas().map((e) => e['Mutation'].single['Operacao']).toSet(),
+      hasLength(2),
     );
-    await expectLater(service.addRecuperados(source), throwsException);
-    expect(inserts, 0);
   });
-  test(
-    'falha de leitura após commit exige revisão e retomada não duplica',
-    () async {
-      failView = true;
-      await expectLater(service.addRecuperados(source), throwsException);
-      expect(inserts, 1);
-      failView = false;
-      await expectLater(service.addRecuperados(source), throwsException);
-      expect(await service.addRecuperados(source), isEmpty);
-      expect(inserts, 1);
-    },
-  );
+  test('origem em outro percurso usa sua própria chave', () async {
+    usos = [destino, velho];
+    await executar(true);
+    expect(
+      escritas().single['Mutation'].single['CodCarrinhoPercursoOrigem'],
+      33,
+    );
+  });
+  test('origem de outro documento não envia mutação', () async {
+    usos = [
+      {...origem, 'CodOrigem': 72},
+    ];
+    await expectLater(executar(), throwsA(isA<AppError>()));
+    expect(escritas(), isEmpty);
+  });
 }

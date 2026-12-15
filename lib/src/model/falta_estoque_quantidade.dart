@@ -33,6 +33,13 @@ abstract final class FaltaEstoqueQuantidade {
     return _contrato.hasMatch(contrato) && _digitoPositivo.hasMatch(contrato);
   }
 
+  /// Preserva as quatro casas do Socket inclusive acima da precisão do double.
+  static String quantidadeItem(String? original, double valor) {
+    final texto = original ?? valor.toStringAsFixed(4);
+    if (!positiva(texto) || double.tryParse(texto) != valor) return '';
+    return _escala4(texto);
+  }
+
   static bool zero(String contrato) {
     final normalizado = _escala4(contrato.trim());
     return normalizado == '0.0000';

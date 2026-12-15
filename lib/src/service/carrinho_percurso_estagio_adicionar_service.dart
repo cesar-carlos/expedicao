@@ -1,3 +1,4 @@
+import '../app/app_socket_config.dart';
 import 'percurso_separacao.dart';
 import 'socket_mutation_action.dart';
 
@@ -35,13 +36,11 @@ class CarrinhoPercursoEstagioAdicionarService {
   Future<ExpedicaoCarrinhoPercursoEstagioModel?> execute() async {
     return runSocketMutation(() async {
       try {
-        final creatEstagio = await _createPercursoEstagio();
         final se = _processo.origem == ExpedicaoOrigemModel.separacao;
         final contexto = PercursoSeparacao(
           _processo.codEmpresa,
           _processo.codOrigem,
         );
-        var cadastro = carrinho;
         if (se) {
           if (carrinho.codEmpresa != contexto.empresa ||
               carrinhoPercurso.codEmpresa != contexto.empresa ||
@@ -49,30 +48,20 @@ class CarrinhoPercursoEstagioAdicionarService {
               carrinhoPercurso.codOrigem != contexto.documento) {
             throw AppError('Carrinho ou percurso de outra separação.');
           }
-          await contexto.cabecalho();
-          await contexto.exigirAberto(carrinhoPercurso.codCarrinhoPercurso);
-          cadastro = (await contexto.validarCarrinho(
-            carrinho.codCarrinho,
-            const {'LIBERADO'},
-          )).copyWith(situacao: ExpedicaoSituacaoModel.emSeparacao);
+          return await contexto.abrirCarrinho(
+            socket: Get.find<AppSocketConfig>(),
+            carrinho: carrinho.codCarrinho,
+            percurso: carrinhoPercurso.codCarrinhoPercurso,
+            usuario: _processo.codUsuario,
+            antesDeEnviar: antesDeReservar,
+          );
         }
+        final creatEstagio = await _createPercursoEstagio();
         antesDeReservar?.call();
-        await carrinhoRepository.update(cadastro);
-
+        await carrinhoRepository.update(carrinho);
         final newEstagio = await carrinhoPercursoEstagioRepository.insert(
           creatEstagio,
         );
-
-        if (se) {
-          if (newEstagio.length != 1 ||
-              newEstagio.single.codCarrinho != carrinho.codCarrinho ||
-              newEstagio.single.codCarrinhoPercurso !=
-                  carrinhoPercurso.codCarrinhoPercurso ||
-              newEstagio.single.codUsuarioInicio != _processo.codUsuario) {
-            throw AppError('Não foi possível confirmar o estágio criado.');
-          }
-          await contexto.validarEstagio(newEstagio.single);
-        }
         if (newEstagio.isNotEmpty) {
           return newEstagio.first;
         }

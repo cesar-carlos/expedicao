@@ -91,28 +91,11 @@ class SeparacaoRemoverItemService {
     });
   }
 
-  Future<List<ExpedicaoSeparacaoItemModel>> _quebras() async {
-    final etapa = percursoEstagioConsulta;
-    final itens = await separacaoItemConsultaRepository.select(
-      QueryBuilder()
-          .equals('CodEmpresa', etapa.codEmpresa)
-          .equals('CodSepararEstoque', etapa.codOrigem)
-          .equals('CodCarrinhoPercurso', etapa.codCarrinhoPercurso)
-          .equals('ItemCarrinhoPercurso', etapa.item)
-          .allRows(),
-    );
-    return itens
-        .where((e) => ExpedicaoItemSituacaoModel.isQuebra(e.situacao))
-        .map(ExpedicaoSeparacaoItemModel.fromConsulta)
-        .toList();
-  }
-
   Future<List<CancelamentoQuebra>> prepararQuebras(
     ProcessoExecutavelModel operador, {
-    ExpedicaoSeparacaoItemModel? escolhida,
+    required Iterable<ExpedicaoSeparacaoItemModel> marcas,
   }) async {
     final etapa = percursoEstagioConsulta;
-    final marcas = escolhida == null ? await _quebras() : [escolhida];
     if (marcas.isEmpty) return [];
     final linhas = await SepararConsultaServices(
       codEmpresa: etapa.codEmpresa,

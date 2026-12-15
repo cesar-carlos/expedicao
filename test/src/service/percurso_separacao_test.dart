@@ -1,3 +1,4 @@
+import 'package:app_expedicao/src/service/separacao_reabrir_item_service.dart';
 import 'package:app_expedicao/src/repository/expedicao_separacao_item/salvar_carrinho_repository.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_item_consulta_model.dart';
@@ -63,6 +64,7 @@ void main() {
   late String cadastro;
   late String estagio;
   late bool conflito;
+  final versao = 'AB12' * 16;
   late bool recusarEstagio;
   late bool encerrarNoF6;
   List<String> escritas() => socket.sent
@@ -108,19 +110,27 @@ void main() {
           return;
         }
         if (event == 'separar.update') situacao = 'SEPARANDO';
-        if (event == 'carrinho.update') cadastro = 'EM SEPARACAO';
-        if (event.contains('percurso.estagio.')) {
+        if (event == 'separacao.carrinho.abrir' ||
+            event == 'separacao.carrinho.reabrir') {
           if (recusarEstagio) {
             socket.reply(body, {
               'Error': ['[50092] Estágio alterado.'],
             });
             return;
           }
+          cadastro = 'EM SEPARACAO';
           estagio = 'SEPARANDO';
           if (encerrarNoF6) abertos = [];
           socket.reply(body, {
             'Mutation': [
-              {...etapa, 'Situacao': estagio},
+              {
+                'CodEmpresa': 1,
+                'CodSepararEstoque': 71,
+                'CodCarrinho': 4,
+                'CodCarrinhoPercurso': 31,
+                'ItemCarrinhoPercurso': '00001',
+                'Situacao': estagio,
+              },
             ],
           });
           return;
@@ -129,6 +139,9 @@ void main() {
         return;
       }
       final rows = switch (event) {
+        'separacao.carrinho.contexto' => [
+          {'CodEmpresa': 1, 'CodCarrinho': 4, 'VersaoCarrinho': versao},
+        ],
         'carrinho.percurso.select' => abertos,
         'separar.select' => [
           {...documento, 'Situacao': situacao},
@@ -289,9 +302,79 @@ void main() {
     await expectLater(reabrir(), throwsA(isA<AppError>()));
     expect(escritas(), isEmpty);
   });
+  for (final invalida in ['a' * 64, 'A' * 63, 'G' * 64, 'A' * 65]) {
+    test('versão inválida bloqueia abertura: $invalida', () async {
+      cadastro = 'LIBERADO';
+      final responder = socket.respond!;
+      socket.respond = (body) {
+        if (socket.sent.last['event'].endsWith(' carrinho.select')) {
+          responder(body);
+        } else if (socket.sent.last['event'].endsWith(
+          ' separacao.carrinho.contexto',
+        )) {
+          socket.reply(body, {
+            'Data': [
+              {'CodEmpresa': 1, 'CodCarrinho': 4, 'VersaoCarrinho': invalida},
+            ],
+          });
+        } else {
+          responder(body);
+        }
+      };
+      await expectLater(abrir(), throwsA(isA<AppError>()));
+      expect(escritas(), isEmpty);
+    });
+  }
+  test('duas aberturas simultâneas emitem um único comando', () async {
+    cadastro = 'LIBERADO';
+    final primeira = abrir();
+    await expectLater(abrir(), throwsA(isA<AppError>()));
+    expect((await primeira)?.item, '00001');
+    expect(escritas(), ['separacao.carrinho.abrir']);
+  });
+  test('cadastro ocupado impede abertura antes do comando', () async {
+    await expectLater(abrir(), throwsA(isA<AppError>()));
+    expect(escritas(), isEmpty);
+  });
+  for (final erro in ['desconexão', 'outro estágio', '50090', '50092']) {
+    test('F6 sem confirmação não repete nem complementa: $erro', () async {
+      final responder = socket.respond!;
+      socket.respond = (body) {
+        if (!body.containsKey('Mutation')) {
+          responder(body);
+        } else if (erro == 'desconexão') {
+          socket.onclose('transport close');
+        } else if (erro == 'outro estágio') {
+          socket.reply(body, {
+            'Mutation': [
+              {
+                'CodEmpresa': 1,
+                'CodSepararEstoque': 71,
+                'CodCarrinho': 4,
+                'CodCarrinhoPercurso': 31,
+                'ItemCarrinhoPercurso': '00002',
+                'Situacao': 'SEPARANDO',
+              },
+            ],
+          });
+        } else {
+          socket.reply(body, {
+            'Error': ['[$erro] Operação recusada.'],
+          });
+        }
+      };
+      await expectLater(reabrir(), throwsA(isA<AppError>()));
+      if (erro == 'desconexão' || erro == 'outro estágio') {
+        expect(config.recovery.needsRefresh, isTrue);
+        if (erro == 'desconexão') socket.onconnect('nova', null);
+        await expectLater(reabrir(), throwsA(isA<AppError>()));
+      }
+      expect(escritas(), ['separacao.carrinho.reabrir']);
+    });
+  }
   test('F6 válido confirma o estágio persistido', () async {
     await reabrir();
-    expect(escritas(), ['carrinho.update', 'carrinho.percurso.estagio.update']);
+    expect(escritas(), ['separacao.carrinho.reabrir']);
     expect(estagio, 'SEPARANDO');
   });
   test('F12 concorrente após F6 bloqueia edição', () async {
@@ -308,20 +391,14 @@ void main() {
   test('abertura confirma o estágio inserido', () async {
     cadastro = 'LIBERADO';
     expect((await abrir())?.item, '00001');
-    expect(escritas(), ['carrinho.update', 'carrinho.percurso.estagio.insert']);
+    expect(escritas(), ['separacao.carrinho.abrir']);
   });
-  test(
-    'recusa após gravar cadastro exige reconciliação sem liberar carrinho',
-    () async {
-      recusarEstagio = true;
-      await expectLater(reabrir(), throwsA(isA<AppError>()));
-      expect(config.recovery.needsRefresh, isTrue);
-      expect(escritas(), [
-        'carrinho.update',
-        'carrinho.percurso.estagio.update',
-      ]);
-    },
-  );
+  test('F6 recusado não grava cadastro nem repete o comando', () async {
+    recusarEstagio = true;
+    await expectLater(reabrir(), throwsA(isA<AppError>()));
+    expect(cadastro, 'SEPARADO');
+    expect(escritas(), ['separacao.carrinho.reabrir']);
+  });
   test(
     'reserva sem estágio não escapa da validação quando a grade está vazia',
     () async {
@@ -379,6 +456,54 @@ void main() {
   Future<void> salvar(List<ExpedicaSeparacaoItemConsultaModel> itens) =>
       SalvarCarrinhoRepository(config)
           .salvar(etapa: aberta, usuario: 7, confirmados: itens);
+  for (final f6 in [false, true]) {
+    test('contexto e comando exatos, F6=$f6', () async {
+      if (f6) {
+        await reabrir();
+      } else {
+        cadastro = 'LIBERADO';
+        await abrir();
+      }
+      final contexto = socket.sent.singleWhere(
+        (b) => b['event'].endsWith(' separacao.carrinho.contexto'),
+      );
+      expect(contexto['Where'], [
+        {'key': 'CodEmpresa', 'value': 1},
+        {'key': 'CodCarrinho', 'value': 4},
+      ]);
+      expect(
+        socket.sent.singleWhere((b) => b.containsKey('Mutation'))['Mutation'],
+        [
+          {
+            'CodEmpresa': 1,
+            'CodSepararEstoque': 71,
+            'CodCarrinho': 4,
+            'CodCarrinhoPercurso': 31,
+            'CodUsuario': 7,
+            'VersaoCarrinho': versao,
+            if (f6) 'ItemCarrinhoPercurso': '00001',
+          },
+        ],
+      );
+    });
+  }
+  test('F6 conserva QE e exige FN convertido em SP', () {
+    final qe = linha('4', 'QE', '3');
+    final foto = SeparacaoReabrirItemService([linha('3', 'FN', '7'), qe]);
+    foto.conferir([linha('3', 'SP', '7'), qe]);
+    expect(
+      () => foto.conferir([linha('3', 'FN', '7'), qe]),
+      throwsA(isA<AppError>()),
+    );
+    expect(
+      () => foto.conferir([linha('3', 'SP', '7')]),
+      throwsA(isA<AppError>()),
+    );
+    expect(
+      () => foto.conferir([linha('3', 'SP', '7'), linha('4', 'QE', '3.0001')]),
+      throwsA(isA<AppError>()),
+    );
+  });
   final fisico = linha('3', 'SP', '7.0000');
   test('F12 envia um único conjunto completo e preserva FN e QE', () async {
     socket.respond = (body) => socket.reply(body, {
@@ -420,6 +545,22 @@ void main() {
       },
     ]);
   });
+  test(
+    'F12 envia as quatro casas originais sem arredondamento binário',
+    () async {
+      socket.respond = (body) => socket.reply(body, {
+        'Mutation': [
+          {...chave, 'Situacao': 'SEPARADO'},
+        ],
+      });
+      await salvar([linha('3', 'SP', '99999999999999.0001')]);
+      expect(
+        socket.sent.single['Mutation'][0]['Itens'][0]['Quantidade'],
+        '99999999999999.0001',
+      );
+    },
+  );
+
   test('F12 bloqueia conjunto inválido antes de enviar', () async {
     for (final itens in <List<ExpedicaSeparacaoItemConsultaModel>>[
       [],

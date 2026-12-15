@@ -481,7 +481,7 @@ class SepararGridColumns {
 
     _columns.add(
       GridColumn(
-        visible: true,
+        visible: false,
         maximumWidth: 75,
         columnName: 'quantidadeInterna',
         label: Container(
@@ -495,7 +495,7 @@ class SepararGridColumns {
 
     _columns.add(
       GridColumn(
-        visible: true,
+        visible: false,
         maximumWidth: 75,
         columnName: 'quantidadeExterna',
         label: Container(
@@ -503,6 +503,19 @@ class SepararGridColumns {
           child: const Text(
             'Qtd. Externa',
           ),
+        ),
+      ),
+    );
+
+    _columns.add(
+      GridColumn(
+        minimumWidth: 95,
+        maximumWidth: 105,
+        columnName: 'quantidadeFaltaEstoque',
+        label: Container(
+          padding: padding,
+          alignment: Alignment.center,
+          child: const Text('Qtd. Falta Estoque'),
         ),
       ),
     );

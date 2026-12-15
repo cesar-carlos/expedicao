@@ -1,6 +1,6 @@
 ---
 description: Recuperar carrinho (F11 tela) e Recuperar itens (F11 no carrinho)
-globs: "**/{separar_controller.dart,separacao_controller.dart,separacao_adicionar_item_service.dart,separacao_consulta_service.dart}"
+globs: "**/{separar_controller.dart,separacao_controller.dart,percurso_separacao.dart,abertura_carrinho_repository.dart,carrinho_recovery_validation.dart}"
 alwaysApply: false
 ---
 
@@ -8,16 +8,10 @@ alwaysApply: false
 
 Contrato: `docs/contratos/recuperar-carrinho.md`.
 
-Dois F11. Conferência não tem.
-
-- **Tela inicial**: documento aberto (não `SEPARADO` / `SEPARADO PARCIAL` / `PENDENCIA ESTOQUE` / `CANCELADA`); recusar **antes** do modal. Cadastro `LIBERADO`; último estágio `CANCELADA` + `Origem = SE` + `CodOrigem` deste documento. Não comparar `situacao` com `ExpedicaoOrigemModel.separacao`.
-- **Dentro do carrinho**: cadastro `EM SEPARACAO`; penúltimo estágio `CANCELADA` + `SE` + mesmo documento.
-- Itens: só `CA`. Copiar com `addRecuperados` (lista, setor, teto do pedido). Não `add` cru da quantidade cancelada.
-- `ItemCarrinhoPercurso` no `select`: `itemSequenceKey`.
-- Reabrir (F6) é outro fluxo: mesmo estágio, não copiar itens.
-- Releia histórico, cadastro, documento e itens antes da cópia. Destino deve ser a última utilização; origem, a imediatamente anterior. Ordene por DataInicio e HoraInicio. Em empate use o Item numérico apenas no mesmo percurso. Bloqueie empates entre percursos que impeçam identificar a origem ou o destino.
-- Cancelamento parcial (origem com qualquer item não CA) bloqueia o lote. Não pule silenciosamente esses itens.
-- Por produto/unidade, desconte do total cancelado tudo que já está ativo no destino e respeite o saldo ativo do documento. Isso inclui bipagens manuais equivalentes; não há vínculo de origem persistido.
-- Some todas as linhas do pedido do mesmo produto/unidade e desconte o ativo uma única vez. Nunca use só a primeira linha. Se somente parte dessas linhas passar na permissão de setor, recuse o grupo por falta de vínculo com a linha atendida; se nenhuma passar, pule o grupo.
-- Falha na chamada de inserção recuperada exige recarga/revisão, inclusive erro de negócio no primeiro INSERT sem resposta confirmada. Isso não repara os totais do servidor nem torna a operação transacional.
-- Abertura, cópia e recarga de grade compartilham `runSocketMutation`. Retome no estágio já aberto após revisão; nunca repita automaticamente a abertura. Corridas entre coletores exigem proteção no servidor.
+- F11 somente em separação já iniciada (`SEPARANDO`) com percurso SE em `EM SEPARACAO`. Conferência não oferece F11.
+- Tela inicial exige cadastro ativo LIBERADO e último uso CANCELADA deste documento SE. Enviar apenas `separacao.carrinho.recuperar` para abrir e inserir atomicamente.
+- Dentro do carrinho exigir cadastro ativo EM SEPARACAO, último uso SEPARANDO idêntico à seleção e penúltimo CANCELADA do documento SE. Usar `separacao.carrinho.recuperar.itens` com ItemCarrinhoPercurso do destino.
+- Ordenar histórico por DataInicio e HoraInicio, desempatar pelo Item numérico só no mesmo percurso. Recusar empates entre percursos que afetem as posições necessárias.
+- Consultar contexto de abertura. Enviar versão intacta, origem exata, sessão do operador e UUID v4 novo por confirmação. Itens de percurso com cinco dígitos positivos. Produtos, quantidades, setor e elegibilidade cabem ao servidor.
+- Conferir recibo completo, operação, origem, destino e ItensRecuperados inteiro positivo. Reler estágio e grades. Escutar ambos os canais .listen de outras sessões.
+- Proteger contra confirmação dupla. Em incerteza, reconciliar e exigir revisão. Nunca reenviar automaticamente, chamar F4, copiar por CRUD ou recriar QE. Preservar F6, F12 e bipagem.

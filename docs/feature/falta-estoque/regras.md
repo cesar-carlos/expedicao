@@ -1,6 +1,6 @@
 # Regras de negócio — falta de estoque (coletor)
 
-O que vale na **primeira entrega** para este desktop. Fonte: `docs/feature/falta-estoque/pendencia-estoque-separacao.md` e regras 28–39 em `docs/expedicao/regras.md` do servidor. Aprovado em 2026-11-29; contrato Socket atualizado em 2026-12-02 (`SessionId` do operador na marca `QE`; lixeira cancela `QE` com o carrinho ainda `SEPARANDO`). Revisão 2026-12-04: V000015 (correção do total sem excluir `QE`) — eventos `separacao.falta.correcao.*`. Não certifica liberação operacional.
+Este guia resume as regras 28–39 de `docs/expedicao/regras.md` e o contrato de `docs/socket/falta-estoque-cliente.md` do servidor. Confira a [compatibilidade por base](./README.md#compatibilidade-do-f9-por-base) antes da implantação.
 
 O lançador da venda decide no ERP se remove ou troca o produto. Este coletor **não** toma decisão comercial.
 
@@ -8,9 +8,7 @@ O lançador da venda decide no ERP se remove ou troca o produto. Este coletor **
 
 O separador encontra menos produto físico do que o solicitado. Informar o **total não encontrado** da linha da separação. O registro não prova extravio, não baixa estoque e não é devolução nem acréscimo de demanda.
 
-Exemplo canônico: **10 pedidas, 7 físicas, 3 faltantes** → conferir 7, registrar 3, notificar o lançador.
-
-A conferência da tentativa só contém o físico. Falta total **não** gera conferência vazia. Liberação proposta: ao finalizar os **carrinhos da tentativa**, sem aguardar reposição e sem liberar um carrinho enquanto outros ainda separam.
+Para 10 unidades pedidas e 7 separadas, registre a falta de 3. Com as demais linhas cobertas e os carrinhos da tentativa finalizados, o servidor pode gerar conferência das 7 físicas. Falta total não gera conferência vazia. O envio do aviso ao lançador depende da configuração da API.
 
 ## Decisões confirmadas (D1–D4)
 
@@ -25,17 +23,14 @@ Fora da primeira entrega: inventário, contagem, ajuste de estoque, atendimento 
 
 ## Invariante
 
-Por item solicitado, na unidade validada pelo servidor:
+Durante a separação, cada linha admite saldo em aberto. Na unidade validada pelo servidor, vale o limite `físico + falta ≤ quantidade solicitada`. Para fechar o documento com falta, **cada linha** precisa atingir a igualdade. Excesso em uma linha não compensa saldo em outra.
 
-`quantidade solicitada = quantidade física válida + falta válida registrada`
-
-A falta registrada **nunca** pode ser maior que a quantidade do item, nem maior que o restante (`pedida − já separado`).
-
-Exemplo: item com **28** para separar; o operador já separou **12**. No modal, o máximo de falta é **16**. 17 é recusado.
-
-O operador pode continuar separando depois de lançar a falta. Por isso a mesma conta vale de novo **ao salvar o carrinho** (e no scan): se após a falta de 16 ele separar mais 2 (físico 14), `14 + 16 = 30 > 28` e o F12 do carrinho recusa.
-
-Não comparar só o total do documento. Excesso numa linha **não** cobre déficit em outra (regra 10 / F12). Com 7 físicas e falta 2 para demanda 10, resta 1 sem tratamento e o fechamento bloqueia. O progresso Socket (`separar.progresso.consulta`) soma o documento para **tela** — excesso pode zerar o restante na UI sem a linha estar completa. Este coletor **não** emite esse evento; os totais da grade já são por linha.
+| Pedida | Física | Falta | Resultado |
+| --- | --- | --- | --- |
+| 10 | 7 | 2 | Resta 1. O documento ainda não pode fechar. |
+| 10 | 7 | 3 | Linha coberta. Somente as 7 físicas seguem para conferência. |
+| 28 | 12 | 16 | Falta no limite. Para separar mais 2, primeiro reduza a falta para 14. |
+| 28 | 14 | 16 | Excesso de 2. O scan deve impedir esse avanço. Se a divergência já estiver na grade de uma linha única, o F12 do carrinho também a detecta. |
 
 Não aumentar `QuantidadeSeparacao` para simular falta. Não gravar falta como `ItemConferir`, devolução ou cancelamento de produto físico.
 
@@ -47,7 +42,7 @@ Não aumentar `QuantidadeSeparacao` para simular falta. Não gravar falta como `
 | Scan de item | `físico novo + já separado + QuantidadeFaltaEstoque da linha ≤ pedida` | Pode separar mais depois da falta |
 | **Salvar carrinho** (F12) | soma de físico (não `CA`) + `QE` por produto/unidade ≤ quantidade a separar | A falta já gravada pode ter ficado inválida se o físico aumentou |
 
-O servidor também recusa `físico + falta > demanda` (`[50091]`). O coletor barra antes, com a mesma regra.
+O servidor recusa excesso na linha com `[50091]`. A verificação local do carrinho agrupa por produto e unidade. Quando há linhas repetidas, esse total agregado não comprova a cobertura de cada `Item`.
 
 ## Setor (bind)
 
@@ -67,9 +62,9 @@ Há **dois** `CodSetorEstoque`. O coletor compara os dois com `AppHelper.setorPe
 
 Não usar `SeparacaoUsuarioSetor` nem o cadastro `UsuarioConsulta` para essa recusa. A lista da separação continua completa; o recorte local é no modal. O servidor repete o bind com `CodSetorEstoqueUsuario` × setor da linha. Sem o campo no fio: `[INVALID_PAYLOAD]`.
 
-## Situações que o coletor pode **ver** (não enviar)
+## Situações do item, do documento e do carrinho
 
-Dois alfabetos. Não traduzir um pelo outro. Fonte: `docs/expedicao/situacoes.md`.
+O F12 do carrinho envia as situações originais dos itens ativos. O servidor determina a situação do documento. Consulte `docs/expedicao/situacoes.md` no servidor.
 
 | Onde | Valor | Significado |
 | --- | --- | --- |
@@ -89,7 +84,7 @@ Texto vigente em `docs/expedicao/regras.md` (2026-12-04). Dois alfabetos: docume
 29. Autoria é o `CodUsuario` da mutação (e do `Where` do contexto). `Session` / `SessionId` **não** provam identidade. Handshake continua sem token. Setor no coletor: ver [Setor (bind)](#setor-bind).
 30. `QE` exige estágio SE. Sem estágio o registro inteiro falha. O [F12 transacional](../../contratos/salvamento-carrinho.md) preserva `QE`. A lixeira (`separacao.item.delete`) **apaga** a marca e cancela a ocorrência só com o estágio ainda `SEPARANDO` (F12 ainda não rodou, ou F6 reabriu), flag ligada e `CodSeparador` igual ao autor: zera `QuantidadeFalta`, grava histórico `CANCELAMENTO`, suprime fila pendente e dá `DELETE` em `ItemSeparacaoEstoque`. Depois do F12 (estágio `SEPARADO`), flag desligada, `Conferir` ativo, autor divergente, ocorrência ambígua ou falta já retirada da venda: `[50090]` (`Quebra de estoque nao pode ser apagada pelo carrinho.` / `Autor da quebra diverge.` / `Conferencia ja existente…` / `Quebra ja retirada da venda.`). Não há `separacao.falta.delete`. Não usar `CA` na exclusão: o coletor espera a linha sumir. Ao cancelar o carrinho, o desktop envia uma única [operação integral](./implementacao.md#cancelamento-com-controle-de-versão). Na mesma transação, o servidor cancela as faltas, exclui as marcas `QE`, marca os itens físicos como `CA`, encerra o estágio e libera o carrinho. F9 de novo, com ocorrência zerada e último histórico `CANCELAMENTO`, **revive** a mesma linha; não cria segunda ocorrência. `SessionId` da marca é o da sessão do operador (`Mutation.SessionId`, ou `Session` do envelope se a Mutation omitir); o servidor **não** inventa `falta-qe:<UUID>`.
 31. `QuantidadeSeparacao` e o resumo do carrinho **não** incluem `QE`. Pendência de fechamento (regra 10) é por linha: `Quantidade − QuantidadeSeparacao − QuantidadeFaltaEstoque`. `QuantidadeFaltaEstoque` na linha pedida espelha a ocorrência (`ItemSolicitado`), não a soma de `QE` por produto. Item completo quando `QuantidadeSeparacao + QuantidadeFaltaEstoque` cobre `Quantidade`. O coletor mapeia a coluna (`0` se ausente); o F9 usa a falta da linha e, com zero na grade, consulta o contexto inicial. O [scan físico](../../contratos/conversao-unidade.md#mesmo-produto-em-várias-linhas) usa a falta da própria linha. Se o produto aparece mais de uma vez, o desktop relê a distribuição da API após gravar. F12 do carrinho continua na grade + `QE`. Excluir `QE` **não** deve descontar a quantidade da marca no total físico da grade (ela nunca entrou). Bloqueio de novo lançamento: só `CodEmpresa + CodSepararEstoque + Item` da linha pedida. `QuantidadeFaltaEstoque > 0` → não chama `separacao.falta.contexto`/`registro`; com suporte à correção consulta `separacao.falta.correcao.contexto`. `[50090] Linha já possui ocorrência.` (falta ou retirada ≠ 0) não se repete e **não** é `[50092]`. Não inferir pelo produto/`QE` de outra linha.
-32. Redução da venda correspondente a falta elegível **não** gera `ItemOrcamentoBalcaoAlterado`. Isso continua no rascunho V000010 (sem pacote SMO). Devolução comercial **não** é deste coletor. Fechamento 7+3 **não** depende só da V000010: ver regra 33.
+32. A retirada da venda de uma quantidade faltante elegível ainda não separada dispensa a devolução dessa quantidade. O servidor determina a elegibilidade. O coletor mantém o físico separado da falta e não calcula a dispensa.
 33. Documento com ocorrência **ativa** (`QuantidadeFalta > 0`) ou vínculo de scan **só** fecha por `TentarFecharSeparacaoComFalta`. Ocorrência cancelada (quantidade 0) volta ao F12 legado. Tipo com `FazerArmazenamento = S` recusa o caminho da falta (`[50090] Tipo de operacao nao homologado…`). A procedure **publicada** (V000006, texto das regras) retorna se o cabeçalho não for `EM SEPARACAO`; no Data7 o aberto é `SEPARANDO` — F12 pode terminar **sem** `[50090]` e **sem** `Conferir`/`Armazenar`. Com V000013 (Carpello) ou V000014 (Estacao), o fechamento exige cobertura completa e nenhum carrinho de separação aberto. O ensaio SQL no Carpello fechou 7+3 com conferência das 7. O coletor **não** cria `Conferir` e **não** assume o resultado: relê documento/listen. Silêncio sem `SEPARADO`/`SEPARADO PARCIAL`/`PENDENCIA ESTOQUE` **não** é sucesso de fechamento.
 34. Sem seleção explícita, o registro **não** escolhe estágio encerrado nem resolve vários `SEPARANDO`. Este coletor **não** omite a seleção.
 35. O servidor confere físico e falta contra a demanda da linha. Excesso causa `[50091]`. Scans do mesmo produto e unidade em duas linhas exigem vínculo inequívoco.
@@ -112,14 +107,4 @@ Texto vigente em `docs/expedicao/regras.md` (2026-12-04). Dois alfabetos: docume
 
 ## Fluxo de tela
 
-1. No carrinho da separação → “Registrar falta” (F9). Desligado em visualização ou se a separação já estiver encerrada (`SEPARADO`, `SEPARADO PARCIAL`, `PENDENCIA ESTOQUE`, `CANCELADA`).
-2. Operador informa o **código do item** (item da separação, produto ou barras). Só segue se o item existir na lista. Bind de setor: ver [Setor (bind)](#setor-bind).
-3. Enter: código valida e foca a quantidade (já preenchida com o restante) → observação → confirmar e fecha. F12 confirma; ESC fecha.
-4. Depois da validação o modal mostra **código + nome** do produto e os saldos `Pedida · Separada · Falta`. Sem Item / UN / Local. Em seguida: quantidade faltando (pode ser parcial) e observação.
-5. Identidade no Socket: empresa + separação + item. Produto isolado não identifica linhas de unidades/locais distintos. Se `QuantidadeFaltaEstoque > 0` na linha pedida: não chama contexto/registro. Com suporte à correção o F9 vira **Alterar falta** (`separacao.falta.correcao.*`); sem suporte à correção mostra “Linha já possui ocorrência.” e Enter/Confirmar só fecham.
-6. Confirmar: um envio, sem duplo toque, esperar persistência. Sucesso só após resposta. `[50090] Linha já possui ocorrência.` no contexto inicial **não** é `[50092]`; não repetir esse evento. Correção: `[50092]` recarrega o contexto de correção; total igual não envia; zero não corrige.
-7. Depois: relê consultas. Físico e falta em campos **separados** (ex.: 10 / 7 / 3). `QE` pode aparecer no carrinho e **não** entra no resumo físico.
-8. Lixeira da linha `QE` enquanto o carrinho está `SEPARANDO`: confirmação **Cancelar falta de estoque?**, `separacao.item.delete` com uma única marca e `VersaoQuebra` cancela a ocorrência, a marca some e a tela relê o documento. Sem lápis na linha. Reconferir tudo **não** apaga a `QE`. Depois do F12 a lixeira continua `[50090]`. F9 de novo revive a mesma ocorrência.
-9. Ao finalizar os carrinhos, o servidor decide o parcial. A tela só reflete o resultado. Conferência das 7. Falta total: nenhum carrinho/conferência fictício. Lista vazia **não** é conferência concluída.
-
-Atalhos: F9 abre (badge no botão). F12 confirma o modal (sem badge). ESC fecha. [Atalhos](../../../.cursor/rules/atalhos-teclado.mdc). Detalhe da UI: [implementacao.md](./implementacao.md#tela).
+Consulte o [passo a passo do F9 e os três usos do F12](./README.md#registrar-corrigir-ou-cancelar), os [detalhes da tela](./implementacao.md#tela) e as [regras de teclado](../../../.cursor/rules/atalhos-teclado.mdc).

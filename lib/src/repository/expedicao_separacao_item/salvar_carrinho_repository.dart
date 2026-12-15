@@ -1,6 +1,7 @@
 import '../../app/app_error.dart';
 import '../../app/app_helper.dart';
 import '../../app/app_socket_config.dart';
+import '../../model/falta_estoque_quantidade.dart';
 import '../../model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
 import '../../model/expedicao_separacao_item_consulta_model.dart';
 
@@ -60,11 +61,11 @@ class SalvarCarrinhoRepository {
           '[50092] O item $item está duplicado ou diverge do estágio confirmado. Atualize o carrinho.',
         );
       }
-      final q = i.quantidade;
-      if (!q.isFinite ||
-          q <= 0 ||
-          q >= 1e14 ||
-          double.parse(q.toStringAsFixed(4)) != q) {
+      final q = FaltaEstoqueQuantidade.quantidadeItem(
+        i.quantidadeOriginal,
+        i.quantidade,
+      );
+      if (q.isEmpty) {
         throw AppError(
           'Quantidade inválida no item $item. Confira as quatro casas decimais.',
         );
@@ -73,7 +74,7 @@ class SalvarCarrinhoRepository {
         'Item': item,
         'CodProduto': i.codProduto,
         'Situacao': i.situacao,
-        'Quantidade': q.toStringAsFixed(4),
+        'Quantidade': q,
       });
     }
     if (itens.isEmpty) throw AppError('Não há itens ativos para salvar.');

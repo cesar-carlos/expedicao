@@ -42,19 +42,22 @@ class SepararGridCell {
     );
   }
 
-  static Container defaultMoneyCell(double value) {
+  static Container defaultMoneyCell(double value, {bool destacar = false}) {
+    final style = textStyleCell();
     return Container(
       padding: const EdgeInsets.all(10),
       alignment: Alignment.centerRight,
       decoration: BoxDecoration(
-        border: Border.all(
-          color: Colors.grey,
-          width: 0.2,
-        ),
+        border: Border.all(color: Colors.grey, width: 0.2),
       ),
       child: Text(
         value.toString(),
-        style: SepararGridCell.textStyleCell(),
+        style: destacar
+            ? style.copyWith(
+                color: Colors.red.shade900,
+                fontWeight: FontWeight.bold,
+              )
+            : style,
       ),
     );
   }

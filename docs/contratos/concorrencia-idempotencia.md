@@ -43,7 +43,7 @@ O refresh de separação agrupa por empresa/documento/produto, soma situações 
 - `AppSocketConfig`: congela payload, cria ResponseIn por pedido, valida sessão e quantidade de linhas retornadas; não reenvia automaticamente mutações. Resposta incerta exige recarga/revisão.
 - `SocketMutationOperation`: impede intercalar operações locais abrangidas pelo mesmo AppSocketConfig e registra falha após gravações confirmadas. Não é transação SQL nem trava entre processos.
 - `SocketRecovery`/`CarrinhoRecoveryValidation`: recarregam e verificam cadastro, estágios, itens e agrupamentos. Consultas não são snapshot transacional; pendências ficam em memória e não sobrevivem ao encerramento do app.
-- `SeparacaoAdicionarItemService.addRecuperados`: relê origem/destino, recusa reutilização/cancelamento incompleto e desconta quantidades ativas no destino. Evita repetição sequencial; dois clientes ainda podem ler o mesmo saldo. Bipagens manuais equivalentes também abatem o saldo, pois não há vínculo persistido entre origem cancelada e cópia.
+- O [F11](./recuperar-carrinho.md) envia um comando atômico com versão, origem, destino e UUID. O servidor determina o saldo e valida a concorrência.
 - Grades conciliam linhas por chave e aplicam listens. Deduplicar uma linha visual não elimina duas linhas físicas de chaves diferentes. Broadcast não é recibo durável nem exclusão mútua.
 
 ## Próximo contrato necessário — proposta, não disponível

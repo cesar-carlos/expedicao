@@ -78,7 +78,7 @@ A política conservadora pode pedir releitura também quando a regra recusou a a
 
 ## Testes existentes e lacuna de cobertura
 
-Atualização em 27/11/2026: a cópia de recuperação na separação (`addRecuperados`) agora marca pendência se a chamada de inserção falhar, incluindo erro de negócio no primeiro INSERT. Um teste com Socket em memória grava o item antes de devolver `[50014]` e verifica recarga/revisão e retomada sem duplicar. A política global de `AppSocketConfig` descrita aqui permanece inalterada; ver [recuperar carrinho](./recuperar-carrinho.md).
+O [F11](./recuperar-carrinho.md) usa um comando atômico. Resposta perdida, recibo inválido ou falha após commit exigem releitura e revisão sem reenvio.
 
 Arquivos lidos, não executados nesta revisão:
 

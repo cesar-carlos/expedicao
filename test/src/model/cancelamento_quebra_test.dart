@@ -59,10 +59,18 @@ CancelamentoQuebra criar(
 class _Socket extends AppSocketConfig {
   late void Function(dynamic) emitir;
   late void Function(dynamic) emitirSalvo;
+  final aberturas = <String, void Function(dynamic)>{};
   @override
   String get sessionId => 'local';
   @override
   void listen(String event, void Function(dynamic data) handler) {
+    if (event == 'separacao.carrinho.recuperar.listen' ||
+        event == 'separacao.carrinho.recuperar.itens.listen' ||
+        event == 'separacao.carrinho.abrir.listen' ||
+        event == 'separacao.carrinho.reabrir.listen') {
+      aberturas[event] = handler;
+      return;
+    }
     if (event == 'separacao.carrinho.salvar.listen') {
       emitirSalvo = handler;
       return;
@@ -141,9 +149,26 @@ void main() {
         ],
       });
     }
+    for (final acao in ['abrir', 'reabrir', 'recuperar', 'recuperar.itens']) {
+      for (final session in ['local', acao]) {
+        socket.aberturas['separacao.carrinho.$acao.listen']!({
+          'Session': session,
+          'Mutation': [
+            {..._SocketCarrinho().resposta, 'Situacao': 'SEPARANDO'},
+          ],
+        });
+      }
+    }
     repo.removeListener(listener);
     emitir('encerrada');
-    expect(avisos, ['remota', 'outra']);
+    expect(avisos, [
+      'remota',
+      'outra',
+      'abrir',
+      'reabrir',
+      'recuperar',
+      'recuperar.itens',
+    ]);
   });
   test(
     'repositório envia uma QE por chamada com sua versão e rejeita lote legado',

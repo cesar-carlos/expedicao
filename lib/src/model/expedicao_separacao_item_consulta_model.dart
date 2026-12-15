@@ -35,6 +35,8 @@ class ExpedicaSeparacaoItemConsultaModel {
   final DateTime dataSeparacao;
   final String horaSeparacao;
   final double quantidade;
+  // A precisão de decimal(18,4) pode exceder a de double.
+  final String? quantidadeOriginal;
 
   ExpedicaSeparacaoItemConsultaModel({
     required this.codEmpresa,
@@ -71,6 +73,7 @@ class ExpedicaSeparacaoItemConsultaModel {
     required this.dataSeparacao,
     required this.horaSeparacao,
     required this.quantidade,
+    this.quantidadeOriginal,
   });
 
   ExpedicaSeparacaoItemConsultaModel copyWith({
@@ -144,6 +147,7 @@ class ExpedicaSeparacaoItemConsultaModel {
       dataSeparacao: dataSeparacao ?? this.dataSeparacao,
       horaSeparacao: horaSeparacao ?? this.horaSeparacao,
       quantidade: quantidade ?? this.quantidade,
+      quantidadeOriginal: quantidade == null ? quantidadeOriginal : null,
     );
   }
 
@@ -188,6 +192,7 @@ class ExpedicaSeparacaoItemConsultaModel {
         dataSeparacao: AppHelper.tryStringToDate(json['DataSeparacao']),
         horaSeparacao: json['HoraSeparacao']?.toString() ?? '00:00:00',
         quantidade: AppHelper.stringToDouble(json['Quantidade']),
+        quantidadeOriginal: json['Quantidade'],
       );
     } catch (_) {
       rethrow;
