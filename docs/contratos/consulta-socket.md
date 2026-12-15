@@ -178,7 +178,7 @@ Limites: esta validação não comprova que todas as etapas de uma finalização
 
 ### Cadastro físico e reutilização em outro documento
 
-Agrupamento/desagrupamento também valida origem e destino contra o último uso e compara os vínculos ativos com os estágios durante a recuperação. Regras, ordem dos commits e testes: [integridade do agrupamento](./agrupar-carrinho.md#revisão-de-integridade--2026-11-13).
+Agrupamento/desagrupamento também valida origem e destino contra o último uso e compara os vínculos ativos com os estágios durante a recuperação. Consulte o [contrato dos comandos de agrupamento](./agrupar-carrinho.md#comandos-transacionais).
 
 Após validar os itens do documento, a recuperação consulta o histórico completo de seus carrinhos em `carrinho.percurso.estagio.select` por `CodEmpresa` + `CodCarrinho IN (...)`, sem restringir documento/origem nem excluir cancelados. Busca também `carrinho.select`. Os códigos são divididos em grupos de até 200 e as consultas usam `allRows`; nenhum `IN` vazio é emitido.
 

@@ -28,7 +28,7 @@ class CarrinhosAgruparAssistenteController extends GetxController {
   late CarrinhosAgruparAssistenteViewModel input;
 
   ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel?
-      _carrinhoPercursoAgrupamentoConsulta;
+  _carrinhoPercursoAgrupamentoConsulta;
   final _closeGuard = DialogCloseGuard();
 
   CarrinhosAgruparAssistenteController(this.input);
@@ -70,7 +70,8 @@ class CarrinhosAgruparAssistenteController extends GetxController {
   }
 
   Future<void> fillFormFromExpedicaoCarrinhoPercursoAgrupamentoConsultaModel(
-      ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel model) async {
+    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel model,
+  ) async {
     descricaoCarrinho = model.nomeCarrinho;
     situacaoCarrinho = model.situacao;
     estagioCarrinho = model.descricaoPercursoEstagio ?? '';
@@ -83,6 +84,7 @@ class CarrinhosAgruparAssistenteController extends GetxController {
   }
 
   void formClear() {
+    _carrinhoPercursoAgrupamentoConsulta = null;
     descricaoCarrinho = '';
     situacaoCarrinho = '';
     estagioCarrinho = '';
@@ -94,9 +96,11 @@ class CarrinhosAgruparAssistenteController extends GetxController {
   }
 
   Future<ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel?> faindCart(
-      String codigoCarrinho) async {
+    String codigoCarrinho,
+  ) async {
     return await LoadingProcessDialogGenericWidget.show<
-        ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel?>(
+      ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel?
+    >(
       context: Get.context!,
       process: () async {
         try {
@@ -108,10 +112,19 @@ class CarrinhosAgruparAssistenteController extends GetxController {
               .notEquals('Situacao', ExpedicaoSituacaoModel.cancelada);
 
           final result = await CarrinhoPercursoEstagioAgruparService.consulta(
-              queryBuilder);
+            queryBuilder,
+          );
 
           if (result.isEmpty) return null;
-          return result.first;
+          if (result.length != 1 ||
+              result.single.codigoBarrasCarrinho.trim() !=
+                  codigoCarrinho.trim() ||
+              result.single.codEmpresa != input.codEmpresa ||
+              result.single.origem != 'CO' ||
+              result.single.codOrigem != input.codOrigem) {
+            throw AppError('Etiqueta de destino ambígua ou incompatível.');
+          }
+          return result.single;
         } catch (err) {
           throw AppError.fromUnknown(err);
         }
@@ -120,7 +133,8 @@ class CarrinhosAgruparAssistenteController extends GetxController {
   }
 
   Future<bool> validAddCart(
-      ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel? model) async {
+    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel? model,
+  ) async {
     if (model == null) {
       await MessageDialogView.show(
         context: Get.context!,
@@ -144,22 +158,38 @@ class CarrinhosAgruparAssistenteController extends GetxController {
     return true;
   }
 
-  void onChangedCodigoCarrinho(String text) async {}
+  bool _buscando = false;
+  void onChangedCodigoCarrinho(String text) {
+    _carrinhoPercursoAgrupamentoConsulta = null;
+    descricaoCarrinho = '';
+    situacaoCarrinho = '';
+    estagioCarrinho = '';
+    update();
+  }
 
   void onSubmittedCodigoCarrinho(String text) async {
+    if (_buscando || text.trim().isEmpty) return;
+    _buscando = true;
     try {
+      _carrinhoPercursoAgrupamentoConsulta = null;
       final result = await faindCart(text);
+      if (isClosed || text.trim() != controllerCodigoCarrinho.text.trim()) {
+        return;
+      }
       final isValid = await validAddCart(result);
 
       if (isValid) {
         await fillFormFromExpedicaoCarrinhoPercursoAgrupamentoConsultaModel(
-            result!);
+          result!,
+        );
         focusNodeButtonContinuar.requestFocus();
       } else {
         formClear();
       }
     } catch (_) {
-      formClear();
+      if (!isClosed) formClear();
+    } finally {
+      _buscando = false;
     }
   }
 
@@ -172,7 +202,10 @@ class CarrinhosAgruparAssistenteController extends GetxController {
   }
 
   void onPressedContinuar() {
-    if (_carrinhoPercursoAgrupamentoConsulta == null) {
+    if (_buscando) return;
+    if (_carrinhoPercursoAgrupamentoConsulta == null ||
+        controllerCodigoCarrinho.text.trim() !=
+            _carrinhoPercursoAgrupamentoConsulta!.codigoBarrasCarrinho.trim()) {
       MessageDialogView.show(
         context: Get.context!,
         message: 'Carrinho não encontrado.',

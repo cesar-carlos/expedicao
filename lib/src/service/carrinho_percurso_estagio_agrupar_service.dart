@@ -1,512 +1,338 @@
-import 'socket_mutation_action.dart';
-import 'carrinho_recovery_validation.dart';
-import '../model/expedicao_carrinho_percurso_estagio_model.dart';
-
 import 'package:get/get.dart';
-import 'package:app_expedicao/src/app/app_error_alert.dart';
-import 'package:app_expedicao/src/app/app_helper.dart';
-import 'package:app_expedicao/src/model/processo_executavel_model.dart';
-import 'package:app_expedicao/src/model/expedicao_carrinho_situacao_model.dart';
-import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_agrupamento_model.dart';
-import 'package:app_expedicao/src/repository/expedicao_cancelamento/cancelamento_repository.dart';
-import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso_agrupamento/carrinho_percurso_agrupamento_repository.dart';
-import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso_agrupamento/carrinho_percurso_agrupamento_consulta_repository.dart';
-import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/carrinho_percurso_estagio_repository.dart';
-import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_agrupamento_consulta_model.dart';
-import 'package:app_expedicao/src/repository/expedicao_carrinhos/carrinho_repository.dart';
-import 'package:app_expedicao/src/model/expedicao_cancelamento_model.dart';
-import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
-import 'package:app_expedicao/src/model/pagination/query_builder.dart';
-import 'package:app_expedicao/src/model/expedicao_origem_model.dart';
-import 'package:app_expedicao/src/app/app_error.dart';
+
+import '../app/app_socket_config.dart';
+import '../app/app_helper.dart';
+import '../app/app_error.dart';
+import '../model/processo_executavel_model.dart';
+import '../model/expedicao_conferir_model.dart';
+import '../model/pagination/query_builder.dart';
+import '../repository/expedicao_carrinho_percurso_agrupamento/agrupamento_conferencia_repository.dart';
+import '../repository/expedicao_carrinho_percurso_agrupamento/carrinho_percurso_agrupamento_consulta_repository.dart';
+import '../repository/expedicao_carrinho_percurso_agrupamento/carrinho_percurso_agrupamento_repository.dart';
+import '../repository/expedicao_carrinho_percurso/carrinho_percurso_estagio_repository.dart';
+import '../repository/expedicao_carrinhos/carrinho_repository.dart';
+import 'conferir_consultas_services.dart';
+import 'conferir_services.dart';
+import 'carrinho_recovery_validation.dart';
 
 class CarrinhoPercursoEstagioAgruparService {
   final int codEmpresa;
   final int codCarrinhoPercurso;
-
   final _processo = Get.find<ProcessoExecutavelModel>();
-
-  final carrinhoPercursoAgrupamentoRepository =
-      CarrinhoPercursoAgrupamentoRepository();
-  final cancelamentoRepository = CancelamentoRepository();
-  final carrinhoPercursoEstagioRepository = CarrinhoPercursoEstagioRepository();
-  final carrinhoRepository = CarrinhoRepository();
-  final carrinhoPercursoAgrupamentoConsultaRepository =
-      CarrinhoPercursoAgrupamentoConsultaRepository();
-
+  final _socket = Get.find<AppSocketConfig>();
   CarrinhoPercursoEstagioAgruparService({
     required this.codEmpresa,
     required this.codCarrinhoPercurso,
   });
 
-  void _checkContext(ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel row) {
-    if (row.codEmpresa != codEmpresa ||
+  static Future<List<LinhaAgrupamento>> consulta([
+    QueryBuilder? queryBuilder,
+  ]) => CarrinhoPercursoAgrupamentoConsultaRepository().select(
+    (queryBuilder ?? QueryBuilder()).withAllRows(
+      orderField: 'ItemCarrinhoPercurso',
+    ),
+  );
+
+  static final _item = AgrupamentoConferenciaRepository.item;
+  static const abertos = {'EM CONFERENCIA', 'EM ANDAMENTO'};
+  Never _divergencia() => throw AppError(
+    '[50092] Carrinho, estágio ou vínculo mudou. Confira o agrupamento.',
+  );
+
+  void _identidade(LinhaAgrupamento row) {
+    if (_processo.origem != 'CO' ||
+        _processo.codEmpresa != codEmpresa ||
+        _processo.codOrigem != row.codOrigem ||
+        _processo.codUsuario <= 0 ||
+        row.codEmpresa != codEmpresa ||
         row.codCarrinhoPercurso != codCarrinhoPercurso ||
-        row.origem != 'CO') {
-      throw AppErrorAlert(
-        'O carrinho não pertence ao percurso de conferência desta operação.',
-      );
+        row.origem != 'CO' ||
+        row.codCarrinho <= 0 ||
+        row.codOrigem <= 0 ||
+        codEmpresa <= 0 ||
+        codCarrinhoPercurso <= 0) {
+      _divergencia();
     }
+    _item(row.itemCarrinhoPercurso);
   }
 
-  Future<ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel> refreshDestination(
-    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel row,
-  ) => _fresh(row);
+  QueryBuilder _filtro() => QueryBuilder()
+      .equals('CodEmpresa', codEmpresa)
+      .equals('CodCarrinhoPercurso', codCarrinhoPercurso)
+      .equals('Origem', 'CO')
+      .equals('CodOrigem', _processo.codOrigem);
 
-  Future<ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel> _fresh(
-    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel row,
+  Future<LinhaAgrupamento?> carrinhoPercurso(String item) async {
+    final rows = await consulta(
+      _filtro().equals('ItemCarrinhoPercurso', _item(item)),
+    );
+    final row = rows.singleOrNull;
+    if (row == null || _item(row.itemCarrinhoPercurso) != _item(item)) {
+      return null;
+    }
+    _identidade(row);
+    return row;
+  }
+
+  Future<bool> aberto() async {
+    final doc = await ConferirConsultaServices(
+      codEmpresa: codEmpresa,
+      codConferir: _processo.codOrigem,
+    ).conferir();
+    if (doc == null ||
+        doc.codEmpresa != codEmpresa ||
+        doc.codConferir != _processo.codOrigem ||
+        doc.origem != 'SE' ||
+        doc.codCarrinhoPercurso != codCarrinhoPercurso) {
+      _divergencia();
+    }
+    if (!abertos.contains(doc.situacao)) return false;
+    final percurso = await ConferirServices(
+      ExpedicaoConferirModel.fromConsulta(doc),
+    ).percursoUnico(esperado: codCarrinhoPercurso);
+    return percurso != null && abertos.contains(percurso.situacao);
+  }
+
+  Future<({LinhaAgrupamento destino, List<LinhaAgrupamento> linhas})> ler(
+    LinhaAgrupamento destino,
   ) async {
-    _checkContext(row);
-    final rows = await carrinhoPercursoAgrupamentoConsultaRepository.select(
-      QueryBuilder()
-          .equals('CodEmpresa', codEmpresa)
-          .equals('CodCarrinhoPercurso', codCarrinhoPercurso)
-          .equals('Origem', row.origem)
-          .equals('CodOrigem', row.codOrigem)
-          .equals('CodCarrinho', row.codCarrinho)
-          .equals(
-            'ItemCarrinhoPercurso',
-            AppHelper.itemSequenceKey(row.itemCarrinhoPercurso),
+    _identidade(destino);
+    final rows = await consulta(_filtro().notEquals('Situacao', 'CANCELADA'));
+    final itens = <String>{};
+    final carros = <int>{};
+    for (final row in rows) {
+      _identidade(row);
+      if (!itens.add(_item(row.itemCarrinhoPercurso)) ||
+          !carros.add(row.codCarrinho) ||
+          row.situacao == 'CANCELADA' ||
+          !const {'S', 'N'}.contains(row.carrinhoAgrupador) ||
+          row.codigoBarrasCarrinho.trim().isEmpty) {
+        _divergencia();
+      }
+    }
+    final atual = rows
+        .where(
+          (r) =>
+              r.codCarrinho == destino.codCarrinho &&
+              _item(r.itemCarrinhoPercurso) ==
+                  _item(destino.itemCarrinhoPercurso),
+        )
+        .singleOrNull;
+    if (atual == null ||
+        (atual.situacao == 'CONFERIDO' &&
+            (atual.codCarrinhoAgrupador != null ||
+                atual.itemAgrupamento != null)) ||
+        !AppHelper.sameBarCode(
+          atual.codigoBarrasCarrinho,
+          destino.codigoBarrasCarrinho,
+        )) {
+      _divergencia();
+    }
+    return (
+      destino: atual,
+      linhas: rows
+          .where(
+            (r) =>
+                r.codCarrinho != destino.codCarrinho &&
+                r.carrinhoAgrupador == 'N' &&
+                (r.codCarrinhoAgrupador == null ||
+                    r.codCarrinhoAgrupador == atual.codCarrinho) &&
+                const {
+                  'AGRUPADO',
+                  'CONFERIDO',
+                  'EMBALANDO',
+                  'EM ENTREGA',
+                }.contains(r.situacao),
           )
-          .allRows(orderField: 'ItemCarrinhoPercurso'),
+          .toList(),
     );
-    if (rows.length != 1) {
-      throw AppErrorAlert(
-        'Carrinho ou vínculo de agrupamento ausente ou ambíguo. Atualize os dados.',
-      );
-    }
-    return rows.single;
   }
 
-  Future<ExpedicaoCarrinhoPercursoEstagioModel> _currentStage(
-    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel row,
-    String expected,
-  ) async {
-    final rows = await carrinhoPercursoEstagioRepository.select(
+  Future<void> _validarFisicos(
+    List<LinhaAgrupamento> linhas, {
+    Map<int, String>? cancelados,
+  }) async {
+    final etapas = await CarrinhoPercursoEstagioRepository().select(
+      _filtro().allRows(),
+    );
+    final grupos = await CarrinhoPercursoAgrupamentoRepository().select(
       QueryBuilder()
           .equals('CodEmpresa', codEmpresa)
-          .equals('CodCarrinhoPercurso', codCarrinhoPercurso)
-          .equals('Item', AppHelper.itemSequenceKey(row.itemCarrinhoPercurso))
-          .equals('CodCarrinho', row.codCarrinho)
           .equals('Origem', 'CO')
-          .equals('CodOrigem', row.codOrigem),
-    );
-    if (rows.length != 1 || rows.single.situacao != expected) {
-      throw AppErrorAlert(
-        'O estágio do carrinho mudou ou a operação está parcialmente gravada. Atualize os dados.',
-      );
-    }
-    await CarrinhoRecoveryValidation.assertLatestStage(rows.single);
-    return rows.single;
-  }
-
-  Future<void> _checkDestination(
-    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel row,
-  ) async {
-    if (row.situacao != ExpedicaoSituacaoModel.conferido ||
-        row.codCarrinhoAgrupador != null ||
-        (row.itemAgrupamento?.trim().isNotEmpty ?? false)) {
-      throw AppErrorAlert('O destino precisa estar CONFERIDO.');
-    }
-    await _currentStage(row, ExpedicaoSituacaoModel.conferido);
-    final carts = await carrinhoRepository.select(
-      QueryBuilder()
-          .equals('CodEmpresa', codEmpresa)
-          .equals('CodCarrinho', row.codCarrinho),
-    );
-    if (carts.length != 1 ||
-        carts.single.situacao != ExpedicaoCarrinhoSituacaoModel.conferido) {
-      throw AppErrorAlert('O cadastro do destino não está CONFERIDO.');
-    }
-  }
-
-  static Future<List<ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel>>
-  consulta([QueryBuilder? queryBuilder]) async {
-    try {
-      return await CarrinhoPercursoAgrupamentoConsultaRepository().select(
-        (queryBuilder ?? QueryBuilder()).withAllRows(
-          orderField: 'ItemCarrinhoPercurso',
-        ),
-      );
-    } catch (e) {
-      throw AppError.fromUnknown(e);
-    }
-  }
-
-  Future<ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel?> carrinhoPercurso(
-    String itemCarrinhoPercurso,
-  ) async {
-    try {
-      final queryBuilder = QueryBuilder()
-          .equals('CodEmpresa', codEmpresa)
           .equals('CodCarrinhoPercurso', codCarrinhoPercurso)
-          .equals(
-            'ItemCarrinhoPercurso',
-            AppHelper.itemSequenceKey(itemCarrinhoPercurso),
-          );
-
-      final result = await carrinhoPercursoAgrupamentoConsultaRepository.select(
-        queryBuilder,
+          .allRows(),
+    );
+    CarrinhoRecoveryValidation.validateGroups(stages: etapas, groups: grupos);
+    if (cancelados != null) {
+      final porVinculo = {for (final g in grupos) _item(g.item): g};
+      if (porVinculo.length != grupos.length) _divergencia();
+      for (final row in linhas.skip(1)) {
+        final grupo = porVinculo[cancelados[row.codCarrinho]];
+        if (grupo == null ||
+            grupo.situacao != 'CANCELADA' ||
+            grupo.origem != 'CO' ||
+            grupo.codEmpresa != codEmpresa ||
+            grupo.codCarrinhoPercurso != codCarrinhoPercurso ||
+            grupo.codCarrinhoAgrupador != linhas.first.codCarrinho ||
+            _item(grupo.itemCarrinhoPercurso) !=
+                _item(row.itemCarrinhoPercurso)) {
+          _divergencia();
+        }
+      }
+    }
+    final porItem = {for (final e in etapas) _item(e.item): e};
+    final ativos = grupos.where((g) => g.situacao != 'CANCELADA');
+    final vinculos = {for (final g in ativos) _item(g.itemCarrinhoPercurso): g};
+    final destinos = ativos.map((g) => g.codCarrinhoAgrupador).toSet();
+    for (var inicio = 0; inicio < linhas.length; inicio += 200) {
+      final lote = linhas.skip(inicio).take(200).toList();
+      final ids = lote.map((r) => r.codCarrinho).toList();
+      QueryBuilder filtro() => QueryBuilder()
+          .equals('CodEmpresa', codEmpresa)
+          .inList('CodCarrinho', ids);
+      final historico = await CarrinhoPercursoEstagioRepository().select(
+        filtro().allRows(orderField: 'CodCarrinhoPercurso', thenBy: ['Item']),
       );
-
-      if (result.isEmpty) return null;
-      return result.first;
-    } catch (e) {
-      throw AppError.fromUnknown(e);
+      final ultimos = CarrinhoRecoveryValidation.latestStages(historico);
+      final cadastros = await CarrinhoRepository().select(
+        filtro().allRows(orderField: 'CodCarrinho'),
+      );
+      for (final row in lote) {
+        final ultimo = ultimos[row.codCarrinho];
+        final cadastro = cadastros
+            .where((c) => c.codCarrinho == row.codCarrinho)
+            .singleOrNull;
+        final etapa = porItem[_item(row.itemCarrinhoPercurso)];
+        final vinculo = vinculos[_item(row.itemCarrinhoPercurso)];
+        if (ultimo == null ||
+            etapa == null ||
+            cadastro == null ||
+            ultimo.codEmpresa != codEmpresa ||
+            ultimo.codCarrinhoPercurso != codCarrinhoPercurso ||
+            ultimo.origem != 'CO' ||
+            ultimo.codOrigem != row.codOrigem ||
+            !AppHelper.sameGridItem(ultimo.item, row.itemCarrinhoPercurso) ||
+            ultimo.situacao != row.situacao ||
+            etapa.situacao != row.situacao ||
+            etapa.codEmpresa != codEmpresa ||
+            etapa.codCarrinhoPercurso != codCarrinhoPercurso ||
+            etapa.origem != 'CO' ||
+            etapa.codPercursoEstagio <= 0 ||
+            etapa.codUsuarioInicio <= 0 ||
+            ultimo.codPercursoEstagio != etapa.codPercursoEstagio ||
+            ultimo.codUsuarioInicio != etapa.codUsuarioInicio ||
+            etapa.codCarrinho != row.codCarrinho ||
+            etapa.codOrigem != row.codOrigem ||
+            etapa.codUsuarioInicio != row.codUsuarioInicio ||
+            etapa.codPercursoEstagio != row.codPercursoEstagio ||
+            cadastro.codEmpresa != codEmpresa ||
+            cadastro.ativo != 'S' ||
+            !AppHelper.sameBarCode(
+              cadastro.codigoBarras,
+              row.codigoBarrasCarrinho,
+            ) ||
+            cadastro.situacao !=
+                (row.situacao == 'AGRUPADO' ? 'LIBERADO' : 'CONFERIDO') ||
+            destinos.contains(row.codCarrinho) !=
+                (row.carrinhoAgrupador == 'S') ||
+            vinculo?.codCarrinhoAgrupador != row.codCarrinhoAgrupador ||
+            (vinculo == null
+                ? row.itemAgrupamento != null
+                : _item(vinculo.item) != _item(row.itemAgrupamento))) {
+          _divergencia();
+        }
+      }
     }
   }
 
-  Future<List<ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel>>
-  carrinhosPercurso(
-    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel carrinhoAgrupador,
-  ) async {
-    try {
-      final queryBuilder = QueryBuilder()
-          .equals('CodEmpresa', carrinhoAgrupador.codEmpresa)
-          .equals('CodCarrinhoPercurso', carrinhoAgrupador.codCarrinhoPercurso)
-          .equals('Origem', carrinhoAgrupador.origem)
-          .equals('CodOrigem', carrinhoAgrupador.codOrigem)
-          .notEquals('CodCarrinho', carrinhoAgrupador.codCarrinho)
-          .notEquals('Situacao', ExpedicaoSituacaoModel.cancelada)
-          .allRows(orderField: 'ItemCarrinhoPercurso');
-
-      final result = await carrinhoPercursoAgrupamentoConsultaRepository.select(
-        queryBuilder,
-      );
-      return result;
-    } catch (e) {
-      throw AppError.fromUnknown(e);
+  Future<void> executar({
+    required LinhaAgrupamento destino,
+    required List<LinhaAgrupamento> origens,
+    required bool desfazer,
+    required bool todos,
+    required Future<void> Function() atualizar,
+    required bool Function() ativo,
+  }) => _socket.mutationOperation.run(() async {
+    final sessao = _socket.sessionId;
+    final usuario = _processo.codUsuario;
+    _identidade(destino);
+    if (sessao == null ||
+        !ativo() ||
+        origens.isEmpty ||
+        origens.length > 1500 ||
+        (!todos && origens.length != 1) ||
+        !await aberto()) {
+      _divergencia();
     }
-  }
-
-  Future<void> agruparCarrinho(
-    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel carrinhoAgrupador,
-    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel carrinhoAgrupar,
-  ) async {
-    return runSocketMutation(() async {
-      try {
-        _checkContext(carrinhoAgrupador);
-        _checkContext(carrinhoAgrupar);
-        if (carrinhoAgrupador.codOrigem != carrinhoAgrupar.codOrigem) {
-          throw AppErrorAlert(
-            'Os carrinhos devem pertencer à mesma conferência.',
-          );
-        }
-        carrinhoAgrupador = await _fresh(carrinhoAgrupador);
-        carrinhoAgrupar = await _fresh(carrinhoAgrupar);
-        await _checkDestination(carrinhoAgrupador);
-        if (carrinhoAgrupar.codCarrinho == carrinhoAgrupador.codCarrinho) {
-          throw AppErrorAlert('Não é possível agrupar o carrinho em si mesmo');
-        }
-
-        if (carrinhoAgrupar.carrinhoAgrupador == 'S') {
-          throw AppErrorAlert(
-            'Carrinho agrupador não pode ser agrupado em outro',
-          );
-        }
-        if (carrinhoAgrupar.codCarrinhoAgrupador != null ||
-            (carrinhoAgrupar.itemAgrupamento?.trim().isNotEmpty ?? false)) {
-          throw AppErrorAlert(
-            'O carrinho já possui vínculo ativo de agrupamento.',
-          );
-        }
-
-        if (carrinhoAgrupar.situacao != ExpedicaoSituacaoModel.conferido) {
-          throw AppErrorAlert(
-            'Não é possível agrupar um carrinho que esteja ${carrinhoAgrupar.situacao}',
-          );
-        }
-
-        final itemCarrinhoPercurso = AppHelper.itemSequenceKey(
-          carrinhoAgrupar.itemCarrinhoPercurso,
-        );
-
-        final agrupado = ExpedicaoCarrinhoPercursoAgrupamentoModel(
-          codEmpresa: carrinhoAgrupar.codEmpresa,
-          codCarrinhoPercurso: carrinhoAgrupar.codCarrinhoPercurso,
-          item: AppHelper.itemSequenceKey(''),
-          origem: carrinhoAgrupar.origem,
-          itemCarrinhoPercurso: itemCarrinhoPercurso,
-          situacao: ExpedicaoSituacaoModel.agrupado,
-          codCarrinhoAgrupador: carrinhoAgrupador.codCarrinho,
-          dataLancamento: DateTime.now(),
-          horaLancamento: DateTime.now().toIso8601String().substring(11, 19),
-          codUsuarioLancamento: _processo.codUsuario,
-          nomeUsuarioLancamento: _processo.nomeUsuario,
-        );
-
-        final carrinhoQueryBuilder = QueryBuilder()
-            .equals('CodEmpresa', carrinhoAgrupar.codEmpresa)
-            .equals('CodCarrinho', carrinhoAgrupar.codCarrinho);
-
-        final carrinho = await carrinhoRepository.select(carrinhoQueryBuilder);
-
-        if (carrinho.length != 1 ||
-            carrinho.single.situacao !=
-                ExpedicaoCarrinhoSituacaoModel.conferido) {
-          throw AppErrorAlert(
-            'O cadastro do carrinho a agrupar não está CONFERIDO.',
-          );
-        }
-
-        final newCarrinho = carrinho.first.copyWith(
-          situacao: ExpedicaoCarrinhoSituacaoModel.liberado,
-        );
-
-        final currentStage = await _currentStage(
-          carrinhoAgrupar,
-          ExpedicaoSituacaoModel.conferido,
-        );
-        final percursoEstagio = currentStage.copyWith(
-          situacao: ExpedicaoSituacaoModel.agrupado,
-        );
-
-        await carrinhoRepository.update(newCarrinho);
-        await carrinhoPercursoEstagioRepository.update(percursoEstagio);
-        await carrinhoPercursoAgrupamentoRepository.insert(agrupado);
-      } catch (e) {
-        if (e is AppErrorAlert) rethrow;
-        throw AppError.fromUnknown(e);
+    final antes = await ler(destino);
+    if (destino.situacao != 'CONFERIDO' ||
+        antes.destino.situacao != 'CONFERIDO' ||
+        antes.destino.carrinhoAgrupador != destino.carrinhoAgrupador ||
+        antes.destino.codPercursoEstagio != destino.codPercursoEstagio ||
+        antes.destino.codUsuarioInicio != destino.codUsuarioInicio) {
+      _divergencia();
+    }
+    final elegiveis = antes.linhas.where(
+      (o) => desfazer
+          ? o.situacao == 'AGRUPADO' &&
+                o.codCarrinhoAgrupador == destino.codCarrinho
+          : o.situacao == 'CONFERIDO' &&
+                o.codCarrinhoAgrupador == null &&
+                o.itemAgrupamento == null,
+    );
+    final atuais = {for (final o in elegiveis) o.codCarrinho: o};
+    if (todos && atuais.length != origens.length) _divergencia();
+    for (final o in origens) {
+      _identidade(o);
+      final atual = atuais.remove(o.codCarrinho);
+      if (atual == null ||
+          o.situacao != atual.situacao ||
+          o.carrinhoAgrupador != 'N' ||
+          o.codCarrinhoAgrupador != atual.codCarrinhoAgrupador ||
+          o.codPercursoEstagio != atual.codPercursoEstagio ||
+          o.codUsuarioInicio != atual.codUsuarioInicio ||
+          !AppHelper.sameBarCode(
+            o.codigoBarrasCarrinho,
+            atual.codigoBarrasCarrinho,
+          ) ||
+          _item(o.itemCarrinhoPercurso) != _item(atual.itemCarrinhoPercurso) ||
+          (desfazer
+              ? _item(o.itemAgrupamento) != _item(atual.itemAgrupamento)
+              : o.itemAgrupamento != null)) {
+        _divergencia();
       }
-    });
-  }
-
-  Future<List<ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel>>
-  agruparTodosCarrinho(
-    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel carrinhoAgrupador,
-  ) async {
-    return runSocketMutation(() async {
-      try {
-        _checkContext(carrinhoAgrupador);
-        final queryBuilder = QueryBuilder()
-            .equals('CodEmpresa', carrinhoAgrupador.codEmpresa)
-            .equals(
-              'CodCarrinhoPercurso',
-              carrinhoAgrupador.codCarrinhoPercurso,
-            )
-            .equals('Origem', carrinhoAgrupador.origem)
-            .equals('CodOrigem', carrinhoAgrupador.codOrigem)
-            .notEquals('CodCarrinho', carrinhoAgrupador.codCarrinho)
-            .equals('CarrinhoAgrupador', 'N')
-            .equals('Situacao', ExpedicaoSituacaoModel.conferido)
-            .allRows(orderField: 'ItemCarrinhoPercurso');
-
-        final carrinhoPercursoAgrupamentoConsulta =
-            await carrinhoPercursoAgrupamentoConsultaRepository.select(
-              queryBuilder,
-            );
-
-        if (carrinhoPercursoAgrupamentoConsulta.isEmpty) {
-          throw AppErrorAlert('Não há carrinhos para agrupar');
-        }
-
-        for (final carrinhoAgrupar in carrinhoPercursoAgrupamentoConsulta) {
-          await agruparCarrinho(carrinhoAgrupador, carrinhoAgrupar);
-        }
-
-        final newQueryBuilder = QueryBuilder()
-            .equals('CodEmpresa', carrinhoAgrupador.codEmpresa)
-            .equals(
-              'CodCarrinhoPercurso',
-              carrinhoAgrupador.codCarrinhoPercurso,
-            )
-            .equals('Origem', carrinhoAgrupador.origem)
-            .equals('CodOrigem', carrinhoAgrupador.codOrigem)
-            .notEquals('CodCarrinho', carrinhoAgrupador.codCarrinho)
-            .equals('Situacao', ExpedicaoSituacaoModel.agrupado)
-            .equals('CodCarrinhoAgrupador', carrinhoAgrupador.codCarrinho)
-            .allRows(orderField: 'ItemCarrinhoPercurso');
-
-        return await carrinhoPercursoAgrupamentoConsultaRepository.select(
-          newQueryBuilder,
-        );
-      } catch (e) {
-        if (e is AppErrorAlert) rethrow;
-        throw AppError.fromUnknown(e);
+    }
+    await _validarFisicos([destino, ...origens]);
+    if (!ativo() || usuario != _processo.codUsuario) _divergencia();
+    final recibo = await AgrupamentoConferenciaRepository(_socket).executar(
+      destino: destino,
+      origens: origens,
+      usuario: usuario,
+      desfazer: desfazer,
+      todos: todos,
+      sessao: sessao,
+    );
+    final depois = await ler(destino);
+    final novos = {for (final row in depois.linhas) row.codCarrinho: row};
+    if (depois.destino.situacao != 'CONFERIDO') _divergencia();
+    for (final o in origens) {
+      final row = novos[o.codCarrinho];
+      if (row == null ||
+          _item(row.itemCarrinhoPercurso) != _item(o.itemCarrinhoPercurso) ||
+          (desfazer
+              ? (row.situacao != 'CONFERIDO' ||
+                    row.itemAgrupamento != null ||
+                    row.codCarrinhoAgrupador != null)
+              : (row.situacao != 'AGRUPADO' ||
+                    row.codCarrinhoAgrupador != destino.codCarrinho ||
+                    _item(row.itemAgrupamento) != recibo[o.codCarrinho]))) {
+        _divergencia();
       }
-    });
-  }
-
-  Future<void> cancelarAgrupamento(
-    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel carrinhoAgrupado,
-  ) async {
-    return runSocketMutation(() async {
-      try {
-        final original = carrinhoAgrupado;
-        carrinhoAgrupado = await _fresh(carrinhoAgrupado);
-        if (!AppHelper.sameGridItem(
-              original.itemAgrupamento,
-              carrinhoAgrupado.itemAgrupamento,
-            ) ||
-            original.codCarrinhoAgrupador !=
-                carrinhoAgrupado.codCarrinhoAgrupador) {
-          throw AppErrorAlert(
-            'O vínculo de agrupamento mudou. Atualize os dados.',
-          );
-        }
-        if (carrinhoAgrupado.situacao != ExpedicaoSituacaoModel.agrupado) {
-          throw AppErrorAlert(
-            'Não é possível desagrupar um carrinho que esteja ${carrinhoAgrupado.situacao}',
-          );
-        }
-
-        final itemAgrupamento = carrinhoAgrupado.itemAgrupamento;
-        if (itemAgrupamento == null || itemAgrupamento.trim().isEmpty) {
-          throw AppErrorAlert('Agrupamento não encontrado');
-        }
-        if (carrinhoAgrupado.codCarrinhoAgrupador == null ||
-            carrinhoAgrupado.codCarrinhoAgrupador! <= 0) {
-          throw AppErrorAlert('Destino do agrupamento não informado.');
-        }
-        final destinations = await carrinhoPercursoAgrupamentoConsultaRepository
-            .select(
-              QueryBuilder()
-                  .equals('CodEmpresa', codEmpresa)
-                  .equals('CodCarrinhoPercurso', codCarrinhoPercurso)
-                  .equals('Origem', 'CO')
-                  .equals('CodOrigem', carrinhoAgrupado.codOrigem)
-                  .equals('CodCarrinho', carrinhoAgrupado.codCarrinhoAgrupador)
-                  .equals('Situacao', ExpedicaoSituacaoModel.conferido)
-                  .allRows(orderField: 'ItemCarrinhoPercurso'),
-            );
-        if (destinations.length != 1) {
-          throw AppErrorAlert('Destino do agrupamento ausente ou ambíguo.');
-        }
-        await _checkDestination(destinations.single);
-
-        final carrinhoQueryBuilder = QueryBuilder()
-            .equals('CodEmpresa', carrinhoAgrupado.codEmpresa)
-            .equals('CodCarrinho', carrinhoAgrupado.codCarrinho);
-
-        final carrinhos = await carrinhoRepository.select(carrinhoQueryBuilder);
-
-        if (carrinhos.isEmpty) {
-          throw AppErrorAlert('Carrinho não encontrado');
-        }
-
-        if (carrinhos.first.situacao !=
-            ExpedicaoCarrinhoSituacaoModel.liberado) {
-          throw AppErrorAlert(
-            'Carrinho não removido',
-            details:
-                'Carrinho não está liberado para cancelamento!. Situacao: ${carrinhos.first.situacao}',
-          );
-        }
-
-        final newCarrinho = carrinhos.first.copyWith(
-          situacao: ExpedicaoCarrinhoSituacaoModel.conferido,
-        );
-
-        final agrupadosQueryBuilder = QueryBuilder()
-            .equals('CodEmpresa', carrinhoAgrupado.codEmpresa)
-            .equals('CodCarrinhoPercurso', carrinhoAgrupado.codCarrinhoPercurso)
-            .equals('Item', AppHelper.itemSequenceKey(itemAgrupamento));
-
-        final agrupados = await carrinhoPercursoAgrupamentoRepository.select(
-          agrupadosQueryBuilder,
-        );
-
-        if (agrupados.length != 1 ||
-            agrupados.single.situacao != ExpedicaoSituacaoModel.agrupado ||
-            agrupados.single.origem != 'CO' ||
-            !AppHelper.sameGridItem(
-              agrupados.single.itemCarrinhoPercurso,
-              carrinhoAgrupado.itemCarrinhoPercurso,
-            ) ||
-            agrupados.single.codCarrinhoAgrupador !=
-                carrinhoAgrupado.codCarrinhoAgrupador) {
-          throw AppErrorAlert(
-            'O vínculo ativo não corresponde ao carrinho e destino selecionados.',
-          );
-        }
-
-        final currentStage = await _currentStage(
-          carrinhoAgrupado,
-          ExpedicaoSituacaoModel.agrupado,
-        );
-        final percursoEstagio = currentStage.copyWith(
-          situacao: ExpedicaoSituacaoModel.conferido,
-        );
-
-        final agrupadoCancelar = agrupados.first.copyWith(
-          situacao: ExpedicaoSituacaoModel.cancelada,
-        );
-
-        final cancelamento = ExpedicaoCancelamentoModel(
-          codEmpresa: agrupadoCancelar.codEmpresa,
-          codCancelamento: 0,
-          origem: ExpedicaoOrigemModel.agrupado,
-          codOrigem: agrupadoCancelar.codCarrinhoPercurso,
-          itemOrigem: agrupadoCancelar.item,
-          dataCancelamento: DateTime.now(),
-          horaCancelamento: DateTime.now().toIso8601String().substring(11, 19),
-          codUsuarioCancelamento: _processo.codUsuario,
-          nomeUsuarioCancelamento: _processo.nomeUsuario,
-        );
-
-        await carrinhoPercursoEstagioRepository.update(percursoEstagio);
-        await carrinhoPercursoAgrupamentoRepository.update(agrupadoCancelar);
-        await cancelamentoRepository.insert(cancelamento);
-        await carrinhoRepository.update(newCarrinho);
-      } catch (e) {
-        if (e is AppErrorAlert) rethrow;
-        throw AppError.fromUnknown(e);
-      }
-    });
-  }
-
-  Future<List<ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel>>
-  cancelarTodosAgrupamento(
-    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel carrinhoAgrupador,
-  ) async {
-    return runSocketMutation(() async {
-      try {
-        _checkContext(carrinhoAgrupador);
-        final queryBuilder = QueryBuilder()
-            .equals('CodEmpresa', carrinhoAgrupador.codEmpresa)
-            .equals(
-              'CodCarrinhoPercurso',
-              carrinhoAgrupador.codCarrinhoPercurso,
-            )
-            .equals('Origem', carrinhoAgrupador.origem)
-            .equals('CodOrigem', carrinhoAgrupador.codOrigem)
-            .notEquals('CodCarrinho', carrinhoAgrupador.codCarrinho)
-            .equals('Situacao', ExpedicaoSituacaoModel.agrupado)
-            .equals('CodCarrinhoAgrupador', carrinhoAgrupador.codCarrinho)
-            .allRows(orderField: 'ItemCarrinhoPercurso');
-
-        final carrinhoPercursoAgrupamentoConsulta =
-            await carrinhoPercursoAgrupamentoConsultaRepository.select(
-              queryBuilder,
-            );
-
-        if (carrinhoPercursoAgrupamentoConsulta.isEmpty) {
-          throw AppErrorAlert('Não há carrinhos para cancelar agrupamento');
-        }
-
-        for (final carrinhoAgrupar in carrinhoPercursoAgrupamentoConsulta) {
-          await cancelarAgrupamento(carrinhoAgrupar);
-        }
-
-        final basicQueryBuilder = QueryBuilder()
-            .equals('CodEmpresa', carrinhoAgrupador.codEmpresa)
-            .equals(
-              'CodCarrinhoPercurso',
-              carrinhoAgrupador.codCarrinhoPercurso,
-            )
-            .equals('Origem', carrinhoAgrupador.origem)
-            .equals('CodOrigem', carrinhoAgrupador.codOrigem)
-            .notEquals('CodCarrinho', carrinhoAgrupador.codCarrinho)
-            .equals('Situacao', ExpedicaoSituacaoModel.conferido)
-            .allRows(orderField: 'ItemCarrinhoPercurso');
-
-        return await carrinhoPercursoAgrupamentoConsultaRepository.select(
-          basicQueryBuilder,
-        );
-      } catch (e) {
-        if (e is AppErrorAlert) rethrow;
-        throw AppError.fromUnknown(e);
-      }
-    });
-  }
+    }
+    await _validarFisicos([
+      depois.destino,
+      for (final o in origens) novos[o.codCarrinho]!,
+    ], cancelados: desfazer ? recibo : null);
+    await atualizar();
+  });
 }

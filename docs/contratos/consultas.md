@@ -91,7 +91,7 @@ Scan emite `conferir.item.update.listen` para a quantidade conferida atualizar n
 
 `carrinho.percurso.consulta` no servidor reusa o SQL de estágio. Este coletor pede `carrinho.percurso.estagio.consulta`.
 
-Listen: `carrinho.*.listen`, `carrinho.percurso.estagio.*.listen`, `carrinho.percurso.agrupamento.*.listen`. Estágio update também emite `carrinho.percurso.update.listen`.
+Listen: `carrinho.*.listen`, `carrinho.percurso.estagio.*.listen`, `conferencia.carrinho.agrupar.listen` e `conferencia.carrinho.desagrupar.listen`. Estágio update também emite `carrinho.percurso.update.listen`.
 
 A abertura usa o [comando de conferência](#f4-da-conferência).
 
@@ -194,7 +194,7 @@ Comparação estática com `docs/socket/consultas.md`, `docs/socket/eventos.md`,
 | Atualização de percurso por origem | Empresa + origem + documento, excluindo `CANCELADA`; seleciona explicitamente o maior `CodCarrinhoPercurso` com `LIMIT=1`, em vez de usar o último registro de uma página sem ordem |
 | Insert de separação / conferência | Empresa + documento + percurso + `ItemCarrinhoPercurso`, produto, unidade, quantidade, operador, sessão e data/hora; `Item` vazio para geração no servidor |
 | Update/delete de itens | DTO de gravação obtido por `select` ou convertido da view; chave empresa + documento + `Item`. Ações do carrinho consultam percurso + estágio; métodos do documento mantêm escopo do documento |
-| Agrupar / desagrupar | Empresa + percurso + origem; exclui o carrinho destino, filtra situação; grava estágio, cadastro, agrupamento e cancelamento em pedidos separados |
+| Agrupar / desagrupar | Empresa, percurso e conferência. Valida o destino e envia [um comando por operação](./agrupar-carrinho.md), inclusive em lote. |
 | Usuário / produto | `CodUsuario` e `CodProduto` são cadastros globais; não acrescentar `CodEmpresa` sem coluna no contrato. Código de barras do produto usa o alias `CodigoBarras` da view |
 
 As descrições antigas “só select” confundiam ausência de `consulta` com ausência de mutação. O registro e os handlers atuais também oferecem insert/update/delete para estágio, armazenar, tipos de operação, processo e cancelamento; os repositórios correspondentes não devem ser removidos por essa descrição.

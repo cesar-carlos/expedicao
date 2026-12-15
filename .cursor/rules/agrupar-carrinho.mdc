@@ -15,6 +15,8 @@ Contrato: `docs/contratos/agrupar-carrinho.md`. Só conferência.
 - Origem e destino: mesma empresa, percurso, conferência (`CO` + `CodOrigem`); reler view, estágio e cadastro antes de gravar. Ambos precisam continuar no último uso do histórico.
 - Desagrupar exige cadastro `LIBERADO` e vínculo ativo correspondente. `LIBERADO` não prova que o físico não foi reutilizado. Agrupamento → `CANCELADA`, cancelamento `Origem = AG`.
 - `Item` / `ItemCarrinhoPercurso` / `ItemAgrupamento` na tabela: `itemSequenceKey`. Grade: `sameGridItem`. Scan na grade: `sameBarCode`.
-- Insert agrupamento: `Item = '00000'`. Listen do agrupamento não atualiza a grade do modal — usar a resposta da mutação.
-- Recuperação substitui a grade do modal e valida vínculos/estágios; falha parcial mantém bloqueio, sem compensação ou retry automático. Não presumir atomicidade entre consultas e gravações.
+- F6 e F7 só editam com documento e percurso SE herdado em `EM CONFERENCIA` ou `EM ANDAMENTO`. Exigir sessão, operador, etiqueta e estágio inequívocos.
+- Uma Mutation com um objeto em `conferencia.carrinho.agrupar` ou `conferencia.carrinho.desagrupar`, UUID v4 por confirmação, `ItemDestino` e `Origens` de 1 a 1500. `Todos` verdadeiro envia todo o conjunto visível em um único comando. Nunca usar CRUD, repetição ou compensação.
+- Validar a sessão e o recibo completo sem depender da ordem das origens. `ItemAgrupamento` só vai no desagrupamento e volta nos dois recibos.
+- Recarregar destino e grades após o recibo e via `.listen` de outra sessão. Recuperação recusa vínculos órfãos, duplicados e encadeados e bloqueia gravações até a releitura e revisão.
 - F12 no modal fecha (mesmo efeito do X/ESC). Consome o evento para não finalizar a conferência atrás. Sem badge de F12.

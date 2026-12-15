@@ -32,7 +32,7 @@ class CarrinhoRecoveryValidation {
             .equals('CodCarrinho', stage.codCarrinho)
             .allRows(orderField: 'CodCarrinhoPercurso', thenBy: ['Item']),
       );
-      return _latestStages(history)[stage.codCarrinho];
+      return latestStages(history)[stage.codCarrinho];
     }
 
     bool confere(ExpedicaoCarrinhoPercursoEstagioModel? atual) =>
@@ -70,6 +70,7 @@ class CarrinhoRecoveryValidation {
     required int codDocumento,
     required bool conferencia,
     int? carrinhoEmAbertura,
+    int? percursoConferencia,
   }) async {
     final stages = await CarrinhoPercursoEstagioRepository().select(
       QueryBuilder()
@@ -115,10 +116,10 @@ class CarrinhoRecoveryValidation {
       items: items,
     );
     if (conferencia) {
-      final percursos = stages
-          .map((stage) => stage.codCarrinhoPercurso)
-          .toSet()
-          .toList();
+      final percursos = {
+        ...stages.map((stage) => stage.codCarrinhoPercurso),
+        ?percursoConferencia,
+      }.toList();
       for (var offset = 0; offset < percursos.length; offset += 200) {
         final chunk = percursos.skip(offset).take(200).toList();
         final groups = await CarrinhoPercursoAgrupamentoRepository().select(
@@ -158,7 +159,7 @@ class CarrinhoRecoveryValidation {
         final registro = registrations.where(
           (c) => c.codCarrinho == carrinhoEmAbertura,
         );
-        final ultimo = _latestStages(history)[carrinhoEmAbertura];
+        final ultimo = latestStages(history)[carrinhoEmAbertura];
         if (registro.length != 1 ||
             (registro.single.situacao != 'LIBERADO' && ultimo == null)) {
           throw AppError(
@@ -189,58 +190,84 @@ class CarrinhoRecoveryValidation {
     required List<ExpedicaoCarrinhoPercursoEstagioModel> stages,
     required List<ExpedicaoCarrinhoPercursoAgrupamentoModel> groups,
   }) {
-    const downstream = {
-      'AGRUPADO',
-      'EMBALANDO',
-      'EMBALADO',
-      'EM ENTREGA',
-      'ENTREGUE',
-    };
-    for (final stage in stages) {
-      final active = groups
-          .where(
-            (group) =>
-                group.codEmpresa == stage.codEmpresa &&
-                group.codCarrinhoPercurso == stage.codCarrinhoPercurso &&
-                group.origem == stage.origem &&
-                AppHelper.sameGridItem(
-                  group.itemCarrinhoPercurso,
-                  stage.item,
-                ) &&
-                group.situacao != 'CANCELADA',
-          )
-          .toList();
-      if ((stage.situacao == 'AGRUPADO' && active.length != 1) ||
-          active.length > 1 ||
-          (active.isNotEmpty && !downstream.contains(stage.situacao))) {
+    const posteriores = {'EMBALANDO', 'EMBALADO', 'EM ENTREGA', 'ENTREGUE'};
+    final porItem =
+        <(int, int, String), ExpedicaoCarrinhoPercursoEstagioModel>{};
+    final destinos =
+        <(int, int, int, int), List<ExpedicaoCarrinhoPercursoEstagioModel>>{};
+    for (final etapa in stages) {
+      final item = AppHelper.itemSequenceKey(etapa.item);
+      final chave = (etapa.codEmpresa, etapa.codCarrinhoPercurso, item);
+      if (etapa.origem != 'CO' ||
+          !RegExp(r'^[0-9]{5}$').hasMatch(item) ||
+          item == '00000' ||
+          porItem.containsKey(chave)) {
+        throw AppError('Estágio de conferência inválido ou repetido.');
+      }
+      porItem[chave] = etapa;
+      if (etapa.situacao != 'CANCELADA') {
+        final destino = (
+          etapa.codEmpresa,
+          etapa.codCarrinhoPercurso,
+          etapa.codOrigem,
+          etapa.codCarrinho,
+        );
+        (destinos[destino] ??= []).add(etapa);
+      }
+    }
+    final vinculos = <(int, int, String)>{};
+    final origens = <(int, int, String)>{};
+    final agrupadores = <(int, int, String)>{};
+    for (final grupo in groups.where((g) => g.situacao != 'CANCELADA')) {
+      final item = AppHelper.itemSequenceKey(grupo.item);
+      final empresa = grupo.codEmpresa;
+      final percurso = grupo.codCarrinhoPercurso;
+      final chave = (
+        empresa,
+        percurso,
+        AppHelper.itemSequenceKey(grupo.itemCarrinhoPercurso),
+      );
+      final origem = porItem[chave];
+      if (grupo.origem != 'CO' ||
+          grupo.situacao != 'AGRUPADO' ||
+          !RegExp(r'^[0-9]{5}$').hasMatch(item) ||
+          item == '00000' ||
+          !vinculos.add((empresa, percurso, item)) ||
+          !origens.add(chave) ||
+          origem == null ||
+          (origem.situacao != 'AGRUPADO' &&
+              !posteriores.contains(origem.situacao))) {
         throw AppError(
-          'Estágio e vínculo de agrupamento divergentes no carrinho ${stage.codCarrinho}. Solicite regularização da operação parcial.',
+          'Vínculo de agrupamento inválido, duplicado ou sem estágio de origem compatível.',
         );
       }
-      if (active.isNotEmpty) {
-        final group = active.single;
-        final validDestination = stages.any(
-          (destination) =>
-              destination.codEmpresa == stage.codEmpresa &&
-              destination.codCarrinhoPercurso == stage.codCarrinhoPercurso &&
-              destination.origem == stage.origem &&
-              destination.codOrigem == stage.codOrigem &&
-              destination.codCarrinho == group.codCarrinhoAgrupador &&
-              destination.codCarrinho != stage.codCarrinho &&
-              const {
-                'CONFERIDO',
-                'EMBALANDO',
-                'EMBALADO',
-                'EM ENTREGA',
-                'ENTREGUE',
-              }.contains(destination.situacao),
+      final destino =
+          destinos[(
+                empresa,
+                percurso,
+                origem.codOrigem,
+                grupo.codCarrinhoAgrupador,
+              )]
+              ?.singleOrNull;
+      if (destino == null ||
+          destino.codCarrinho == origem.codCarrinho ||
+          (destino.situacao != 'CONFERIDO' &&
+              !posteriores.contains(destino.situacao))) {
+        throw AppError(
+          'Destino de agrupamento ausente, ambíguo ou incompatível.',
         );
-        if (!validDestination) {
-          throw AppError(
-            'Destino do agrupamento incompatível com o estágio ${stage.item}. Solicite regularização no servidor.',
-          );
-        }
       }
+      agrupadores.add((
+        empresa,
+        percurso,
+        AppHelper.itemSequenceKey(destino.item),
+      ));
+    }
+    if (agrupadores.any(origens.contains) ||
+        porItem.entries.any(
+          (e) => e.value.situacao == 'AGRUPADO' && !origens.contains(e.key),
+        )) {
+      throw AppError('Agrupamento encadeado ou estágio sem vínculo ativo.');
     }
   }
 
@@ -249,7 +276,7 @@ class CarrinhoRecoveryValidation {
     required Iterable<ExpedicaoCarrinhoPercursoEstagioModel> history,
     required Map<int, String> registrations,
   }) {
-    final latest = _latestStages(history);
+    final latest = latestStages(history);
     for (final stage in documentStages) {
       final current = latest[stage.codCarrinho];
       final registration = registrations[stage.codCarrinho];
@@ -381,7 +408,7 @@ class CarrinhoRecoveryValidation {
     }
   }
 
-  static Map<int, ExpedicaoCarrinhoPercursoEstagioModel> _latestStages(
+  static Map<int, ExpedicaoCarrinhoPercursoEstagioModel> latestStages(
     Iterable<ExpedicaoCarrinhoPercursoEstagioModel> history,
   ) {
     final rows = history.toList();

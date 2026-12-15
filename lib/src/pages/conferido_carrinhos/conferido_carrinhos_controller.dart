@@ -295,63 +295,83 @@ class ConferidoCarrinhosController extends GetxController {
   Future<void> groupCart(
     ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
   ) async {
-    final conferirConsulta = await _conferirConsultaServices.conferir();
+    if (_processando) return;
+    _processando = true;
+    try {
+      final conferirConsulta = await _conferirConsultaServices.conferir();
 
-    if (conferirConsulta == null) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Conferencia não encontrada!',
-        detail: 'Conferencia não encontrada na tabela conferencia!',
+      if (conferirConsulta == null) {
+        await MessageDialogView.show(
+          context: Get.context!,
+          message: 'Conferencia não encontrada!',
+          detail: 'Conferencia não encontrada na tabela conferencia!',
+        );
+
+        return;
+      }
+
+      bool isValidGroup = [ExpedicaoSituacaoModel.conferido]
+          .contains(item.situacao);
+
+      if (!isValidGroup) {
+        await MessageDialogView.show(
+          context: Get.context!,
+          message: 'Carrinho ${item.situacao.toLowerCase()}!',
+          detail:
+              '''Não é possível agrupar um carrinho que estaja ${item.situacao}!''',
+        );
+
+        return;
+      }
+
+      final carrinhoAgruparService = CarrinhoPercursoEstagioAgruparService(
+        codEmpresa: item.codEmpresa,
+        codCarrinhoPercurso: item.codCarrinhoPercurso,
       );
 
-      return;
-    }
-
-    bool isValidGroup = [ExpedicaoSituacaoModel.conferido]
-        .contains(item.situacao);
-
-    if (!isValidGroup) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Carrinho ${item.situacao.toLowerCase()}!',
-        detail:
-            '''Não é possível agrupar um carrinho que estaja ${item.situacao}!''',
+      final carrinhoPercurso = await carrinhoAgruparService.carrinhoPercurso(
+        item.item,
       );
 
-      return;
-    }
+      if (carrinhoPercurso == null ||
+          item.origem != 'CO' ||
+          item.codOrigem != conferirConsulta.codConferir ||
+          item.codEmpresa != conferirConsulta.codEmpresa ||
+          item.codCarrinhoPercurso != conferirConsulta.codCarrinhoPercurso ||
+          carrinhoPercurso.codCarrinho != item.codCarrinho ||
+          carrinhoPercurso.situacao != 'CONFERIDO' ||
+          carrinhoPercurso.codigoBarrasCarrinho.trim() !=
+              item.codigoBarrasCarrinho.trim()) {
+        await MessageDialogView.show(
+          context: Get.context!,
+          message: 'Carrinho não encontrado!',
+          detail: 'Carrinho não encontrado na tabela percurso estagio!',
+        );
 
-    final carrinhoAgruparService = CarrinhoPercursoEstagioAgruparService(
-      codEmpresa: item.codEmpresa,
-      codCarrinhoPercurso: item.codCarrinhoPercurso,
-    );
+        return;
+      }
 
-    final carrinhoPercurso = await carrinhoAgruparService.carrinhoPercurso(
-      item.item,
-    );
+      final documentoAberto = [
+        ExpedicaoSituacaoModel.emAndamento,
+        ExpedicaoSituacaoModel.emConverencia,
+      ].contains(conferirConsulta.situacao);
+      final isViewMode =
+          !documentoAberto || !await carrinhoAgruparService.aberto();
+      if (isClosed) return;
 
-    if (carrinhoPercurso == null) {
-      await MessageDialogView.show(
+      await CarrinhosAgruparPage.show(
+        size: Get.size,
+        viewMode: isViewMode,
         context: Get.context!,
-        message: 'Carrinho não encontrado!',
-        detail: 'Carrinho não encontrado na tabela percurso estagio!',
+        carrinhoPercursoAgrupamento: carrinhoPercurso,
       );
-
-      return;
+    } catch (e) {
+      if (!isClosed) {
+        await MessageDialogView.showError(context: Get.context!, error: e);
+      }
+    } finally {
+      _processando = false;
     }
-
-    final documentoAberto = [
-      ExpedicaoSituacaoModel.emAndamento,
-      ExpedicaoSituacaoModel.emConverencia,
-    ].contains(conferirConsulta.situacao);
-    final isViewMode = !documentoAberto;
-
-    await CarrinhosAgruparPage.show(
-      size: Get.size,
-      viewMode: isViewMode,
-      context: Get.context!,
-      carrinhoPercursoAgrupamento: carrinhoPercurso,
-    );
   }
 
   Future<bool> saveCart(

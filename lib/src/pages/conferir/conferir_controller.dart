@@ -2,6 +2,10 @@ import 'package:app_expedicao/src/service/carrinho_recovery_validation.dart';
 
 import 'dart:async';
 
+import '../carrinho_agrupar/carrinhos_agrupar_controller.dart';
+import '../../service/carrinho_percurso_estagio_agrupar_service.dart';
+import '../../repository/expedicao_carrinho_percurso_agrupamento/agrupamento_conferencia_event_repository.dart';
+
 import '../../model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
 import '../../repository/expedicao_conferir/abertura_conferencia_event_repository.dart';
 
@@ -135,6 +139,7 @@ class ConferirController extends GetxController {
         codEmpresa: _processoExecutavel.codEmpresa,
         codDocumento: _processoExecutavel.codOrigem,
         conferencia: true,
+        percursoConferencia: _conferirConsulta.codCarrinhoPercurso,
       );
     });
     formFocusNode.requestFocus();
@@ -482,41 +487,67 @@ class ConferirController extends GetxController {
   }
 
   Future<void> btnAssistenteAgrupamento() async {
-    bool isNotValidGroupCart = [
-      ExpedicaoSituacaoModel.conferido,
-      ExpedicaoSituacaoModel.cancelada,
-      ExpedicaoSituacaoModel.embalado,
-      ExpedicaoSituacaoModel.embalando,
-      ExpedicaoSituacaoModel.emEntrega,
-      ExpedicaoSituacaoModel.entregue,
-    ].contains(conferirConsulta.situacao);
+    if (_processando || _conferidoCarrinhosController.processando) return;
+    _processando = true;
+    try {
+      if (!CarrinhoPercursoEstagioAgruparService.abertos.contains(
+        conferirConsulta.situacao,
+      )) {
+        await MessageDialogView.show(
+          context: Get.context!,
+          message: '$_expedicaoSituacao!',
+          detail: 'Conferencia $_expedicaoSituacao, não é possível agrupar.',
+        );
 
-    if (isNotValidGroupCart) {
-      await MessageDialogView.show(
+        return;
+      }
+
+      final result = await CarrinhosAgruparAssistenteView.show(
         context: Get.context!,
-        message: '$_expedicaoSituacao!',
-        detail: 'Conferencia $_expedicaoSituacao, não é possível agrupar.',
+        input: CarrinhosAgruparAssistenteViewModel(
+          codEmpresa: _processoExecutavel.codEmpresa,
+          origem: _processoExecutavel.origem,
+          codOrigem: _processoExecutavel.codOrigem,
+        ),
       );
 
-      return;
+      if (result != null && !isClosed) {
+        final servico = CarrinhoPercursoEstagioAgruparService(
+          codEmpresa: result.codEmpresa,
+          codCarrinhoPercurso: result.codCarrinhoPercurso,
+        );
+        if (result.codCarrinhoPercurso !=
+                _conferirConsulta.codCarrinhoPercurso ||
+            !await servico.aberto()) {
+          throw AppError(
+            'A conferência ou o percurso não permite agrupamento.',
+          );
+        }
+        final atual = await servico.ler(result);
+        if (atual.destino.situacao != 'CONFERIDO') {
+          throw AppError('O destino deixou de estar conferido.');
+        }
+        if (isClosed) return;
+        await CarrinhosAgruparPage.show(
+          size: Get.size,
+          viewMode: false,
+          context: Get.context!,
+          carrinhoPercursoAgrupamento: atual.destino,
+        );
+      }
+    } catch (e) {
+      if (!isClosed) {
+        await MessageDialogView.showError(context: Get.context!, error: e);
+      }
+    } finally {
+      _processando = false;
     }
+  }
 
-    final result = await CarrinhosAgruparAssistenteView.show(
-      context: Get.context!,
-      input: CarrinhosAgruparAssistenteViewModel(
-        codEmpresa: _processoExecutavel.codEmpresa,
-        origem: _processoExecutavel.origem,
-        codOrigem: _processoExecutavel.codOrigem,
-      ),
-    );
-
-    if (result != null) {
-      await CarrinhosAgruparPage.show(
-        size: Get.size,
-        viewMode: false,
-        context: Get.context!,
-        carrinhoPercursoAgrupamento: result,
-      );
+  Future<void> atualizarAgrupamento() async {
+    await _reloadAfterConnection();
+    if (!isClosed && Get.isRegistered<CarrinhosAgruparController>()) {
+      await Get.find<CarrinhosAgruparController>().atualizarAgrupamento();
     }
   }
 
@@ -625,6 +656,27 @@ class ConferirController extends GetxController {
       },
     );
 
+    final agrupamento = RepositoryEventListenerModel(
+      id: uuid.v4(),
+      event: Event.update,
+      callback: (data) async {
+        if (isClosed ||
+            !data.mutation.any(
+              (m) =>
+                  m['CodEmpresa'] == _processoExecutavel.codEmpresa &&
+                  m['CodConferir'] == _processoExecutavel.codOrigem,
+            )) {
+          return;
+        }
+        try {
+          await atualizarAgrupamento();
+        } catch (_) {
+          if (!isClosed) Get.find<AppSocketConfig>().recovery.invalidate();
+        }
+      },
+    );
+    AgrupamentoConferenciaEventRepository.instancia.addListener(agrupamento);
+    _pageListerner.add(agrupamento);
     final abertura = RepositoryEventListenerModel(
       id: uuid.v4(),
       event: Event.insert,
@@ -649,6 +701,9 @@ class ConferirController extends GetxController {
   void _removeAllliteners() {
     final conferirEvent = ConferirEventRepository.instancia;
     AberturaConferenciaEventRepository.instancia.removeListeners(
+      _pageListerner,
+    );
+    AgrupamentoConferenciaEventRepository.instancia.removeListeners(
       _pageListerner,
     );
     conferirEvent.removeListeners(_pageListerner);

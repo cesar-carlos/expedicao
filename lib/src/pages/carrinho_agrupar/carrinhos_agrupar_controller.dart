@@ -3,7 +3,8 @@ import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import 'package:app_expedicao/src/app/app_error_alert.dart';
+import '../conferir/conferir_controller.dart';
+
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
 import 'package:app_expedicao/src/pages/common/widget/loading_process_dialog_generic_widget.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_agrupamento_consulta_model.dart';
@@ -18,8 +19,10 @@ class CarrinhosAgruparController extends GetxController {
   final RxBool _viewMode = false.obs;
   bool _processando = false;
 
-  final ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel
-  carrinhoPercursoAgrupamento;
+  ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel carrinhoPercursoAgrupamento;
+  bool _pronto = false;
+  int _revisao = 0;
+  Future<void> _fila = Future.value();
 
   late CarrinhosAgruparGridController _carrinhosAgruparGridController;
   late CarrinhoPercursoEstagioAgruparService _carrinhoAgruparService;
@@ -68,7 +71,15 @@ class CarrinhosAgruparController extends GetxController {
     super.onReady();
     Get.find<AppSocketConfig>().recovery.register(this, _reloadAfterConnection);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await _fillGridCarrinhosAgruparGrid();
+      if (isClosed) return;
+      try {
+        await _reloadAfterConnection();
+      } catch (e) {
+        if (isClosed) return;
+        Get.find<AppSocketConfig>().recovery.invalidate();
+        await MessageDialogView.showError(context: Get.context!, error: e);
+        return;
+      }
       if (isClosed) return;
       if (viewMode) {
         return;
@@ -143,56 +154,36 @@ class CarrinhosAgruparController extends GetxController {
     return KeyEventResult.ignored;
   }
 
-  Future<void> _fillGridCarrinhosAgruparGrid() async {
-    final result = await _carrinhoAgruparService.carrinhosPercurso(
-      carrinhoPercursoAgrupamento,
-    );
-
-    final resultFiltered = result
-        .where((el) {
-          if (el.codCarrinhoAgrupador == null) return true;
-          if (el.codCarrinhoAgrupador ==
-              carrinhoPercursoAgrupamento.codCarrinho) {
-            return true;
-          }
-
-          return false;
-        })
-        .where((el) {
-          if (el.situacao == ExpedicaoSituacaoModel.agrupado) return true;
-          if (el.situacao == ExpedicaoSituacaoModel.conferido) return true;
-          if (el.situacao == ExpedicaoSituacaoModel.embalando) return true;
-          if (el.situacao == ExpedicaoSituacaoModel.emEntrega) return true;
-          return false;
-        })
-        .where((el) {
-          if (el.carrinhoAgrupador == 'S') return false;
-          return true;
-        })
-        .toList();
-
-    if (isClosed) return;
-    _carrinhosAgruparGridController.removeAllGrid();
-    _carrinhosAgruparGridController.addAllGrid(resultFiltered);
-    _carrinhosAgruparGridController.update();
-    _carrinhosAgruparGridController.highlightFirstRow();
+  Future<void> _reloadAfterConnection() {
+    _pronto = false;
+    final revisao = ++_revisao;
+    final leitura = _fila.then((_) async {
+      if (isClosed) return;
+      final dados = await _carrinhoAgruparService.ler(
+        carrinhoPercursoAgrupamento,
+      );
+      final aberto = await _carrinhoAgruparService.aberto();
+      if (isClosed || revisao != _revisao) return;
+      final destino = dados.destino;
+      carrinhoPercursoAgrupamento = destino;
+      controllerNomeCarrinho.text = destino.nomeCarrinho;
+      controllerCodigoBarras.text = destino.codigoBarrasCarrinho;
+      controllerCarrinhoSituacao.text = destino.situacao;
+      if (!aberto || destino.situacao != 'CONFERIDO') _viewMode.value = true;
+      _carrinhosAgruparGridController.removeAllGrid();
+      if (destino.codCarrinhoAgrupador == null) {
+        _carrinhosAgruparGridController.addAllGrid(dados.linhas);
+      }
+      _carrinhosAgruparGridController.update();
+      _carrinhosAgruparGridController.highlightFirstRow();
+      _pronto = true;
+      update();
+    });
+    _fila = leitura.catchError((Object _) {});
+    return leitura;
   }
 
-  Future<void> _reloadAfterConnection() async {
-    await _fillGridCarrinhosAgruparGrid();
-    if (isClosed) return;
-    final destination = await _carrinhoAgruparService.refreshDestination(
-      carrinhoPercursoAgrupamento,
-    );
-    if (isClosed) return;
-    controllerNomeCarrinho.text = destination.nomeCarrinho;
-    controllerCodigoBarras.text = destination.codigoBarrasCarrinho;
-    controllerCarrinhoSituacao.text = destination.situacao;
-    if (destination.situacao != ExpedicaoSituacaoModel.conferido) {
-      _viewMode.value = true;
-    }
-    update();
-  }
+  Future<void> atualizarAgrupamento() => _reloadAfterConnection();
 
   Future<void> onSubmittedScan(String? value) async {
     if (_processando) {
@@ -258,6 +249,7 @@ class CarrinhosAgruparController extends GetxController {
     }
 
     await _addItemGroup(carrinhoAgrupar);
+    if (isClosed) return;
     controllerScanCarrinho.clear();
     focusScanCarrinho.requestFocus();
   }
@@ -292,11 +284,11 @@ class CarrinhosAgruparController extends GetxController {
       return;
     }
 
-    await _addAllItemGroup(carrinhoPercursoAgrupamento);
+    await _executar(itensAgrupar, desfazer: false, todos: true);
   }
 
   void onPressedCloseBar() {
-    DialogCloseGuard.popPage();
+    if (!_processando) DialogCloseGuard.popPage();
   }
 
   Future<void> onDesabruparTudo() async {
@@ -328,7 +320,7 @@ class CarrinhosAgruparController extends GetxController {
       return;
     }
 
-    await _removeAllItemGroup(carrinhoPercursoAgrupamento);
+    await _executar(itensAgrupar, desfazer: true, todos: true);
   }
 
   Future<void> onAgruparLinha() async {
@@ -462,175 +454,48 @@ class CarrinhosAgruparController extends GetxController {
   }
 
   Future<void> _removeItemGroup(
-    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel carrinhoRemover,
-  ) async {
-    if (_processando) {
-      return;
-    }
-
-    if (viewMode) {
-      MessageDialogView.show(
-        context: Get.context!,
-        message: 'Operação não permitida!',
-        detail: 'Operação não permitida em modo de visualização!',
-      );
-
-      return;
-    }
-
-    _processando = true;
-    try {
-      await LoadingProcessDialogGenericWidget.show<bool>(
-        context: Get.context!,
-        process: () async {
-          try {
-            await _carrinhoAgruparService.cancelarAgrupamento(carrinhoRemover);
-
-            final newCarrinhoAgrupar = carrinhoRemover.copyWith(
-              situacao: ExpedicaoSituacaoModel.conferido,
-            );
-
-            _carrinhosAgruparGridController.updateGrid(newCarrinhoAgrupar);
-            _carrinhosAgruparGridController.update();
-            return true;
-          } on AppErrorAlert catch (err) {
-            await MessageDialogView.showError(
-              context: Get.context!,
-              error: err,
-            );
-
-            return false;
-          }
-        },
-      );
-    } catch (_) {
-      // O snackbar do loading já mostrou AppError.display.
-    } finally {
-      _processando = false;
-    }
-  }
-
-  Future<void> _removeAllItemGroup(
-    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel carrinhoRemover,
-  ) async {
-    _processando = true;
-    try {
-      await LoadingProcessDialogGenericWidget.show<bool>(
-        context: Get.context!,
-        process: () async {
-          try {
-            final result = await _carrinhoAgruparService
-                .cancelarTodosAgrupamento(carrinhoRemover);
-
-            for (var element in result) {
-              _carrinhosAgruparGridController.updateGrid(element);
-            }
-
-            _carrinhosAgruparGridController.update();
-            return true;
-          } on AppErrorAlert catch (err) {
-            await MessageDialogView.showError(
-              context: Get.context!,
-              error: err,
-            );
-
-            return false;
-          }
-        },
-      );
-    } catch (_) {
-      // O snackbar do loading já mostrou AppError.display.
-    } finally {
-      _processando = false;
-    }
-  }
-
+    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel item,
+  ) => _executar([item], desfazer: true, todos: false);
   Future<void> _addItemGroup(
-    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel carrinhoAgrupar,
-  ) async {
-    if (_processando) {
-      return;
-    }
+    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel item,
+  ) => _executar([item], desfazer: false, todos: false);
 
-    if (viewMode) {
-      MessageDialogView.show(
-        context: Get.context!,
-        message: 'Operação não permitida!',
-        detail: 'Operação não permitida em modo de visualização!',
-      );
-
-      return;
-    }
-
+  Future<void> _executar(
+    List<ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel> origens, {
+    required bool desfazer,
+    required bool todos,
+  }) async {
+    if (_processando || viewMode || !_pronto || isClosed) return;
     _processando = true;
+    final destino = carrinhoPercursoAgrupamento;
+    final revisao = _revisao;
+    final recovery = Get.find<AppSocketConfig>().recovery;
+    final revisando = recovery.blocksMutation;
     try {
       await LoadingProcessDialogGenericWidget.show<bool>(
         context: Get.context!,
         process: () async {
-          try {
-            await _carrinhoAgruparService.agruparCarrinho(
-              carrinhoPercursoAgrupamento,
-              carrinhoAgrupar,
-            );
-
-            final newItemCarrinhoPercurso = await _carrinhoAgruparService
-                .carrinhoPercurso(carrinhoAgrupar.itemCarrinhoPercurso);
-
-            if (newItemCarrinhoPercurso == null) {
-              throw AppErrorAlert('Carrinho agrupado não encontrado');
-            }
-
-            _carrinhosAgruparGridController.updateGrid(newItemCarrinhoPercurso);
-            _carrinhosAgruparGridController.update();
-            return true;
-          } on AppErrorAlert catch (err) {
-            await MessageDialogView.showError(
-              context: Get.context!,
-              error: err,
-            );
-
-            return false;
-          }
+          await _carrinhoAgruparService.executar(
+            destino: destino,
+            origens: origens,
+            desfazer: desfazer,
+            todos: todos,
+            ativo: () => !isClosed && !viewMode && revisao == _revisao,
+            atualizar: () =>
+                Get.find<ConferirController>().atualizarAgrupamento(),
+          );
+          return true;
         },
       );
     } catch (_) {
-      // O snackbar do loading já mostrou AppError.display.
-    } finally {
-      _processando = false;
-    }
-  }
-
-  Future<void> _addAllItemGroup(
-    ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel carrinhoAgrupar,
-  ) async {
-    _processando = true;
-    try {
-      await LoadingProcessDialogGenericWidget.show<bool>(
-        context: Get.context!,
-        process: () async {
-          try {
-            final result = await _carrinhoAgruparService.agruparTodosCarrinho(
-              carrinhoAgrupar,
-            );
-
-            for (var element in result) {
-              _carrinhosAgruparGridController.updateGrid(element);
-            }
-
-            _carrinhosAgruparGridController.update();
-            return true;
-          } on AppErrorAlert catch (err) {
-            await MessageDialogView.showError(
-              context: Get.context!,
-              error: err,
-            );
-
-            return false;
-          }
-        },
-      );
-    } catch (_) {
-      // O snackbar do loading já mostrou AppError.display.
+      // A mensagem original já foi apresentada pelo loading.
+      if (revisando) return;
+      recovery.invalidate();
+      try {
+        await recovery.refresh();
+      } catch (_) {
+        // Mantém o bloqueio até a próxima leitura completa.
+      }
     } finally {
       _processando = false;
     }

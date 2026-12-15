@@ -16,34 +16,4 @@ class CarrinhoPercursoAgrupamentoRepository {
       fromJson: ExpedicaoCarrinhoPercursoAgrupamentoModel.fromJson,
     );
   }
-
-  Future<List<ExpedicaoCarrinhoPercursoAgrupamentoModel>> insert(
-    ExpedicaoCarrinhoPercursoAgrupamentoModel entity,
-  ) {
-    return _socket.mutateMapped(
-      eventSuffix: 'carrinho.percurso.agrupamento.insert',
-      mutation: entity.toJson(),
-      fromJson: ExpedicaoCarrinhoPercursoAgrupamentoModel.fromJson,
-    );
-  }
-
-  Future<List<ExpedicaoCarrinhoPercursoAgrupamentoModel>> update(
-    ExpedicaoCarrinhoPercursoAgrupamentoModel entity,
-  ) {
-    return _socket.mutateMapped(
-      eventSuffix: 'carrinho.percurso.agrupamento.update',
-      mutation: entity.toJson(),
-      fromJson: ExpedicaoCarrinhoPercursoAgrupamentoModel.fromJson,
-    );
-  }
-
-  Future<List<ExpedicaoCarrinhoPercursoAgrupamentoModel>> delete(
-    ExpedicaoCarrinhoPercursoAgrupamentoModel entity,
-  ) {
-    return _socket.mutateMapped(
-      eventSuffix: 'carrinho.percurso.agrupamento.delete',
-      mutation: entity.toJson(),
-      fromJson: ExpedicaoCarrinhoPercursoAgrupamentoModel.fromJson,
-    );
-  }
 }

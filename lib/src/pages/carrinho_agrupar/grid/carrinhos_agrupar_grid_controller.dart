@@ -17,7 +17,8 @@ class CarrinhosAgruparGridController extends GetxController {
 
   final DataGridController dataGridController = DataGridController();
   final gridFocusNode = FocusNode();
-  late final List<ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel> _itens = [];
+  late final List<ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel> _itens =
+      [];
 
   List<ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel> get itens => _itens;
 
@@ -25,12 +26,11 @@ class CarrinhosAgruparGridController extends GetxController {
   bool _applyingSelection = false;
   bool get applyingSelection => _applyingSelection;
 
+  void Function(ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel item)?
+  onPressedGroup;
 
   void Function(ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel item)?
-      onPressedGroup;
-
-  void Function(ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel item)?
-      onPressedRemove;
+  onPressedRemove;
 
   @override
   void onClose() {
@@ -43,7 +43,8 @@ class CarrinhosAgruparGridController extends GetxController {
   }
 
   void addAllGrid(
-      List<ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel> itens) {
+    List<ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel> itens,
+  ) {
     _itens.addAll(itens);
   }
 
@@ -59,7 +60,8 @@ class CarrinhosAgruparGridController extends GetxController {
   }
 
   void updateAllGrid(
-      List<ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel> itens) {
+    List<ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel> itens,
+  ) {
     for (var el in itens) {
       final index = _itens.indexWhere(
         (i) => AppHelper.sameGridItem(
@@ -82,33 +84,37 @@ class CarrinhosAgruparGridController extends GetxController {
   }
 
   ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel? findCodigoBarras(
-      String codigoBarras) {
-    return _itens.firstWhereOrNull(
-      (el) => AppHelper.sameBarCode(el.codigoBarrasCarrinho, codigoBarras),
-    );
+    String codigoBarras,
+  ) {
+    return _itens
+        .where(
+          (el) => AppHelper.sameBarCode(el.codigoBarrasCarrinho, codigoBarras),
+        )
+        .singleOrNull;
   }
 
   void removeGrid(ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel item) {
-    _itens.removeWhere((el) =>
-        el.codEmpresa == item.codEmpresa &&
-        el.codCarrinho == item.codCarrinho &&
-        AppHelper.sameGridItem(
-          el.itemCarrinhoPercurso,
-          item.itemCarrinhoPercurso,
-        ));
+    _itens.removeWhere(
+      (el) =>
+          el.codEmpresa == item.codEmpresa &&
+          el.codCarrinho == item.codCarrinho &&
+          AppHelper.sameGridItem(
+            el.itemCarrinhoPercurso,
+            item.itemCarrinhoPercurso,
+          ),
+    );
 
     if (highlightedItem != null &&
         !_itens.any(
-          (el) => AppHelper.sameGridItem(
-            el.itemCarrinhoPercurso,
-            highlightedItem,
-          ),
+          (el) =>
+              AppHelper.sameGridItem(el.itemCarrinhoPercurso, highlightedItem),
         )) {
       highlightedItem = null;
     }
   }
 
   void removeAllGrid() {
+    highlightedItem = null;
     _itens.clear();
   }
 
@@ -141,11 +147,7 @@ class CarrinhosAgruparGridController extends GetxController {
         break;
     }
 
-    return Icon(
-      size: iconSize,
-      Icons.delete,
-      color: color,
-    );
+    return Icon(size: iconSize, Icons.delete, color: color);
   }
 
   Icon iconGroup(ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel item) {
@@ -157,11 +159,7 @@ class CarrinhosAgruparGridController extends GetxController {
         break;
     }
 
-    return Icon(
-      size: iconSize,
-      BootstrapIcons.layers_fill,
-      color: color,
-    );
+    return Icon(size: iconSize, BootstrapIcons.layers_fill, color: color);
   }
 
   Widget iconIndicator(ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel item) {
@@ -169,11 +167,7 @@ class CarrinhosAgruparGridController extends GetxController {
 
     switch (item.situacao) {
       case ExpedicaoSituacaoModel.cancelada:
-        return Icon(
-          size: iconSize,
-          BootstrapIcons.cart_x_fill,
-          color: color,
-        );
+        return Icon(size: iconSize, BootstrapIcons.cart_x_fill, color: color);
 
       case ExpedicaoSituacaoModel.conferido:
       case ExpedicaoSituacaoModel.emEntrega:
@@ -192,11 +186,7 @@ class CarrinhosAgruparGridController extends GetxController {
         );
 
       default:
-        return Icon(
-          size: iconSize,
-          BootstrapIcons.cart_fill,
-          color: color,
-        );
+        return Icon(size: iconSize, BootstrapIcons.cart_fill, color: color);
     }
   }
 
@@ -218,7 +208,7 @@ class CarrinhosAgruparGridController extends GetxController {
       return null;
     }
 
-    return match.first;
+    return match.singleOrNull;
   }
 
   void setSelectedRow(int index, {bool scroll = true}) {
@@ -242,8 +232,9 @@ class CarrinhosAgruparGridController extends GetxController {
       return;
     }
 
-    var current =
-        highlightedItem == null ? -1 : findIndexItem(highlightedItem!);
+    var current = highlightedItem == null
+        ? -1
+        : findIndexItem(highlightedItem!);
     if (current < 0) {
       current = delta > 0 ? -1 : 0;
     }

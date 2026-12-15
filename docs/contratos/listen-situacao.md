@@ -72,6 +72,7 @@ Não escutar `separar.item.update.listen`. O picking usa `separar.item.consulta.
 | --- | --- | --- | --- | --- |
 | `conferir.update.listen` | `ConferirController`, `ConferirCarrinhosController`, `ConferenciaController` | update | `true` | `aplicarSituacao`. A faixa é `ConferirCarrinhosController`. |
 | `conferir.item.update.listen` | `ConferenciaController` | update | `false` | Quantidade a conferir. O bip / conferir tudo já somou. |
+| `conferencia.carrinho.agrupar.listen` e `conferencia.carrinho.desagrupar.listen` | `ConferirController` | update | `false` | Recarrega a conferência, as grades e o destino do modal aberto. A própria sessão usa o recibo. |
 | `conferencia.carrinho.abrir.listen` | `ConferirController` | insert | `false` | Relê documento, percurso e ambas as listas da conferência. A sessão local relê após o recibo. |
 | `carrinho.percurso.estagio.update.listen` | `ConferidoCarrinhosController`, `ConferirCarrinhosController`, `ConferenciaController` | update | `true` | Situação do carrinho. Sem `addGrid` se a linha já existe; própria sessão não insere linha nova. |
 | `carrinho.percurso.estagio.delete.listen` | `ConferidoCarrinhosController` | delete | `false` | `removeGrid` |
@@ -85,7 +86,7 @@ Estes binds existem (`*_event_repository.dart`) e o servidor emite. Nenhuma tela
 
 | Repositório | Canais |
 | --- | --- |
-| `CarrinhoPercursoAgrupamentoEventRepository` | `carrinho.percurso.agrupamento.*.listen` — agrupar atualiza a grade do modal só na resposta da mutação. [Agrupar](./agrupar-carrinho.md) |
+| `CarrinhoPercursoAgrupamentoEventRepository` | `carrinho.percurso.agrupamento.*.listen` — canal legado sem uso nos comandos de agrupamento. [Agrupar](./agrupar-carrinho.md) |
 | `CarrinhoEventRepository` | `carrinho.*.listen` |
 | `ArmazenarEventRepository` / `ArmazenarItemEventRepository` | `armazenar.*.listen` |
 | `CancelamentoEventRepository` | `expedicao.cancelamento.*.listen` |

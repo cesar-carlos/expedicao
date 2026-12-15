@@ -30,18 +30,34 @@ void main() {
 
   test('findCodigoBarras ignora espaço de CHAR no código', () {
     final controller = CarrinhosAgruparGridController();
-    controller.addGrid(item(
-      itemCarrinhoPercurso: '00003',
-      codigoBarrasCarrinho: '43174   ',
-    ));
+    controller.addGrid(
+      item(itemCarrinhoPercurso: '00003', codigoBarrasCarrinho: '43174   '),
+    );
 
     expect(controller.findCodigoBarras('43174'), isNotNull);
     expect(controller.findCodigoBarras('43175'), isNull);
   });
 
+  test('etiqueta repetida não seleciona uma origem arbitrária', () {
+    final controller = CarrinhosAgruparGridController();
+    controller.addGrid(
+      item(itemCarrinhoPercurso: '1', codigoBarrasCarrinho: 'X'),
+    );
+    controller.addGrid(
+      item(
+        itemCarrinhoPercurso: '2',
+        codigoBarrasCarrinho: 'X ',
+        codCarrinho: 6,
+      ),
+    );
+    expect(controller.findCodigoBarras('X'), isNull);
+  });
+
   test('updateGrid acha a linha com Item 1 e 00001', () {
     final controller = CarrinhosAgruparGridController();
-    controller.addGrid(item(itemCarrinhoPercurso: '00003', codigoBarrasCarrinho: 'A'));
+    controller.addGrid(
+      item(itemCarrinhoPercurso: '00003', codigoBarrasCarrinho: 'A'),
+    );
 
     controller.updateGrid(
       item(itemCarrinhoPercurso: '3', codigoBarrasCarrinho: 'B'),
@@ -53,15 +69,31 @@ void main() {
   test('updateAllGrid não para no item que a grade não tem', () {
     final controller = CarrinhosAgruparGridController();
     controller.addGrid(
-      item(itemCarrinhoPercurso: '00001', codigoBarrasCarrinho: 'A', codCarrinho: 1),
+      item(
+        itemCarrinhoPercurso: '00001',
+        codigoBarrasCarrinho: 'A',
+        codCarrinho: 1,
+      ),
     );
     controller.addGrid(
-      item(itemCarrinhoPercurso: '00002', codigoBarrasCarrinho: 'B', codCarrinho: 2),
+      item(
+        itemCarrinhoPercurso: '00002',
+        codigoBarrasCarrinho: 'B',
+        codCarrinho: 2,
+      ),
     );
 
     controller.updateAllGrid([
-      item(itemCarrinhoPercurso: '00009', codigoBarrasCarrinho: 'X', codCarrinho: 9),
-      item(itemCarrinhoPercurso: '00002', codigoBarrasCarrinho: 'B2', codCarrinho: 2),
+      item(
+        itemCarrinhoPercurso: '00009',
+        codigoBarrasCarrinho: 'X',
+        codCarrinho: 9,
+      ),
+      item(
+        itemCarrinhoPercurso: '00002',
+        codigoBarrasCarrinho: 'B2',
+        codCarrinho: 2,
+      ),
     ]);
 
     expect(controller.itens[0].codigoBarrasCarrinho, 'A');
