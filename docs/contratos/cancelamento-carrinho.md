@@ -63,7 +63,7 @@ Antes da confirmação, o desktop lê os itens do estágio, inclusive os físico
 
 Para reconhecer o cancelamento, o último uso deve ser o estágio original em `CANCELADA`, o cadastro deve estar `LIBERADO` e a auditoria CP deve conter exatamente um registro de motivo 1. O autor da auditoria e o da finalização devem coincidir com o operador que confirmou. Os físicos devem permanecer como `CA`, com as quantidades originais, e as marcas `QE` devem ter desaparecido. Uso posterior, histórico ambíguo ou dados incompatíveis mantêm as gravações bloqueadas.
 
-Um estágio ainda aberto só passa nessa conferência sem auditoria e com os itens originais intactos. Uma nova tentativa requer nova leitura das versões e confirmação. A foto dura apenas durante a sessão do Socket. Após reiniciar o aplicativo, confira os registros manualmente.
+Um estágio ainda aberto só passa nessa conferência sem auditoria e com os itens originais intactos. Uma nova tentativa requer nova leitura das versões e confirmação. A confirmação fica gravada localmente antes do envio. Ao reabrir a separação o desktop [retoma a conferência da operação](finalizacao-separacao.md#retomada-de-salvar-e-cancelar-após-reinício) sem reenviar o cancelamento.
 
 Em `Expedicao.Cancelamento`, procure pela empresa, origem `CP`, `CodOrigem` igual ao percurso e `ItemOrigem` igual ao estágio. Cada sucesso gera uma linha, mesmo sem falta. Compare autor, bipagens e marcas. Se o estágio continuar aberto e sem auditoria, atualize os contextos e peça nova confirmação. Encaminhe divergências para análise. **Nunca reenvie automaticamente nem execute exclusões individuais para completar a operação.**
 

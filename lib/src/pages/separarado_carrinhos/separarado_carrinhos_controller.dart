@@ -242,13 +242,13 @@ class SeparadoCarrinhosController extends GetxController {
               throw AppError('O estágio do carrinho já foi encerrado.');
             }
             await _validarAberto(item, carrinhoPercursoEstagio);
-            await _finalizacao(preparo.foto).acompanharCarrinho(
+            await _finalizacao(preparo.foto).acompanharFoto(
               enviar: () => CancelamentoCarrinhoSeparacaoRepository().cancelar(
                 etapa: item,
                 usuario: preparo.foto.usuario,
                 faltas: faltas,
               ),
-              conferirCarrinho: preparo.foto.conferir,
+              foto: preparo.foto,
             );
             return true;
           });
@@ -628,10 +628,10 @@ class SeparadoCarrinhosController extends GetxController {
       cancelamento: false,
       confirmados: confirmados.map(ExpedicaoSeparacaoItemModel.fromConsulta),
     );
-    await _finalizacao(foto).acompanharCarrinho(
+    await _finalizacao(foto).acompanharFoto(
       enviar: () => SalvarCarrinhoRepository(socket)
           .salvar(etapa: item, usuario: foto.usuario, confirmados: confirmados),
-      conferirCarrinho: foto.conferir,
+      foto: foto,
     );
 
     return const _SaveCartResultado.ok();

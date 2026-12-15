@@ -47,19 +47,26 @@ class SocketRecovery {
     invalidate();
   }
 
+  void requireCheck(Future<void> Function() check) {
+    _pendingChecks.add(check);
+    invalidate();
+  }
+
   /// Guarda apenas a releitura, nunca a mutação. A operação de escrita é
   /// serializada por SocketMutationOperation e pode sobreviver à tela.
   Future<void> monitorMutation(
     Future<void> Function() send, {
     required Future<void> Function() reconcile,
+    Future<void> Function()? onRejected,
   }) async {
     final before = _uncertainties;
     try {
       await send();
     } catch (_) {
       if (_uncertainties != before) {
-        _pendingChecks.add(reconcile);
-        invalidate();
+        requireCheck(reconcile);
+      } else {
+        await onRejected?.call();
       }
       rethrow;
     }

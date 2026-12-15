@@ -74,6 +74,7 @@ class AppSocketConfig extends GetxController {
   }
 
   Rx<bool> get isConnect => _isConnected;
+  String get servidor => _baseUrl;
   String? get sessionId => _socket?.id;
   io.Socket get socket {
     final current = _socket;
@@ -517,6 +518,8 @@ class AppSocketConfig extends GetxController {
       if (_everConnected &&
           !trafficPaused.value &&
           !sessionEndedByServer.value) {
+        // Também cobre a troca de sessão sem onDisconnect ou sem listen.
+        recovery.invalidate();
         unawaited(
           recovery.refresh().catchError((Object error) {
             AppSocketListenLog.error('reconexao', error);

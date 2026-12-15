@@ -1,3 +1,8 @@
+import 'dart:io';
+
+import 'package:app_expedicao/src/model/expedicao_separar_consulta_model.dart';
+import 'package:app_expedicao/src/service/pendencia_carrinho.dart';
+import 'package:app_expedicao/src/service/separar_finalizar_service.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/model/expedicao_cancelamento_model.dart';
@@ -8,6 +13,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
 import '../app/app_socket_recovery_test.dart' show MemorySocket;
+
+class _SocketLocal extends AppSocketConfig {
+  _SocketLocal(MemorySocket socket) : super(socketFactory: (_, _) => socket);
+  @override
+  String get servidor => 'http://teste:1200';
+}
 
 void main() {
   final inicio = DateTime(2026, 12, 15);
@@ -162,6 +173,290 @@ void main() {
       expect(() => f.validar([cancelado], [qe], [cp]), erro);
     },
   );
+
+  group('retomada por documento', () {
+    late Directory pasta;
+    final doc = ExpedicaoSepararConsultaModel.fromJson({
+      'CodEmpresa': 1,
+      'CodSepararEstoque': 71,
+      'Origem': 'OB',
+      'CodOrigem': 2,
+      'CodTipoOperacaoExpedicao': 1,
+      'NomeTipoOperacaoExpedicao': 'Teste',
+      'TipoEntidade': 'C',
+      'CodEntidade': 2,
+      'NomeEntidade': 'Cliente',
+      'CodPrioridade': 1,
+      'NomePrioridade': 'Normal',
+      'HoraEmissao': '10:00:00',
+      'Situacao': 'SEPARANDO',
+    });
+    PendenciaCarrinho abrir({
+      int usuario = 9,
+      String servidor = 'http://teste:1200',
+      int se = 71,
+    }) => PendenciaCarrinho(
+      servidor: servidor,
+      documento: doc.copyWith(codSepararEstoque: se),
+      usuario: usuario,
+      diretorio: pasta,
+    );
+
+    setUp(() async {
+      pasta = await Directory.systemTemp.createTemp('expedicao-se-');
+      Get.testMode = true;
+    });
+    tearDown(() async {
+      Get.reset();
+      await pasta.delete(recursive: true);
+    });
+
+    test(
+      'isola a foto, mantém precisão e bloqueia troca ou sobrescrita',
+      () async {
+        final registro = abrir();
+        final grande = ExpedicaoSeparacaoItemModel.fromJson({
+          ...scan.toJson(),
+          'Quantidade': '99999999999999.0001',
+        });
+        await registro.exclusivo(() async {
+          await registro.guardar(
+            RecuperacaoOperacaoCarrinho(
+              etapa: etapa,
+              usuario: 9,
+              cancelamento: false,
+              confirmados: [grande],
+            ),
+          );
+          await expectLater(registro.guardar(foto(false)), erro);
+        });
+        expect(abrir(usuario: 5).existe, isFalse);
+        expect(abrir(servidor: 'http://outro:1200').existe, isFalse);
+        expect(abrir(se: 72).existe, isFalse);
+        final disco = pasta
+            .listSync(recursive: true)
+            .whereType<File>()
+            .singleWhere((e) => e.path.endsWith('.json'));
+        expect(disco.readAsStringSync(), isNot(contains('SessionId')));
+        await expectLater(abrir().resolver((_) async {}, id: 'outro'), erro);
+        await abrir().resolver((f) async {
+          expect(f.itens.single.quantidadeOriginal, '99999999999999.0001');
+          expect(
+            f.validar([salvo], [grande.copyWith(situacao: 'FN')], []),
+            salvo,
+          );
+        });
+        expect(registro.existe, isFalse);
+      },
+    );
+
+    test('resposta definitiva e recusa limpam a pendência, incerteza preserva a confirmação', () async {
+      final socket = MemorySocket();
+      final config = Get.put<AppSocketConfig>(
+        _SocketLocal(socket)..initSocket(),
+      );
+      socket.onconnect('primeira', null);
+      final servico = SepararFinalizarService(
+        documento: doc,
+        percurso: 31,
+        usuario: 9,
+        sessao: 'primeira',
+      );
+      Future<void> executar(Future<void> Function() enviar) =>
+          servico.acompanharFoto(
+            foto: foto(false),
+            pendencia: abrir(),
+            enviar: enviar,
+          );
+      await expectLater(
+        executar(() async => throw AppError('[50092] Recusado')),
+        erro,
+      );
+      expect(abrir().existe, isFalse);
+      socket.respond = (body) {
+        final evento = (socket.sent.last['event'] as String).split(' ').last;
+        final linhas = switch (evento) {
+          'separar.select' => [doc.toJson()],
+          'carrinho.percurso.select' => [
+            {
+              'CodEmpresa': 1,
+              'CodCarrinhoPercurso': 31,
+              'Origem': 'SE',
+              'CodOrigem': 71,
+              'DataInicio': '2026-12-15',
+              'HoraInicio': '09:00:00',
+              'Situacao': 'EM SEPARACAO',
+            },
+          ],
+          'separacao.finalizar.recibo' => [],
+          _ => throw StateError(evento),
+        };
+        socket.reply(body, {'Session': body['Session'], 'Data': linhas});
+      };
+      await executar(() async {
+        expect(abrir().existe, isTrue);
+      });
+      expect(abrir().existe, isFalse);
+      socket.respond = (body) => socket.onclose('transport close');
+      await expectLater(executar(() async {}), erro);
+      expect(config.recovery.blocksMutation, isTrue);
+      expect(abrir().confirmado, isTrue);
+      expect(abrir().existe, isTrue);
+      await expectLater(
+        executar(() async {
+          fail('Não reenviar');
+        }),
+        erro,
+      );
+    });
+
+    for (final cancelar in [false, true]) {
+      test(
+        'queda e reinício, recibo ausente, cadastro divergente e recuperação sem reenvio, cancelar=$cancelar',
+        () async {
+          final socket = MemorySocket();
+          final primeiro = Get.put<AppSocketConfig>(
+            _SocketLocal(socket)..initSocket(),
+          );
+          socket.onconnect('primeira', null);
+          final servico = SepararFinalizarService(
+            documento: doc,
+            percurso: 31,
+            usuario: 9,
+            sessao: 'primeira',
+          );
+          socket.respond = (body) {
+            expect(abrir().existe, isTrue);
+            socket.onclose('transport close');
+          };
+          await expectLater(
+            servico.acompanharFoto(
+              foto: foto(cancelar),
+              pendencia: abrir(),
+              enviar: () async {
+                await primeiro.mutateMapped(
+                  eventSuffix: cancelar
+                      ? 'separacao.carrinho.cancelar'
+                      : 'separacao.carrinho.salvar',
+                  mutation: [
+                    {'CodEmpresa': 1},
+                  ],
+                  fromJson: (_) => true,
+                );
+              },
+            ),
+            erro,
+          );
+          expect(abrir().existe, isTrue);
+          expect(socket.sent.length, 1);
+          Get.reset();
+          final novo = MemorySocket();
+          final config = Get.put<AppSocketConfig>(
+            _SocketLocal(novo)..initSocket(),
+          );
+          novo.onconnect('segunda', null);
+          var recibo = false;
+          var correto = false;
+          final fechado = salvo.copyWith(
+            dataFinalizacao: inicio,
+            horaFinalizacao: '10:30:00',
+          );
+          novo.respond = (body) {
+            final evento = (novo.sent.last['event'] as String).split(' ').last;
+            final filtros = {
+              for (final f in body['Where'] as List) f['key']: f['value'],
+            };
+            final dados = switch (evento) {
+              'separar.select' => [
+                {...doc.toJson(), 'Situacao': 'SEPARADO PARCIAL'},
+              ],
+              'carrinho.percurso.select' => [
+                {
+                  'CodEmpresa': 1,
+                  'CodCarrinhoPercurso': 31,
+                  'Origem': 'SE',
+                  'CodOrigem': 71,
+                  'DataInicio': '2026-12-15',
+                  'HoraInicio': '09:00:00',
+                  'Situacao': 'SEPARADO PARCIAL',
+                },
+              ],
+              'separacao.finalizar.recibo' => [
+                if (recibo)
+                  {
+                    'CodEmpresa': 1,
+                    'CodSepararEstoque': 71,
+                    'CodCarrinhoPercurso': 31,
+                    'CodUsuario': 9,
+                    'Situacao': 'SEPARADO PARCIAL',
+                    'Operacao': '02e0fb08-69b7-4886-a08a-4ff5f52edac3',
+                  },
+              ],
+              'carrinho.percurso.estagio.select' => [
+                if (cancelar) cancelado.toJson() else fechado.toJson(),
+                if (cancelar && filtros['CodCarrinho'] != 4)
+                  fechado.copyWith(item: '00002', codCarrinho: 5).toJson(),
+              ],
+              'separacao.item.select' => [
+                if (cancelar) ca.toJson() else ...[fn.toJson(), qe.toJson()],
+                if (cancelar &&
+                    !filtros.containsKey('ItemCarrinhoPercurso')) ...[
+                  fn
+                      .copyWith(item: '00005', itemCarrinhoPercurso: '00002')
+                      .toJson(),
+                  qe
+                      .copyWith(item: '00006', itemCarrinhoPercurso: '00002')
+                      .toJson(),
+                ],
+              ],
+              'expedicao.cancelamento.select' => [cp.toJson()],
+              'carrinho.select' => [
+                if (cancelar && filtros['CodCarrinho'] != 4)
+                  {
+                    'CodEmpresa': 1,
+                    'CodCarrinho': 5,
+                    'Ativo': 'S',
+                    'Descricao': 'Outro',
+                    'CodigoBarras': '5',
+                    'Situacao': 'SEPARADO',
+                  },
+                {
+                  'CodEmpresa': 1,
+                  'CodCarrinho': 4,
+                  'Ativo': 'S',
+                  'Descricao': 'Teste',
+                  'CodigoBarras': '4',
+                  'Situacao':
+                      (cancelar && filtros['CodCarrinho'] != 4) ||
+                          correto == cancelar
+                      ? 'LIBERADO'
+                      : 'SEPARADO',
+                },
+              ],
+              _ => throw StateError(evento),
+            };
+            novo.reply(body, {'Session': body['Session'], 'Data': dados});
+          };
+          final recovery = config.recovery;
+          recovery.register('tela', () async {});
+          recovery.requireCheck(
+            () => SepararFinalizarService.restaurar(abrir()),
+          );
+          await expectLater(recovery.refresh(), erro);
+          expect(abrir().existe, isTrue);
+          recibo = true;
+          await expectLater(recovery.beforeMutation(), erro);
+          expect(abrir().existe, isTrue);
+          correto = true;
+          await recovery.refresh();
+          expect(abrir().existe, isFalse);
+          await expectLater(recovery.beforeMutation(), erro);
+          await recovery.beforeMutation();
+          expect(novo.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+        },
+      );
+    }
+  });
 
   group('recuperação pelo Socket', () {
     late MemorySocket socket;

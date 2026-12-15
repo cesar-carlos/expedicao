@@ -46,10 +46,12 @@ class _Separados extends GetxController implements SeparadoCarrinhosController {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-void main() {
+void cenario({required bool semAviso}) {
   tearDown(() => Get.reset());
   testWidgets(
-    'F12 duplo abre uma confirmação, Esc desiste e fechamento remoto atualiza as grades',
+    semAviso
+        ? 'nova sessão relê documento ativo e exige recibo mesmo sem aviso de fechamento'
+        : 'F12 duplo abre uma confirmação, Esc desiste e fechamento remoto atualiza as grades',
     (tester) async {
       Get.testMode = true;
       final socket = MemorySocket();
@@ -215,8 +217,13 @@ void main() {
         },
       ]);
       await tester.pumpAndSettle();
-      config.recovery.mutationUncertain();
-      avisar('sessao');
+      if (semAviso) {
+        // Nova sessão mesmo sem callback de desconexão ou listen.
+        socket.onconnect('outra-sessao', null);
+      } else {
+        config.recovery.mutationUncertain();
+        avisar('sessao');
+      }
       await tester.pumpAndSettle();
       expect(controller.expedicaoSituacaoModel, 'SEPARADO');
       expect(separados.leituras, 1);
@@ -224,7 +231,7 @@ void main() {
       await config.recovery.refresh();
       expect(consultas, 2);
       expect(config.recovery.needsRefresh, isFalse);
-      avisar('sessao');
+      avisar(config.sessionId!);
       await tester.pumpAndSettle();
       expect(separados.leituras, 2);
       avisar('remota');
@@ -243,7 +250,10 @@ void main() {
       ]);
       await tester.pumpAndSettle();
       expect(controller.expedicaoSituacaoModel, 'SEPARADO');
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
       expect(tester.takeException(), isNull);
     },
   );
 }
+
+void main() => cenario(semAviso: false);

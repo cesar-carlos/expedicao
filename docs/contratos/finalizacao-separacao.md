@@ -28,7 +28,7 @@ O operador confirma apenas o [salvamento](./salvamento-carrinho.md) ou o [cancel
 
 O desktop relê a separação, o percurso SE original e `separacao.finalizar.recibo`. Com a separação aberta, a consulta deve retornar uma lista vazia. Com a separação fechada, exige exatamente um recibo válido da empresa, documento, percurso e situação observados. Também valida estágios e leituras. Um F12 concorrente pode ter concluído o documento. A autoria do salvamento ou cancelamento depende da verificação independente do estágio e dos itens originais.
 
-Se a resposta do carrinho se perder ou a releitura falhar, o desktop guarda a verificação em memória. A recuperação exige o estágio encerrado se já recebeu confirmação do carrinho ou constatou o fechamento do documento. Na CP com físico, a armazenagem libera o cadastro e conserva o estágio salvo em `SEPARADO`. A tela que acompanhava um percurso aberto conserva sua chave até verificar o recibo mesmo quando a faixa muda antes do aviso ou ocorre uma reconexão.
+Antes de salvar ou cancelar, o desktop grava a confirmação local descrita abaixo. A recuperação exige o estágio encerrado se já recebeu confirmação do carrinho ou constatou o fechamento do documento. Na CP com físico, a armazenagem libera o cadastro e conserva o estágio salvo em `SEPARADO`. A tela que acompanhava um percurso aberto conserva sua chave até verificar o recibo mesmo quando a faixa muda antes do aviso ou ocorre uma reconexão.
 
 ## Avisos e recuperação
 
@@ -44,6 +44,14 @@ Em queda de conexão ou resposta incerta, a recuperação consulta `separacao.fi
 - Com o documento fechado, a recuperação de um envio incerto exige um único recibo compatível. Só o UUID e o autor originais confirmam sucesso local. Se outro operador finalizou, a tela reflete a situação real.
 - OB total ou parcial admite avanço do percurso para conferência, pausa, embalagem, entrega e finalização. CP e pendência de estoque exigem a situação do recibo.
 - Recibo ausente ou divergente na reconciliação de fechamento, percurso ambíguo ou recarga incompleta mantêm o bloqueio. Não há gravação de reparo.
-- A verificação pendente fica em memória. Após reiniciar, a tela confere a situação e o percurso sem atribuir autoria. Documentos já encerrados antes da atualização podem não ter recibo. A consulta de um histórico não cria um recibo retroativo.
+- A verificação do F12 manual do documento fica em memória. Após reiniciar, a tela confere a situação e o percurso sem atribuir autoria. Documentos já encerrados antes da atualização podem não ter recibo. A consulta de um histórico não cria um recibo retroativo.
 
-Os testes de serviço ficam em `test/src/service/service_socket_contract_test.dart` e o teste da tela em `test/src/pages/separar/finalizar_separacao_test.dart`.
+## Retomada de salvar e cancelar após reinício
+
+Antes de enviar a mutação, o desktop grava a [pendência](../../lib/src/service/pendencia_carrinho.dart) em `%LOCALAPPDATA%/Data7/Expedicao/pendencias`, por servidor, empresa, documento e operador. Cada operação tem uma identificação local, independente do UUID de fechamento do servidor. A gravação usa arquivo temporário, descarga em disco e renomeação sob trava. Se não puder registrar os dados, a operação não é enviada. Não são guardados sessão, senha nem comando de reenvio.
+
+O recibo do carrinho marca a pendência como confirmada antes de reler o documento. Uma recusa definitiva ou uma releitura válida libera o registro. Se faltar a resposta ou a consulta falhar, o aplicativo conserva os dados. Ao reabrir a mesma separação no mesmo perfil do Windows, a recuperação consulta o documento, o percurso, o recibo V26, o histórico, o cadastro e os itens originais. No cancelamento confere também a auditoria CP. Uma ação já confirmada exige estágio encerrado mesmo se o documento continuar aberto. Sem confirmação, o estágio aberto intacto permite revisão pelo operador. Uso posterior do carrinho, recibo obrigatório ausente ou divergência mantêm o bloqueio para conferência.
+
+Toda reconexão atualiza as grades ativas, mesmo sem aviso ou evento prévio de desconexão. Durante a recuperação, uma tentativa de gravação fica bloqueada. Após a atualização o operador deve revisar os dados e iniciar uma nova ação. Nenhuma mutação é repetida automaticamente.
+
+Os testes de reinício com disco temporário ficam em `test/src/service/recuperacao_operacao_carrinho_test.dart`. Os testes de serviço ficam em `test/src/service/service_socket_contract_test.dart` e o teste da tela em `test/src/pages/separar/finalizar_separacao_test.dart`.

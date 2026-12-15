@@ -10,6 +10,13 @@ import '../repository/expedicao_separar/finalizacao_separacao_repository.dart';
 import '../repository/expedicao_separar/separar_repository.dart';
 import 'carrinho_recovery_validation.dart';
 import 'socket_mutation_action.dart';
+import 'pendencia_carrinho.dart';
+import 'recuperacao_operacao_carrinho.dart';
+
+typedef ConferirCarrinhoSeparacao = Future<void> Function({
+  required bool exigirConfirmacao,
+  required bool armazenagem,
+});
 
 class SepararFinalizarService {
   final ExpedicaoSepararConsultaModel documento;
@@ -133,27 +140,86 @@ class SepararFinalizarService {
     );
   }
 
+  static Future<void> restaurar(PendenciaCarrinho registro) async {
+    final socket = Get.find<AppSocketConfig>();
+    await registro.exclusivo(
+      () => registro.resolver((foto) async {
+        final sessao = socket.sessionId;
+        if (sessao == null || socket.servidor != registro.servidor) {
+          throw AppError('Reconecte ao servidor original da separação.');
+        }
+        final servico = SepararFinalizarService(
+          documento: registro.documento,
+          percurso: foto.etapa.codCarrinhoPercurso,
+          usuario: foto.usuario,
+          sessao: sessao,
+        );
+        await servico._reconciliar(
+          foto.conferir,
+          confirmado: registro.confirmado,
+        );
+      }),
+    );
+  }
+
+  Future<void> _reconciliar(
+    ConferirCarrinhoSeparacao conferir, {
+    required bool confirmado,
+  }) async {
+    final socket = Get.find<AppSocketConfig>();
+    final inicio = socket.sessionId;
+    final estado = await _consultar();
+    await verificarFechamento(estado);
+    await conferir(
+      exigirConfirmacao: confirmado || fechados.contains(estado),
+      armazenagem:
+          documento.origem == 'CP' &&
+          const {'SEPARADO', 'SEPARADO PARCIAL'}.contains(estado),
+    );
+    if (inicio == null || inicio != socket.sessionId) {
+      throw AppError('A conexão mudou durante a confirmação do carrinho.');
+    }
+  }
+
+  Future<void> acompanharFoto({
+    required RecuperacaoOperacaoCarrinho foto,
+    required Future<void> Function() enviar,
+    PendenciaCarrinho? pendencia,
+  }) async {
+    final socket = Get.find<AppSocketConfig>();
+    final registro =
+        pendencia ??
+        PendenciaCarrinho(
+          servidor: socket.servidor,
+          documento: documento,
+          usuario: usuario,
+        );
+    await registro.exclusivo(() async {
+      if (registro.existe) {
+        socket.recovery.requireCheck(() => restaurar(registro));
+        throw AppError(
+          'Confira a operação anterior. Esta tentativa não foi enviada.',
+        );
+      }
+      final id = await registro.guardar(foto);
+      await acompanharCarrinho(
+        enviar: enviar,
+        conferirCarrinho: foto.conferir,
+        registro: registro,
+        id: id,
+      );
+    });
+  }
+
   Future<void> acompanharCarrinho({
     required Future<void> Function() enviar,
-    required Future<void> Function({
-      required bool exigirConfirmacao,
-      required bool armazenagem,
-    })
-    conferirCarrinho,
+    required ConferirCarrinhoSeparacao conferirCarrinho,
+    PendenciaCarrinho? registro,
+    String? id,
   }) async {
     final socket = Get.find<AppSocketConfig>();
     final recovery = socket.recovery;
     var confirmado = false;
-    Future<String> conferirDocumento({required bool recuperar}) async {
-      final inicio = socket.sessionId;
-      final estado = await _consultar(validarAberto: recuperar);
-      await verificarFechamento(estado);
-      if (inicio == null || inicio != socket.sessionId) {
-        throw AppError('A conexão mudou durante a confirmação do carrinho.');
-      }
-      return estado;
-    }
-
     await recovery.monitorMutation(
       () async {
         if (sessao.isEmpty || socket.sessionId != sessao) {
@@ -162,19 +228,34 @@ class SepararFinalizarService {
         await enviar();
         confirmado = true;
         try {
-          await conferirDocumento(recuperar: false);
+          await registro?.marcarConfirmado();
+          final estado = await _consultar(validarAberto: false);
+          await verificarFechamento(estado);
+          if (sessao != socket.sessionId) {
+            throw AppError(
+              'A conexão mudou durante a confirmação do carrinho.',
+            );
+          }
+          await registro?.concluir();
         } catch (_) {
           recovery.mutationUncertain();
           rethrow;
         }
       },
+      onRejected: registro?.concluir,
       reconcile: () async {
-        final estado = await conferirDocumento(recuperar: true);
-        await conferirCarrinho(
-          exigirConfirmacao: confirmado || fechados.contains(estado),
-          armazenagem:
-              documento.origem == 'CP' &&
-              const {'SEPARADO', 'SEPARADO PARCIAL'}.contains(estado),
+        if (registro == null) {
+          await _reconciliar(conferirCarrinho, confirmado: confirmado);
+          return;
+        }
+        if (socket.servidor != registro.servidor) {
+          throw AppError('Reconecte ao servidor original da separação.');
+        }
+        await registro.exclusivo(
+          () => registro.resolver(
+            (foto) => _reconciliar(foto.conferir, confirmado: confirmado),
+            id: id,
+          ),
         );
       },
     );

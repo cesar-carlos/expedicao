@@ -31,10 +31,10 @@ Não há reenvio automático nem complementação por CRUD. A [abertura e o F6](
 
 Verifique também o [fechamento automático do documento](./finalizacao-separacao.md#fechamento-ao-salvar-ou-cancelar). Na compra com físico e armazenagem confirmada, o cadastro fica em `LIBERADO` e o estágio em `SEPARADO`.
 
-O desktop mantém em memória o estágio, o operador e os itens confirmados. Após perda de resposta ou recibo inválido, a [recuperação](../../lib/src/service/recuperacao_operacao_carrinho.dart) consulta todas as páginas dos itens do estágio e o histórico da empresa e do carrinho. A consulta independe da seleção atual da grade.
+O desktop persiste localmente o estágio, o operador e os itens confirmados antes do envio. Após perda de resposta ou recibo inválido, a [recuperação](../../lib/src/service/recuperacao_operacao_carrinho.dart) consulta todas as páginas dos itens do estágio e o histórico da empresa e do carrinho. A consulta independe da seleção atual da grade.
 
 - **Salvo** exige o último uso original em `SEPARADO`, o operador da gravação como autor da finalização e cadastro compatível. Cada físico confirmado como `SP` ou `FN` deve estar em `FN`. Cada `QE` deve conservar a própria chave e situação. O conjunto ativo precisa coincidir por item, produto, unidade, separador e quantidade. A comparação preserva o decimal recebido pelo Socket até a quarta casa.
 - **Ainda aberto** exige `SEPARANDO`, vínculo e cadastro válidos e os mesmos itens nas situações originais. Confira os dados e inicie uma nova confirmação.
 - **Divergente** mantém as gravações bloqueadas. Isso inclui uso posterior, empate entre percursos, autor diferente, marca ausente e quantidade alterada. A releitura não conclui a operação por conta própria.
 
-A verificação permanece pendente até uma leitura estável e coerente na sessão do Socket, mesmo se a tela original fechar. Reiniciar o aplicativo perde a foto em memória. Nesse caso, confira o estágio original e os itens antes de decidir sobre nova ação.
+A verificação permanece pendente até uma leitura estável e coerente na sessão do Socket, mesmo se a tela original fechar. Ao reabrir o documento o desktop [retoma a conferência da operação](finalizacao-separacao.md#retomada-de-salvar-e-cancelar-após-reinício) antes de permitir outra gravação.

@@ -42,6 +42,7 @@ import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_consulta_model.dart';
 import 'package:app_expedicao/src/service/separar_consultas_services.dart';
 import 'package:app_expedicao/src/service/separar_finalizar_service.dart';
+import 'package:app_expedicao/src/service/pendencia_carrinho.dart';
 import 'package:app_expedicao/src/model/processo_executavel_model.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_model.dart';
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
@@ -150,6 +151,23 @@ class SepararController extends GetxController {
     });
     _liteners();
     try {
+      final socket = Get.find<AppSocketConfig>();
+      if (socket.servidor.isNotEmpty) {
+        final registro = PendenciaCarrinho(
+          servidor: socket.servidor,
+          documento: _separarConsulta.copyWith(),
+          usuario: _processoExecutavel.codUsuario,
+        );
+        if (registro.existe) {
+          socket.recovery.requireCheck(
+            () => SepararFinalizarService.restaurar(registro),
+          );
+        }
+      }
+      if (socket.recovery.needsRefresh) {
+        await socket.recovery.refresh();
+        return;
+      }
       await _fillGridSepararItens();
       if (!isClosed) await _fillCarrinhoPercurso();
     } catch (error) {
