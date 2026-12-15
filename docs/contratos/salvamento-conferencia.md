@@ -4,7 +4,7 @@ O F10 da grade e o F12 dentro do carrinho usam o mesmo serviço. O F12 da tela p
 
 ## Envio e recibo
 
-O coletor aguarda o fim das leituras, bloqueia confirmações simultâneas e verifica operador, cadastro e demanda do percurso. Preserva as leituras ativas do estágio CO exato antes de abrir a confirmação. Após a confirmação, verifica o último uso e envia uma única `Mutation` em `conferencia.carrinho.salvar`, com a sessão do socket.
+O coletor aguarda o fim das leituras, bloqueia confirmações simultâneas e verifica operador, cadastro e demanda do percurso. Para salvar o carrinho de outro operador, consulta `SalvaCarrinhoOutroUsuario` na empresa do documento. O [cancelamento](./cancelamento-conferencia.md) exige permissão de exclusão. Preserva as leituras ativas do estágio CO exato antes de abrir a confirmação. Após a confirmação, verifica o último uso e envia uma única `Mutation` em `conferencia.carrinho.salvar`, com a sessão do socket.
 
 - Um objeto com `CodEmpresa`, `CodConferir`, `CodCarrinhoPercurso`, `CodCarrinho`, `ItemCarrinhoPercurso`, `CodUsuario`, `Operacao` (UUID v4) e `Itens`.
 - De 1 a 1500 leituras CO, sem dividir o lote. Cada uma preserva `Item`, `CodProduto`, `CodUnidadeMedida`, `Quantidade` positiva com até quatro casas, `CodConferente` e `SessionId` original. Os números de item e estágio têm cinco dígitos e são diferentes de zero. O item da demanda SE não identifica o CO.

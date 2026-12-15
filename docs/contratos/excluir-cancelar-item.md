@@ -2,6 +2,8 @@
 
 Revisão estática em 2026-11-13. Sem execução de app, API, SQL ou testes reais. Os achados abaixo não foram corrigidos nesta revisão; as propostas exigem implementação e validação próprias.
 
+Atualização de 15/12/2026. Os serviços de cancelamento individual citados na revisão histórica foram removidos. Consulte os contratos atuais de cancelamento integral da [separação](./cancelamento-carrinho.md) e da [conferência](./cancelamento-conferencia.md).
+
 ## Caminhos distintos
 
 | Caminho | Operação | Uso encontrado |

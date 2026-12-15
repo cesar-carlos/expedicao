@@ -14,34 +14,4 @@ class CancelamentoRepository {
       fromJson: ExpedicaoCancelamentoModel.fromJson,
     );
   }
-
-  Future<List<ExpedicaoCancelamentoModel>> insert(
-    ExpedicaoCancelamentoModel entity,
-  ) {
-    return _socket.mutateMapped(
-      eventSuffix: 'expedicao.cancelamento.insert',
-      mutation: entity.toJson(),
-      fromJson: ExpedicaoCancelamentoModel.fromJson,
-    );
-  }
-
-  Future<List<ExpedicaoCancelamentoModel>> update(
-    ExpedicaoCancelamentoModel entity,
-  ) {
-    return _socket.mutateMapped(
-      eventSuffix: 'expedicao.cancelamento.update',
-      mutation: entity.toJson(),
-      fromJson: ExpedicaoCancelamentoModel.fromJson,
-    );
-  }
-
-  Future<List<ExpedicaoCancelamentoModel>> delete(
-    ExpedicaoCancelamentoModel entity,
-  ) {
-    return _socket.mutateMapped(
-      eventSuffix: 'expedicao.cancelamento.delete',
-      mutation: entity.toJson(),
-      fromJson: ExpedicaoCancelamentoModel.fromJson,
-    );
-  }
 }

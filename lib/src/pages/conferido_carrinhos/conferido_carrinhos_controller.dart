@@ -1,4 +1,3 @@
-import 'package:app_expedicao/src/service/socket_mutation_action.dart';
 import 'package:get/get.dart';
 import 'package:uuid/uuid.dart';
 
@@ -7,9 +6,9 @@ import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
 import 'package:app_expedicao/src/model/processo_executavel_model.dart';
 import 'package:app_expedicao/src/service/conferir_consultas_services.dart';
 import 'package:app_expedicao/src/model/repository_event_listener_model.dart';
-import 'package:app_expedicao/src/service/conferencia_cancelar_item_service.dart';
 
 import '../../app/app_helper.dart';
+import '../../service/usuario_service.dart';
 import '../../app/app_socket_config.dart';
 import '../../model/expedicao_conferencia_item_model.dart';
 
@@ -21,10 +20,8 @@ import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/carrinh
 import 'package:app_expedicao/src/pages/conferido_carrinhos/grid/conferido_carrinho_grid_controller.dart';
 import 'package:app_expedicao/src/pages/common/confirmation_dialog/confirmation_dialog_view.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
-import 'package:app_expedicao/src/service/carrinho_percurso_estagio_cancelar_service.dart';
 import 'package:app_expedicao/src/service/carrinho_percurso_estagio_agrupar_service.dart';
 import 'package:app_expedicao/src/service/carrinho_percurso_estagio_services.dart';
-import 'package:app_expedicao/src/model/expedicao_carrinho_situacao_model.dart';
 import 'package:app_expedicao/src/model/expedicao_item_situacao_model.dart';
 import 'package:app_expedicao/src/pages/conferencia/conferencia_page.dart';
 import 'package:app_expedicao/src/pages/conferir/conferir_controller.dart';
@@ -94,139 +91,7 @@ class ConferidoCarrinhosController extends GetxController {
   Future<void> removeCart(
     ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
   ) async {
-    if (item.situacao == ExpedicaoSituacaoModel.cancelada) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Carrinho já cancelado!',
-        detail: 'Não é possível cancelar um carrinho já cancelado!',
-      );
-
-      return;
-    }
-
-    if (item.situacao == ExpedicaoSituacaoModel.conferido) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Carrinho já finalizado!',
-        detail: 'Não é possível cancelar um carrinho já finalizado!',
-      );
-
-      return;
-    }
-
-    if (item.situacao == ExpedicaoSituacaoModel.agrupado) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Carrinho já finalizado!',
-        detail: 'Não é possível cancelar um carrinho já agrupado',
-      );
-
-      return;
-    }
-
-    final bool? confirmation = await ConfirmationDialogView.show(
-      context: Get.context!,
-      message: 'Deseja realmente cancelar?',
-      detail: 'Ao cancelar, os itens serão removido do carrinho!',
-    );
-
-    if (confirmation != null && confirmation) {
-      if (_processando) {
-        return;
-      }
-
-      _processando = true;
-      try {
-        await LoadingProcessDialogGenericWidget.show<bool>(
-          context: Get.context!,
-          process: () async {
-            return runSocketMutation(() async {
-              try {
-                final carrinhoQueryBuilder = QueryBuilder()
-                    .equals('CodEmpresa', item.codEmpresa)
-                    .equals('CodCarrinho', item.codCarrinho);
-
-                final carrinho = await CarrinhoService().select(
-                  carrinhoQueryBuilder,
-                );
-
-                final carrinhosPercursoEstagioQueryBuilder = QueryBuilder()
-                    .equals('CodEmpresa', item.codEmpresa)
-                    .equals('CodCarrinhoPercurso', item.codCarrinhoPercurso)
-                    .equals('CodPercursoEstagio', item.codPercursoEstagio)
-                    .equals('CodCarrinho', item.codCarrinho)
-                    .equals('Item', item.item);
-
-                final carrinhosPercursoEstagio =
-                    await CarrinhoPercursoEstagioServices().select(
-                      carrinhosPercursoEstagioQueryBuilder,
-                    );
-
-                if (carrinho.isEmpty || carrinhosPercursoEstagio.isEmpty) {
-                  await MessageDialogView.show(
-                    context: Get.context!,
-                    message: 'Carrinho não encontrado!',
-                    detail:
-                        'Carrinho não encontrado na tabela percurso estagio!',
-                  );
-
-                  return false;
-                }
-
-                //TOOD:: ADD SOLICITACAO DE SENHA
-                final carrinhoPercursoEstagio = carrinhosPercursoEstagio.last;
-
-                final editViewMode =
-                    (_usuarioLogado.editaCarrinhoOutroUsuario == 'S');
-
-                final editUsuario =
-                    (carrinhoPercursoEstagio.codUsuarioInicio !=
-                    _processoExecutavel.codUsuario);
-
-                if (editUsuario && !editViewMode) {
-                  await MessageDialogView.show(
-                    context: Get.context!,
-                    message: 'Carrinho não pertence a você!',
-                    detail:
-                        '''Carrinho não pode ser cancelado. Solicite para o usuario ${carrinhoPercursoEstagio.nomeUsuarioInicio} fazer o cancelamento! ''',
-                  );
-
-                  return false;
-                }
-
-                final newCarrinho = carrinho.last.copyWith(
-                  situacao: ExpedicaoCarrinhoSituacaoModel.separado,
-                );
-
-                await CarrinhoPercursoEstagioCancelarService(
-                  carrinho: newCarrinho,
-                  percursoEstagio: carrinhosPercursoEstagio.last,
-                ).execute();
-
-                final carrinhoPercurso = item.copyWith(
-                  situacao: ExpedicaoSituacaoModel.cancelada,
-                );
-
-                await ConferenciaCancelarItemService(
-                  percursoEstagioConsulta: carrinhoPercurso,
-                ).cancelarAllItensCart();
-
-                _conferidoCarrinhoGridController.updateGrid(carrinhoPercurso);
-                _conferidoCarrinhoGridController.update();
-
-                return true;
-              } catch (err) {
-                rethrow;
-              }
-            });
-          },
-        );
-      } catch (_) {
-        // O snackbar do loading já mostrou AppError.display.
-      } finally {
-        _processando = false;
-      }
-    }
+    await _processarCarrinho(item, cancelar: true);
   }
 
   Future<void> editCart(
@@ -376,13 +241,17 @@ class ConferidoCarrinhosController extends GetxController {
     }
   }
 
-  Future<bool> saveCart(
-    ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
-  ) async {
+  Future<bool> saveCart(ExpedicaoCarrinhoPercursoEstagioConsultaModel item) =>
+      _processarCarrinho(item, cancelar: false);
+
+  Future<bool> _processarCarrinho(
+    ExpedicaoCarrinhoPercursoEstagioConsultaModel item, {
+    required bool cancelar,
+  }) async {
     if (_processando) return false;
     _processando = true;
     try {
-      return await _confirmarCarrinho(item);
+      return await _confirmarCarrinho(item, cancelar: cancelar);
     } catch (erro) {
       await MessageDialogView.showError(context: Get.context!, error: erro);
       return false;
@@ -392,12 +261,14 @@ class ConferidoCarrinhosController extends GetxController {
   }
 
   Future<bool> _confirmarCarrinho(
-    ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
-  ) async {
+    ExpedicaoCarrinhoPercursoEstagioConsultaModel item, {
+    required bool cancelar,
+  }) async {
     final socket = Get.find<AppSocketConfig>();
     await socket.recovery.beforeMutation();
     final sessao = socket.sessionId ?? '';
-    if (item.situacao != ExpedicaoSituacaoModel.conferindo ||
+    if (_usuarioLogado.codUsuario != _processoExecutavel.codUsuario ||
+        item.situacao != ExpedicaoSituacaoModel.conferindo ||
         item.origem != 'CO' ||
         item.codEmpresa != _processoExecutavel.codEmpresa ||
         item.codOrigem != _processoExecutavel.codOrigem) {
@@ -408,9 +279,11 @@ class ConferidoCarrinhosController extends GetxController {
       );
       return false;
     }
-    final itensConferir = await _conferirConsultaServices.itensConferir(
-      codCarrinho: item.codCarrinho,
-    );
+    final itensConferir = cancelar
+        ? null
+        : await _conferirConsultaServices.itensConferir(
+            codCarrinho: item.codCarrinho,
+          );
     final itensConferencia = await _conferirConsultaServices.itensConferencia(
       codCarrinho: item.codCarrinho,
     );
@@ -425,11 +298,12 @@ class ConferidoCarrinhosController extends GetxController {
         )
         .toList();
 
-    final itensConferirCarrinho = itensConferir.where(
+    final itensConferirCarrinho = itensConferir?.where(
       (el) => el.codCarrinho == item.codCarrinho,
     );
 
     final completo =
+        itensConferirCarrinho != null &&
         itensConferirCarrinho.isNotEmpty &&
         itensConferirCarrinho.every(
           (el) =>
@@ -439,7 +313,7 @@ class ConferidoCarrinhosController extends GetxController {
               el.isComplited(),
         );
 
-    if (itensConferenciaCarrinho.isEmpty) {
+    if (!cancelar && itensConferenciaCarrinho.isEmpty) {
       await MessageDialogView.show(
         context: Get.context!,
         message: 'Carrinho não conferido!',
@@ -475,24 +349,25 @@ class ConferidoCarrinhosController extends GetxController {
     }
 
     final carrinhoPercursoEstagio = carrinhosPercursoEstagio.single;
-    final editViewMode = (_usuarioLogado.editaCarrinhoOutroUsuario == 'S');
-
-    final editUsuario =
-        (carrinhoPercursoEstagio.codUsuarioInicio !=
-        _processoExecutavel.codUsuario);
-
-    if (editUsuario && !editViewMode) {
+    if (carrinhoPercursoEstagio.codUsuarioInicio !=
+            _processoExecutavel.codUsuario &&
+        !await UsuarioService.podeFinalizarConferenciaDeOutro(
+          codEmpresa: item.codEmpresa,
+          codUsuario: _processoExecutavel.codUsuario,
+          cancelar: cancelar,
+        )) {
       await MessageDialogView.show(
         context: Get.context!,
         message: 'Carrinho não pertence a você!',
-        detail:
-            '''Carrinho não pode ser editado. Solicite para o usuario ${carrinhoPercursoEstagio.nomeUsuarioInicio} salvar! ''',
+        detail: cancelar
+            ? 'Solicite o cancelamento ao responsável pelo carrinho.'
+            : 'Solicite que ${carrinhoPercursoEstagio.nomeUsuarioInicio} salve o carrinho.',
       );
 
       return false;
     }
 
-    if (!completo) {
+    if (!cancelar && !completo) {
       await MessageDialogView.show(
         context: Get.context!,
         message: 'Carrinho não conferido!',
@@ -503,7 +378,8 @@ class ConferidoCarrinhosController extends GetxController {
       return false;
     }
 
-    if (carrinho.single.situacao != 'EM CONFERENCIA' ||
+    if (carrinhoPercursoEstagio.origem != 'CO' ||
+        carrinho.single.situacao != 'EM CONFERENCIA' ||
         carrinho.single.codEmpresa != item.codEmpresa ||
         carrinho.single.codCarrinho != item.codCarrinho ||
         carrinhoPercursoEstagio.codEmpresa != item.codEmpresa ||
@@ -519,12 +395,13 @@ class ConferidoCarrinhosController extends GetxController {
       await MessageDialogView.show(
         context: Get.context!,
         message: 'Carrinho alterado',
-        detail: 'Atualize a conferência antes de salvar.',
+        detail: 'Atualize a conferência antes de continuar.',
       );
       return false;
     }
     final servico = CarrinhoPercursoEstagioFinalizarService(
       co: carrinhoPercursoEstagio,
+      cancelar: cancelar,
       usuario: _processoExecutavel.codUsuario,
       sessao: sessao,
       itens: itensConferenciaCarrinho
@@ -533,8 +410,12 @@ class ConferidoCarrinhosController extends GetxController {
     );
     final confirmar = await ConfirmationDialogView.show(
       context: Get.context!,
-      message: 'Salvar carrinho?',
-      detail: 'Após salvar, o carrinho não poderá ser alterado.',
+      message: cancelar
+          ? 'Cancelar o carrinho ${item.codCarrinho}?'
+          : 'Salvar carrinho?',
+      detail: cancelar
+          ? 'Leituras a cancelar: ${servico.itens.length}. O carrinho voltará a ficar disponível para conferência.'
+          : 'Após salvar, o carrinho não poderá ser alterado.',
     );
     if (confirmar != true || isClosed) return false;
     try {

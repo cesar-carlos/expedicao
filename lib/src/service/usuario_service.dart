@@ -9,17 +9,46 @@ class UsuarioService {
 
   static Future<UsuarioModel?> select(int codUsuario) async {
     final usuarioRep = UsuarioRepository();
-    final result = await usuarioRep
-        .select(QueryBuilder().equals('CodUsuario', codUsuario));
+    final result = await usuarioRep.select(
+      QueryBuilder().equals('CodUsuario', codUsuario),
+    );
     if (result.isEmpty) return null;
     return result.first;
   }
 
   static Future<UsuarioConsultaMoldel?> selectConsulta(int codUsuario) async {
     final usuarioConsultaRep = UsuarioConsultaRepository();
-    final result = await usuarioConsultaRep
-        .select(QueryBuilder().equals('CodUsuario', codUsuario));
+    final result = await usuarioConsultaRep.select(
+      QueryBuilder().equals('CodUsuario', codUsuario),
+    );
     if (result.isEmpty) return null;
     return result.first;
+  }
+
+  static Future<bool> podeFinalizarConferenciaDeOutro({
+    required int codEmpresa,
+    required int codUsuario,
+    required bool cancelar,
+  }) async {
+    if (codEmpresa <= 0 || codUsuario <= 0) return false;
+    final operadores = await UsuarioConsultaRepository().select(
+      QueryBuilder()
+          .equals('CodEmpresa', codEmpresa)
+          .equals('CodUsuario', codUsuario)
+          .allRows(orderField: 'CodUsuario'),
+    );
+    // A consulta pode repetir o operador por login. O servidor valida
+    // a unicidade do CaixaOperador e a permissão na mesma transação.
+    return operadores.isNotEmpty &&
+        operadores.every(
+          (o) =>
+              o.codEmpresa == codEmpresa &&
+              o.codUsuario == codUsuario &&
+              o.ativo == 'S' &&
+              (cancelar
+                      ? o.excluiCarrinhoOutroUsuario
+                      : o.salvaCarrinhoOutroUsuario) ==
+                  'S',
+        );
   }
 }

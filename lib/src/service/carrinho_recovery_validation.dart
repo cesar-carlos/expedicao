@@ -6,6 +6,7 @@ import '../app/app_socket_config.dart';
 import '../app/app_helper.dart';
 import '../model/pagination/query_builder.dart';
 import '../model/expedicao_carrinho_percurso_estagio_model.dart';
+import '../repository/expedicao_cancelamento/cancelamento_repository.dart';
 import '../repository/expedicao_carrinhos/carrinho_repository.dart';
 import '../repository/expedicao_carrinho_percurso_agrupamento/carrinho_percurso_agrupamento_repository.dart';
 import '../model/expedicao_carrinho_percurso_agrupamento_model.dart';
@@ -144,6 +145,49 @@ class CarrinhoRecoveryValidation {
       }.toList();
       for (var offset = 0; offset < percursos.length; offset += 200) {
         final chunk = percursos.skip(offset).take(200).toList();
+        final alvos = stages
+            .where(
+              (s) =>
+                  chunk.contains(s.codCarrinhoPercurso) &&
+                  (s.situacao == 'CONFERINDO' || s.situacao == 'CANCELADA'),
+            )
+            .toList();
+        if (alvos.isNotEmpty) {
+          // A leitura por percurso inclui CP da separação e de outros estágios.
+          final registros = await CancelamentoRepository().select(
+            QueryBuilder()
+                .equals('CodEmpresa', codEmpresa)
+                .equals('Origem', 'CP')
+                .inList('CodOrigem', chunk)
+                .allRows(orderField: 'CodCancelamento'),
+          );
+          final autores = <(int, String), List<int>>{};
+          for (final cp in registros) {
+            if (cp.codEmpresa != codEmpresa || cp.origem != 'CP') continue;
+            final chave = (
+              cp.codOrigem,
+              AppHelper.itemSequenceKey(cp.itemOrigem),
+            );
+            (autores[chave] ??= []).add(cp.codUsuarioCancelamento);
+          }
+          for (final s in alvos) {
+            final chave = (
+              s.codCarrinhoPercurso,
+              AppHelper.itemSequenceKey(s.item),
+            );
+            final cp = autores[chave] ?? const <int>[];
+            if (s.situacao == 'CONFERINDO'
+                ? cp.isNotEmpty
+                : cp.length != 1 ||
+                      cp.single <= 0 ||
+                      (s.codUsuarioFinalizacao != null &&
+                          cp.single != s.codUsuarioFinalizacao)) {
+              throw AppError(
+                '[50092] Auditoria CP incompatível com o estágio ${s.codCarrinhoPercurso}/${s.item}. Confira o cancelamento no servidor.',
+              );
+            }
+          }
+        }
         final groups = await CarrinhoPercursoAgrupamentoRepository().select(
           QueryBuilder()
               .equals('CodEmpresa', codEmpresa)

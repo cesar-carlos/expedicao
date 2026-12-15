@@ -37,26 +37,6 @@ class ConferenciaItemRepository {
     );
   }
 
-  Future<List<ExpedicaoConferenciaItemModel>> update(
-    ExpedicaoConferenciaItemModel entity,
-  ) {
-    return _socket.mutateMapped(
-      eventSuffix: 'conferencia.item.update',
-      mutation: entity.toJson(),
-      fromJson: ExpedicaoConferenciaItemModel.fromJson,
-    );
-  }
-
-  Future<List<ExpedicaoConferenciaItemModel>> updateAll(
-    List<ExpedicaoConferenciaItemModel> entity,
-  ) {
-    return _socket.mutateMapped(
-      eventSuffix: 'conferencia.item.update',
-      mutation: entity.map((el) => el.toJson()).toList(),
-      fromJson: ExpedicaoConferenciaItemModel.fromJson,
-    );
-  }
-
   Future<List<ExpedicaoConferenciaItemModel>> delete(
     ExpedicaoConferenciaItemModel entity,
   ) {

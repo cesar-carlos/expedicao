@@ -11,6 +11,7 @@ class SalvamentoConferenciaEventRepository extends SocketEventRepository {
   static final instancia = SalvamentoConferenciaEventRepository._();
   SalvamentoConferenciaEventRepository._() {
     bind('conferencia.carrinho.salvar.listen', Event.update);
+    bind('conferencia.carrinho.cancelar.listen', Event.update);
   }
 }
 
@@ -21,6 +22,7 @@ class SalvamentoConferenciaRepository {
   Future<void> executar({
     required ExpedicaoCarrinhoPercursoEstagioModel co,
     required int usuario,
+    bool cancelar = false,
     required String sessao,
     required List<ExpedicaoConferenciaItemModel> itens,
   }) async {
@@ -37,11 +39,13 @@ class SalvamentoConferenciaRepository {
     if (co.origem != 'CO' ||
         co.situacao != 'CONFERINDO' ||
         co.dataFinalizacao != null ||
+        co.horaFinalizacao != null ||
+        co.codUsuarioFinalizacao != null ||
         !valido(co.item) ||
         ids.values.any((v) => v <= 0 || v > 2147483647) ||
         sessao.isEmpty ||
         sessao != socket.sessionId ||
-        itens.isEmpty ||
+        (!cancelar && itens.isEmpty) ||
         itens.length > 1500 ||
         itens.any(
           (i) =>
@@ -66,7 +70,7 @@ class SalvamentoConferenciaRepository {
               double.parse(i.quantidade.toStringAsFixed(4)) != i.quantidade,
         )) {
       throw AppError(
-        'Confira a sessão, o estágio e as leituras do carrinho antes de salvar.',
+        'Confira a sessão, o estágio e as leituras do carrinho antes de confirmar.',
       );
     }
     final chave = {
@@ -75,7 +79,9 @@ class SalvamentoConferenciaRepository {
       'Operacao': const Uuid().v4(),
     };
     final resposta = await socket.request(
-      eventSuffix: 'conferencia.carrinho.salvar',
+      eventSuffix: cancelar
+          ? 'conferencia.carrinho.cancelar'
+          : 'conferencia.carrinho.salvar',
       payload: {
         'Mutation': [
           {
@@ -95,6 +101,7 @@ class SalvamentoConferenciaRepository {
         ],
       },
     );
+    final contador = cancelar ? 'ItensCancelados' : 'ItensFinalizados';
     final mutation = resposta['Mutation'];
     final recibo = mutation is List ? mutation.singleOrNull : null;
     if (socket.sessionId != sessao ||
@@ -106,11 +113,13 @@ class SalvamentoConferenciaRepository {
               recibo[e.key] != e.value ||
               (e.value is int && recibo[e.key] is! int),
         ) ||
-        recibo['Situacao'] != 'CONFERIDO' ||
-        recibo['ItensFinalizados'] is! int ||
-        recibo['ItensFinalizados'] != itens.length) {
+        recibo['Situacao'] != (cancelar ? 'CANCELADA' : 'CONFERIDO') ||
+        recibo[contador] is! int ||
+        recibo[contador] != itens.length) {
       socket.recovery.mutationUncertain();
-      throw AppError('[50092] Recibo do F10 incompatível. Confira o carrinho.');
+      throw AppError(
+        '[50092] Recibo da conferência incompatível. Confira o carrinho.',
+      );
     }
     socket.mutationOperation.recorded();
   }

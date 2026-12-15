@@ -6,7 +6,6 @@ import 'package:app_expedicao/src/model/expedicao_carrinho_model.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_model.dart';
 import 'package:app_expedicao/src/model/processo_executavel_model.dart';
 import 'package:app_expedicao/src/service/carrinho_recovery_validation.dart';
-import 'package:app_expedicao/src/service/carrinho_percurso_estagio_cancelar_service.dart';
 import 'package:app_expedicao/src/service/carrinho_percurso_estagio_finalizar_service.dart';
 import 'package:app_expedicao/src/service/carrinho_percurso_estagio_reabrir_service.dart';
 
@@ -168,11 +167,8 @@ void main() {
           situacao: 'LIBERADO',
         );
         final Future<void> action = switch (operation) {
-          'cancelar' => CarrinhoPercursoEstagioCancelarService(
-            carrinho: cart,
-            percursoEstagio: stage(),
-          ).execute(),
-          'finalizar' => CarrinhoPercursoEstagioFinalizarService(
+          'cancelar' || 'finalizar' => CarrinhoPercursoEstagioFinalizarService(
+            cancelar: operation == 'cancelar',
             co: stage(origin: 'CO', item: '00003', situation: 'CONFERINDO'),
             usuario: 7,
             sessao: 'cadastro-test',

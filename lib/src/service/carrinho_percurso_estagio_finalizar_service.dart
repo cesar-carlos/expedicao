@@ -9,17 +9,21 @@ import '../repository/expedicao_carrinho_percurso/carrinho_percurso_estagio_repo
 import '../repository/expedicao_carrinhos/carrinho_repository.dart';
 import '../repository/expedicao_conferencia_item/conferencia_item_repository.dart';
 import '../repository/expedicao_conferir/salvamento_conferencia_repository.dart';
+import 'cancelamento_service.dart';
+import 'conferir_consultas_services.dart';
 import 'carrinho_recovery_validation.dart';
 import 'socket_mutation_action.dart';
 
 class CarrinhoPercursoEstagioFinalizarService {
   final ExpedicaoCarrinhoPercursoEstagioModel co;
+  final bool cancelar;
   final int usuario;
   final String sessao;
   final List<ExpedicaoConferenciaItemModel> itens;
 
   CarrinhoPercursoEstagioFinalizarService({
     required this.co,
+    this.cancelar = false,
     required this.usuario,
     required this.sessao,
     required List<ExpedicaoConferenciaItemModel> itens,
@@ -39,8 +43,13 @@ class CarrinhoPercursoEstagioFinalizarService {
           situacao: 'CONFERINDO',
         );
         await socket.recovery.monitorMutation(() async {
-          await SalvamentoConferenciaRepository(socket)
-              .executar(co: co, usuario: usuario, sessao: sessao, itens: itens);
+          await SalvamentoConferenciaRepository(socket).executar(
+            cancelar: cancelar,
+            co: co,
+            usuario: usuario,
+            sessao: sessao,
+            itens: itens,
+          );
           confirmado = true;
           try {
             await reconciliar(exigirConfirmacao: true);
@@ -66,7 +75,7 @@ class CarrinhoPercursoEstagioFinalizarService {
   /// ou o fechamento integral pelo operador que confirmou esta foto.
   Future<void> reconciliar({required bool exigirConfirmacao}) async {
     Never conflito() => throw AppError(
-      '[50092] F10 divergente no carrinho ${co.codCarrinho}, percurso ${co.codCarrinhoPercurso}/${co.item}. Confira cadastro, estágio e leituras.',
+      '[50092] Operação de conferência divergente no carrinho ${co.codCarrinho}, percurso ${co.codCarrinhoPercurso}/${co.item}. Confira cadastro, estágio, leituras e totais.',
     );
     final atual = (await CarrinhoPercursoEstagioRepository().select(
       QueryBuilder()
@@ -85,7 +94,42 @@ class CarrinhoPercursoEstagioFinalizarService {
         atual.codUsuarioInicio != co.codUsuarioInicio) {
       conflito();
     }
-    final fechado = atual.situacao == 'CONFERIDO';
+    final fechado = atual.situacao == (cancelar ? 'CANCELADA' : 'CONFERIDO');
+    if (cancelar) {
+      if (atual.dataInicio != co.dataInicio ||
+          atual.horaInicio != co.horaInicio ||
+          (fechado
+              ? (atual.horaFinalizacao ?? '').trim().isEmpty
+              : atual.horaFinalizacao != null ||
+                    atual.codUsuarioFinalizacao != null)) {
+        conflito();
+      }
+      await CarrinhoRecoveryValidation.assertLatestStage(
+        atual,
+        situacao: atual.situacao,
+      );
+      final auditoria = await CancelamentoService().selectOrigem(
+        codEmpresa: co.codEmpresa,
+        origem: 'CP',
+        codOrigem: co.codCarrinhoPercurso,
+        itemOrigem: co.item,
+      );
+      if (fechado) {
+        final cp = auditoria.singleOrNull;
+        if (cp == null ||
+            cp.codEmpresa != co.codEmpresa ||
+            cp.origem != 'CP' ||
+            cp.codOrigem != co.codCarrinhoPercurso ||
+            cp.itemOrigem != co.item ||
+            cp.codUsuarioCancelamento != usuario ||
+            cp.codMotivoCancelamento != 1 ||
+            cp.codCancelamento <= 0) {
+          conflito();
+        }
+      } else if (auditoria.isNotEmpty) {
+        conflito();
+      }
+    }
     if (fechado
         ? atual.dataFinalizacao == null ||
               atual.codUsuarioFinalizacao != usuario
@@ -102,7 +146,10 @@ class CarrinhoPercursoEstagioFinalizarService {
     if (cadastro == null ||
         cadastro.codEmpresa != co.codEmpresa ||
         cadastro.codCarrinho != co.codCarrinho ||
-        cadastro.situacao != (fechado ? 'CONFERIDO' : 'EM CONFERENCIA')) {
+        cadastro.situacao !=
+            (fechado
+                ? (cancelar ? 'SEPARADO' : 'CONFERIDO')
+                : 'EM CONFERENCIA')) {
       conflito();
     }
     final rows = await ConferenciaItemRepository().select(
@@ -114,15 +161,19 @@ class CarrinhoPercursoEstagioFinalizarService {
           .allRows(),
     );
     final esperados = {for (final i in itens) i.item: i};
+    final itensConfirmados = esperados.keys.toSet();
     for (final i in rows) {
-      if (i.situacao == 'CA') continue;
+      if (i.situacao == 'CA' &&
+          !(cancelar && fechado && itensConfirmados.contains(i.item))) {
+        continue;
+      }
       final original = esperados.remove(i.item);
       if (original == null ||
           i.codEmpresa != co.codEmpresa ||
           i.codConferir != co.codOrigem ||
           i.codCarrinhoPercurso != co.codCarrinhoPercurso ||
           i.itemCarrinhoPercurso != co.item ||
-          i.situacao != (fechado ? 'FN' : 'CO') ||
+          i.situacao != (fechado ? (cancelar ? 'CA' : 'FN') : 'CO') ||
           i.codProduto != original.codProduto ||
           i.codConferente != original.codConferente ||
           i.codUnidadeMedida != original.codUnidadeMedida ||
@@ -132,5 +183,22 @@ class CarrinhoPercursoEstagioFinalizarService {
       }
     }
     if (esperados.isNotEmpty) conflito();
+    if (cancelar && fechado) {
+      final demanda = await ConferirConsultaServices(
+        codEmpresa: co.codEmpresa,
+        codConferir: co.codOrigem,
+      ).itensConferir(codCarrinho: co.codCarrinho);
+      if (demanda.isEmpty ||
+          demanda.any(
+            (d) =>
+                d.codEmpresa != co.codEmpresa ||
+                d.codConferir != co.codOrigem ||
+                d.codCarrinhoPercurso != co.codCarrinhoPercurso ||
+                d.codCarrinho != co.codCarrinho ||
+                d.quantidadeConferida != 0,
+          )) {
+        conflito();
+      }
+    }
   }
 }

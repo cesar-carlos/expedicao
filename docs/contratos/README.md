@@ -70,6 +70,8 @@ A conexão **não** exige token (regra 26). HTTP e Socket.IO aceitam qualquer or
 
 ## Conferência
 
+[Cancelamento transacional do carrinho e recuperação após queda](./cancelamento-conferencia.md)
+
 [Salvamento transacional do carrinho e recuperação do F10](./salvamento-conferencia.md)
 
 ## Falta de estoque e cancelamento

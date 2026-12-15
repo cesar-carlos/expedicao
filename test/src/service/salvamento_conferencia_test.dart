@@ -1,5 +1,6 @@
 import 'package:app_expedicao/src/service/conferencia_finalizar_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:app_expedicao/src/service/usuario_service.dart';
 import 'package:get/get.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
@@ -33,6 +34,12 @@ void main() {
   final itens = [leitura, leitura.copyWith(item: '00008', quantidade: 0.5)];
   late MemorySocket socket;
   late AppSocketConfig config;
+  late bool cancelar;
+  late int registrosCP;
+  late int operadorCP;
+  late bool cpOrfa;
+  late bool saldoResidual;
+  late List<ExpedicaoConferenciaItemModel> foto;
   late bool fechado;
   late int telas;
   late int reunioes;
@@ -52,6 +59,12 @@ void main() {
     config.initSocket();
     Get.put(config);
     socket.onconnect('operador', null);
+    cancelar = false;
+    registrosCP = 1;
+    operadorCP = 7;
+    cpOrfa = false;
+    saldoResidual = false;
+    foto = itens;
     fechado = false;
     telas = 0;
     reunioes = 0;
@@ -96,7 +109,11 @@ void main() {
         final recibo = Map<String, dynamic>.from(
           (body['Mutation'] as List).single,
         )..remove('Itens');
-        recibo.addAll({'Situacao': 'CONFERIDO', 'ItensFinalizados': 2});
+        recibo.addAll(
+          cancelar
+              ? {'Situacao': 'CANCELADA', 'ItensCancelados': foto.length}
+              : {'Situacao': 'CONFERIDO', 'ItensFinalizados': 2},
+        );
         alterar?.call(recibo);
         socket.reply(body, {
           'Session': body['Session'],
@@ -131,6 +148,27 @@ void main() {
               'HoraInicio': '09:00:00',
             },
         ],
+        'conferir.item.consulta' => [
+          {
+            'CodEmpresa': 1,
+            'CodConferir': 71,
+            'Item': '00001',
+            'Origem': 'SE',
+            'CodOrigem': 2,
+            'CodCarrinhoPercurso': 10,
+            'ItemCarrinhoPercurso': '00002',
+            'SituacaoCarrinhoPercurso': 'SEPARADO',
+            'CodCarrinho': 4,
+            'CodProduto': 42,
+            'NomeProduto': 'Teste',
+            'CodUnidadeMedida': 'UN',
+            'NomeUnidadeMedida': 'Unidade',
+            'CodGrupoProduto': 1,
+            'NomeGrupoProduto': 'Grupo',
+            'Quantidade': '1.7500',
+            'QuantidadeConferida': saldoResidual ? '0.2500' : '0.0000',
+          },
+        ],
         'conferir.item.select' => [
           {
             'CodEmpresa': 1,
@@ -148,7 +186,8 @@ void main() {
           fechado
               ? co
                     .copyWith(
-                      situacao: 'CONFERIDO',
+                      situacao: cancelar ? 'CANCELADA' : 'CONFERIDO',
+                      horaFinalizacao: '11:20:00',
                       dataFinalizacao: DateTime(2026, 11, 13),
                       codUsuarioFinalizacao: autor,
                     )
@@ -162,11 +201,31 @@ void main() {
             'Descricao': 'Teste',
             'Ativo': 'S',
             'CodigoBarras': '4',
-            'Situacao': cadastro ?? (fechado ? 'CONFERIDO' : 'EM CONFERENCIA'),
+            'Situacao':
+                cadastro ??
+                (fechado
+                    ? (cancelar ? 'SEPARADO' : 'CONFERIDO')
+                    : 'EM CONFERENCIA'),
           },
         ],
+        'expedicao.cancelamento.select' => [
+          if (fechado || cpOrfa)
+            for (var n = 1; n <= registrosCP; n++)
+              {
+                'CodEmpresa': 1,
+                'CodCancelamento': n,
+                'Origem': 'CP',
+                'CodOrigem': 10,
+                'ItemOrigem': '00003',
+                'CodMotivoCancelamento': 1,
+                'DataCancelamento': '2026-11-13',
+                'HoraCancelamento': '11:20:00',
+                'CodUsuarioCancelamento': operadorCP,
+                'NomeUsuarioCancelamento': 'Teste',
+              },
+        ],
         'conferencia.item.select' => [
-          for (final i in fechado ? linhas : itens) i.toJson(),
+          for (final i in fechado ? linhas : foto) i.toJson(),
           leitura.copyWith(item: '00006', situacao: 'CA').toJson(),
         ],
         'carrinho.percurso.agrupamento.select' => [],
@@ -183,7 +242,8 @@ void main() {
         co: co,
         usuario: 7,
         sessao: 'operador',
-        itens: itens,
+        itens: foto,
+        cancelar: cancelar,
       ).execute(
         atualizarTelas: () async {
           telas++;
@@ -231,6 +291,169 @@ void main() {
       expect(socket.sent.last['event'], endsWith('conferencia.item.select'));
     },
   );
+  test(
+    'permissões de exclusão, edição e salvamento são distintas por empresa',
+    () async {
+      final operador = {
+        'CodEmpresa': 1,
+        'CodUsuario': 7,
+        'Ativo': 'S',
+        'NomeUsuario': 'Teste',
+        'PermiteSepararForaSequencia': 'N',
+        'VisualizaTodasSeparacoes': 'N',
+        'PermiteConferirForaSequencia': 'N',
+        'VisualizaTodasConferencias': 'N',
+        'EditaCarrinhoOutroUsuario': 'S',
+        'SalvaCarrinhoOutroUsuario': 'N',
+        'ExcluiCarrinhoOutroUsuario': 'N',
+      };
+      socket.respond = (body) => socket.reply(body, {
+        'Data': [operador],
+      });
+      Future<bool> pode(bool cancelar) =>
+          UsuarioService.podeFinalizarConferenciaDeOutro(
+            codEmpresa: 1,
+            codUsuario: 7,
+            cancelar: cancelar,
+          );
+      expect(await pode(true), isFalse);
+      expect(
+        {
+          for (final p in socket.sent.last['Where'] as List)
+            p['key']: p['value'],
+        },
+        {'CodEmpresa': 1, 'CodUsuario': 7},
+      );
+      operador['ExcluiCarrinhoOutroUsuario'] = 'S';
+      expect(await pode(true), isTrue);
+      expect(await pode(false), isFalse);
+      operador['SalvaCarrinhoOutroUsuario'] = 'S';
+      expect(await pode(false), isTrue);
+      operador['CodEmpresa'] = 2;
+      expect(await pode(true), isFalse);
+      expect(escritas(), isEmpty);
+    },
+  );
+  group('Cancelamento CO', () {
+    setUp(() {
+      cancelar = true;
+      linhas = foto.map((i) => i.copyWith(situacao: 'CA')).toList();
+    });
+    test('recuperação após reinício detecta CP órfã ou ausente', () async {
+      Future<void> validar() => CarrinhoRecoveryValidation.reloadAndValidate(
+        codEmpresa: 1,
+        codDocumento: 71,
+        conferencia: true,
+        percursoConferencia: 10,
+      );
+      cpOrfa = true;
+      await expectLater(
+        validar(),
+        throwsA(
+          isA<AppError>().having(
+            (e) => e.toString(),
+            'auditoria',
+            contains('Auditoria CP'),
+          ),
+        ),
+      );
+      fechado = true;
+      cadastro = 'SEPARADO';
+      registrosCP = 0;
+      await expectLater(
+        validar(),
+        throwsA(
+          isA<AppError>().having(
+            (e) => e.toString(),
+            'auditoria',
+            contains('Auditoria CP'),
+          ),
+        ),
+      );
+      registrosCP = 1;
+      await validar();
+    });
+    for (final n in [0, 1, 2]) {
+      test('confirma $n leituras com CP e cadastro SEPARADO', () async {
+        foto = itens.take(n).toList();
+        linhas = linhas.take(n).toList();
+        final envio = salvar();
+        await expectLater(salvar(), throwsA(isA<AppError>()));
+        await envio;
+        expect(
+          escritas().single['event'],
+          'operador conferencia.carrinho.cancelar',
+        );
+        final comando = (escritas().single['Mutation'] as List).single as Map;
+        expect(comando['Itens'], hasLength(n));
+        expect(comando['ItemCarrinhoPercurso'], co.item);
+        expect(telas, 1);
+        expect(config.recovery.blocksMutation, isFalse);
+      });
+    }
+    for (final commit in [false, true]) {
+      test('reconecta com commit $commit sem reenvio', () async {
+        queda = true;
+        gravar = commit;
+        await expectLater(salvar(), throwsA(isA<AppError>()));
+        socket.onconnect('nova', null);
+        await config.recovery.refresh();
+        expect(config.recovery.needsRefresh, isFalse);
+        expect(reunioes, greaterThan(0));
+        expect(escritas(), hasLength(1));
+      });
+    }
+    for (final caso in [
+      'sem CP',
+      'CP duplicada',
+      'autor CP',
+      'autor estágio',
+      'cadastro',
+      'parcial',
+      'quantidade',
+      'faltou CA',
+      'saldo residual',
+      'recibo',
+      'conflito',
+    ]) {
+      test('recusa $caso sem gravação complementar', () async {
+        switch (caso) {
+          case 'sem CP':
+            registrosCP = 0;
+          case 'CP duplicada':
+            registrosCP = 2;
+          case 'autor CP':
+            operadorCP = 11;
+          case 'autor estágio':
+            autor = 11;
+          case 'cadastro':
+            cadastro = 'LIBERADO';
+          case 'parcial':
+            linhas[0] = leitura;
+          case 'quantidade':
+            linhas[0] = linhas[0].copyWith(quantidade: 3);
+          case 'saldo residual':
+            saldoResidual = true;
+          case 'faltou CA':
+            linhas.removeLast();
+          case 'recibo':
+            alterar = (r) => r['ItensCancelados'] = 0;
+          case 'conflito':
+            recusar = true;
+        }
+        await expectLater(salvar(), throwsA(isA<AppError>()));
+        if (caso != 'conflito' && caso != 'recibo') {
+          await expectLater(
+            config.recovery.refresh(),
+            throwsA(isA<AppError>()),
+          );
+          expect(config.recovery.blocksMutation, isTrue);
+        }
+        expect(telas, 0);
+        expect(escritas(), hasLength(1));
+      });
+    }
+  });
   test('duplo acionamento não emite dois comandos', () async {
     final primeiro = salvar();
     await expectLater(salvar(), throwsA(isA<AppError>()));
@@ -343,7 +566,7 @@ void main() {
     await validar();
     expect(escritas(), isEmpty);
   });
-  test('listen recebe F10 externo e ignora sessão local', () {
+  test('listen recebe F10 e cancelamento externos e ignora sessão local', () {
     final repo = SalvamentoConferenciaEventRepository.instancia;
     final listener = RepositoryEventListenerModel(
       id: 'F10',
@@ -353,19 +576,21 @@ void main() {
       },
     );
     repo.addListener(listener);
-    for (final sessao in ['operador', 'outro']) {
-      socket.emitEvent([
-        'conferencia.carrinho.salvar.listen',
-        {
-          'Session': sessao,
-          'Mutation': [
-            {'CodConferir': 71},
-          ],
-        },
-      ]);
+    for (final canal in ['salvar', 'cancelar']) {
+      for (final sessao in ['operador', 'outro']) {
+        socket.emitEvent([
+          'conferencia.carrinho.$canal.listen',
+          {
+            'Session': sessao,
+            'Mutation': [
+              {'CodConferir': 71},
+            ],
+          },
+        ]);
+      }
     }
     repo.removeListeners([listener]);
-    expect(telas, 1);
+    expect(telas, 2);
   });
   for (final caso in ['normal', 'queda', 'parcial', 'pendente']) {
     test('F12 documento e percurso em uma gravação, $caso', () async {
