@@ -64,7 +64,7 @@ A lista da tela mostra **todos** os itens. O recorte é na hora de bipar / exclu
 
 ## O que não aplica
 
-- **Separar tudo** (`SeparacaoAdicionarItemService.addAll`) e **Conferir tudo** (`ConferenciaAdicionarItemService.addAll`) **não** chamam `setorPermitido`. Com usuário setorizado, o lote ainda insere item de outro setor.
+- **Separar tudo** envia o conjunto integral de saldos. O servidor recusa saldo de setor incompatível. **Conferir tudo** mantém o fluxo anterior.
 - `SepararGridController.getItensSort` / `itensSortSetor` usa `setorPermitido`. **Ninguém chama.** A tela mostra todos os itens.
 - `separar.consulta`, `separar.item.consulta` e `conferir.item.consulta` **não** mandam o setor do usuário no `WHERE`. A grade vem completa.
 
@@ -95,7 +95,7 @@ Páginas: [Separação](../separacao/separacao_estoque_documentation.md). Confer
 5. Conferência, códigos diferentes e `> 0`: bipar recusa. Excluir recusa. Ícone `ban`.
 6. Conferência, usuário **sem** setor (`null` ou `0`): bipar qualquer setor.
 7. Item **sem** setor (`null` ou `0`), usuário setorizado (os dois fluxos): bipar e operar. Registrar falta também não recorta.
-8. Separar tudo / conferir tudo: hoje **não** recusa item de outro setor.
+8. No F7, validar que saldo de outro setor bloqueia todo o lote quando operador e produto possuem setores positivos diferentes.
 
 ## Diagnóstico no desktop
 

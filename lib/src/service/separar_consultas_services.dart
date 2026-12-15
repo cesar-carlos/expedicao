@@ -1,3 +1,5 @@
+import 'estagios_separacao.dart';
+
 import 'package:app_expedicao/src/model/expedicao_origem_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_consulta_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_item_consulta_model.dart';
@@ -153,13 +155,35 @@ class SepararConsultaServices {
     }
   }
 
+  Future<List<ExpedicaSeparacaoItemConsultaModel>> leiturasAtivas() async {
+    final itens = await itensSeparacao();
+    final etapas = await EstagiosSeparacao.consultar(
+      codEmpresa,
+      codSepararEstoque,
+    );
+    return itens
+        .where(
+          (i) =>
+              i.situacao != 'CA' &&
+              etapas
+                      .exigir(
+                        i.codCarrinhoPercurso,
+                        i.itemCarrinhoPercurso,
+                        carrinho: i.codCarrinho,
+                      )
+                      .situacao !=
+                  'CANCELADA',
+        )
+        .toList();
+  }
+
   Future<bool> cartIsValid(
     int codCarrinho, {
     int? codCarrinhoPercurso,
     String? itemCarrinhoPercurso,
   }) async {
     try {
-      final itensSeparacaoList = await itensSeparacao();
+      final itensSeparacaoList = await leiturasAtivas();
       final itensSeparados = itensSeparacaoList
           .where((el) => ExpedicaoItemSituacaoModel.isFisicoAtivo(el.situacao))
           .toList();

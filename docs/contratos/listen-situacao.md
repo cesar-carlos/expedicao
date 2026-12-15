@@ -52,11 +52,12 @@ Dialog “finalizado/cancelado por outro usuário”: só se `!AppSocketListenLo
 | Canal | Controller | Evento | `allEvent` | O que faz |
 | --- | --- | --- | --- | --- |
 | `separar.update.listen` | `SepararController`, `SeparacaoController` | update | `true` | `aplicarSituacao` (faixa) |
-| `separar.item.consulta.update.listen` | `SepararController` | update | `false` | `updateGrid` quantidade a separar. O bip / separar tudo já somou. |
+| `separar.item.consulta.update.listen` | `SepararController` | update | `false` | `updateGrid` quantidade a separar. O bip já somou. |
 | `carrinho.percurso.estagio.insert.listen` | `SeparadoCarrinhosController` | insert | `false` | `addGrid` na lista de carrinhos. `addCart` local já fez. |
 | `carrinho.percurso.estagio.update.listen` | `SeparadoCarrinhosController`, `SeparacaoController` | update | `true` | Situação do carrinho (`SEPARANDO`/`SEPARADO`) |
 | `carrinho.percurso.estagio.delete.listen` | `SeparadoCarrinhosController` | delete | `false` | `removeGrid`. Cancelar local já fez. |
-| `separacao.item.insert.listen` | `SeparacaoController` | insert | `false` | `addGrid` no carrinho. O bip / separar tudo já fez. Ignora `SessionId` da linha. |
+| `separacao.carrinho.separarTudo.listen` | `SepararController` | update | `false` | `ItensAdicionados` solicita releitura do documento e carrinho sem eventos individuais. |
+| `separacao.item.insert.listen` | `SeparacaoController` | insert | `false` | `addGrid` no carrinho. O bip já fez. Ignora `SessionId` da linha. |
 | `separacao.carrinho.abrir.listen` e `separacao.carrinho.reabrir.listen` | `SepararController` | update | `false` | Outra sessão relê o documento e a grade após o commit de `SEPARANDO` na mesma empresa e separação. A origem confere o recibo e relê o estágio. |
 | `separacao.carrinho.recuperar.listen` e `separacao.carrinho.recuperar.itens.listen` | `SepararController` | update | `false` | Outra sessão relê documento, carrinhos e grades após o [F11](./recuperar-carrinho.md). |
 | `separacao.carrinho.salvar.listen` | `SepararController` | update | `false` | A outra sessão relê o documento e o carrinho. `SEPARADO` é a situação do estágio. A sessão de origem relê após o recibo. |
@@ -112,7 +113,7 @@ Se ligar listener nestes canais: insert/delete `allEvent: false`; situação `al
 | Item bipado duas vezes | `separacao.item.insert` próprio **ou** `separar.item.consulta.update` `allEvent: true` somando de novo | esta página |
 | Faixa não muda | `separar.update` / `conferir.update` `allEvent: false`, ou `fromJson` da tabela na view | esta página |
 | Excluir item some e volta ao reabrir | `Item = '1'` no `select`; tabela `'00001'`; `removeGrid` local | [chave de Item](./item-chave.md) |
-| Separar tudo / conferir tudo não atualiza | `inserted.item == consulta.item`; listen próprio ignorado | [chave de Item](./item-chave.md) |
+| Conferir tudo não atualiza | `inserted.item == consulta.item`; listen próprio ignorado | [chave de Item](./item-chave.md) |
 
 Payload da situação: só `CodEmpresa`, `CodSepararEstoque` / `CodConferir`, `Situacao`. Não usar `ExpedicaoSepararModel.fromJson` no listen.
 

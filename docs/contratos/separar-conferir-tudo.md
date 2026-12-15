@@ -1,10 +1,16 @@
 # Separar tudo e conferir tudo: saldo, linhas e unidades
 
-## F7 da separação em 12/12/2026
+## F7 da separação em 15/12/2026
 
-O serviço lê as linhas pedidas e os itens de todos os carrinhos do documento. Agrupa por produto e unidade, soma as demandas e abate uma vez os registros ativos, incluindo as marcas `QE`. Ignora `CA`. Para cada saldo positivo gera um `SP` no estágio atual. O cálculo usa inteiros com escala de quatro casas decimais. Após o lote, a tela relê a distribuição da API.
+A identificação do operador inicia uma única confirmação. O desktop bloqueia outro F7 desde a abertura do diálogo. Lê todas as páginas de pedido, leituras e estágios SE, em blocos de 500, e verifica o último uso do carrinho por data e hora. O item numérico só desempata no mesmo percurso.
 
-Exemplo: duas linhas de 5 UN e uma marca de 2 UN resultam em 8 UN físicas a separar. Outra linha do produto em CX tem saldo independente. O lote mantém o escopo de setor anterior. As consultas e a gravação continuam sujeitas a alterações concorrentes no servidor.
+O pedido exige uma única linha por produto, mesmo que a unidade se repita. O saldo em quatro casas desconta SP, FN e QE uma vez. CA e leituras de estágios CANCELADA ficam fora. Vínculo desconhecido, duplicidade ou divergência de unidade interrompe a operação. O servidor confere o conjunto completo, o operador e o setor sob transação.
+
+`separacao.carrinho.separarTudo` recebe `Session`, `ResponseIn` e `Mutation` com um único objeto. A chave contém `CodEmpresa`, `CodSepararEstoque`, `CodCarrinhoPercurso`, `CodCarrinho`, `ItemCarrinhoPercurso` de cinco dígitos, `CodUsuario` e `Operacao` UUID v4. `Itens` contém todos os saldos positivos com `CodProduto`, `CodUnidadeMedida` e `Quantidade` decimal em texto. A sessão do envelope identifica os novos SP. O estágio segue aberto.
+
+O recibo devolve a chave e substitui `Itens` por `ItensAdicionados`. Conferir sessão, identidade e contagem. Reler os novos SP do estágio e conferir operador, sessão, produto, unidade e quantidade. Atualizar as grades do documento e do carrinho. O aviso `separacao.carrinho.separarTudo.listen` solicita releitura nas demais sessões sem depender de `Situacao` ou de eventos individuais.
+
+Em conflito, erro ou perda da resposta, consultar o estado persistido e exigir revisão. Nunca repetir automaticamente nem dividir em inserts. O bip individual continua usando `separacao.item.insert` com um SP. F12 e cancelamento usam exclusivamente os comandos integrais do carrinho. Publicar o servidor compatível antes do desktop.
 
 ## Histórico da revisão de 13/11/2026
 

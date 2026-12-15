@@ -24,6 +24,8 @@ void main() {
     Get.put(config);
     Get.put(
       ProcessoExecutavelModel.empty().copyWith(
+        codEmpresa: 1,
+        codOrigem: 10,
         codUsuario: 7,
         nomeUsuario: 'Teste',
       ),
@@ -170,7 +172,7 @@ void main() {
         final stage = ExpedicaoCarrinhoPercursoEstagioConsultaModel(
           codEmpresa: 1,
           codCarrinhoPercurso: 100,
-          item: '1',
+          item: '00001',
           codPercursoEstagio: 8,
           origem: conferencia ? 'CO' : 'SE',
           codOrigem: 10,
@@ -216,9 +218,32 @@ void main() {
               'EnderecoDescricao': '',
             },
         ];
+        var gravou = false;
         socket.respond = (body) {
           final event = socket.sent.last['event'] as String;
-          if (body.containsKey('Mutation')) {
+          if (event.endsWith('carrinho.percurso.estagio.select')) {
+            socket.reply(body, {
+              'Data': [stage.toJson()],
+            });
+          } else if (event.endsWith('separacao.carrinho.separarTudo')) {
+            final recibo = Map<String, dynamic>.from(
+              body['Mutation'].single as Map,
+            );
+            expect(recibo.remove('Itens'), hasLength(2));
+            gravou = true;
+            socket.reply(body, {
+              'Session': 'operation-test',
+              'Mutation': [
+                {...recibo, 'ItensAdicionados': 2},
+              ],
+            });
+          } else if (gravou && event.endsWith('separacao.item.select')) {
+            socket.reply(body, {
+              'Data': [
+                {...pedidos.first, 'CodSeparador': 7},
+              ],
+            });
+          } else if (body.containsKey('Mutation')) {
             final inputs = body['Mutation'] as List;
             expect(inputs, hasLength(2));
             socket.reply(body, {

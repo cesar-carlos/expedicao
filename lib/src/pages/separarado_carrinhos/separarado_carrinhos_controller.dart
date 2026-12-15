@@ -934,7 +934,7 @@ class SeparadoCarrinhosController extends GetxController {
   }
 
   Future<String?> _inconsistenciaFaltaEstoque() async {
-    final itens = await _separarConsultaServices.itensSeparacao();
+    final itens = await _separarConsultaServices.leiturasAtivas();
     final pedido = await _separarConsultaServices.itensSaparar();
     final ativos = itens.where(
       (el) => el.situacao != ExpedicaoItemSituacaoModel.cancelado,

@@ -100,12 +100,12 @@ abstract class SeparacaoCarrinhoValidacao {
   static Map<(int, String), double> _somarPorProdutoUnidade(
     Iterable<SeparacaoQuantidadeItem> itens,
   ) {
-    final totais = <(int, String), double>{};
+    final totais = <(int, String), int>{};
     for (final item in itens) {
       final chave = (item.codProduto, item.codUnidadeMedida);
-      totais[chave] = (totais[chave] ?? 0.00) + item.quantidade;
+      totais[chave] = (totais[chave] ?? 0) + (item.quantidade * 10000).round();
     }
-    return totais;
+    return totais.map((chave, valor) => MapEntry(chave, valor / 10000));
   }
 
   static bool podeReabrir({

@@ -13,5 +13,5 @@ A tabela guarda `'00001'` (`FORMAT(..., '00000')`). A consulta da grade usa `gri
 - Comparar na grade: `AppHelper.sameGridItem`. Não `==`.
 - `select` / `delete` / `update` / `toJson` / `fromConsulta` da **tabela**: `AppHelper.itemSequenceKey`.
 - `select` vazio no excluir: lançar erro. Não chamar `removeGrid` se a mutação não rodou.
-- Separar tudo / conferir tudo casam insert com consulta via `sameGridItem`. `'00001' == '1'` deixa a tela parada (o listen próprio está `allEvent: false`).
+- F7 valida o recibo único e relê os SP novos da sessão no estágio. Conferir tudo casa insert com consulta via `sameGridItem`. `'00001' == '1'` deixa a tela parada (o listen próprio está `allEvent: false`).
 - `cancelarAllItensCart()` exige `await`.

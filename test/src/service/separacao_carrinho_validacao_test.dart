@@ -44,6 +44,16 @@ void main() {
         [item(produto: 2, quantidade: 0.0001)],
       );
     });
+    test('F12 soma leituras fracionadas na mesma escala do F7', () {
+      expect(
+        SeparacaoCarrinhoValidacao.quantidadeDentroDoPedido(
+          separados: [item(quantidade: 0.1), item(quantidade: 0.2)],
+          aSeparar: [item(quantidade: 0.3)],
+        ),
+        isTrue,
+      );
+    });
+
     test('aceita quando a quantidade separada não excede o pedido', () {
       final valido = SeparacaoCarrinhoValidacao.quantidadeDentroDoPedido(
         separados: [item(quantidade: 5)],

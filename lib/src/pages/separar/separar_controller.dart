@@ -733,7 +733,8 @@ class SepararController extends GetxController {
                   m['CodEmpresa'] == _separarConsulta.codEmpresa &&
                   m['CodSepararEstoque'] ==
                       _separarConsulta.codSepararEstoque &&
-                  (m['Situacao'] == ExpedicaoSituacaoModel.separando ||
+                  (m['ItensAdicionados'] is int ||
+                      m['Situacao'] == ExpedicaoSituacaoModel.separando ||
                       m['Situacao'] == ExpedicaoSituacaoModel.cancelada ||
                       m['Situacao'] == ExpedicaoSituacaoModel.separado),
             )) {

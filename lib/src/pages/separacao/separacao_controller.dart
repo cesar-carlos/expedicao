@@ -812,42 +812,54 @@ class SeparacaoController extends GetxController {
       return;
     }
 
-    final confirmation = await IdentificacaoDialogView.show(
-      context: Get.context!,
-    );
-
-    if (confirmation != null) {
-      final carrinhoPercursoAdicionarItemService =
-          SeparacaoAdicionarItemService(
-            percursoEstagioConsulta: percursoEstagioConsulta,
-          );
-
-      _processando = true;
+    _processando = true;
+    try {
+      final recovery = Get.find<AppSocketConfig>().recovery;
+      try {
+        await recovery.beforeMutation();
+      } catch (erro) {
+        if (!isClosed) {
+          await MessageDialogView.showError(context: Get.context!, error: erro);
+        }
+        return;
+      }
+      if (isClosed || viewMode) return;
+      final confirmation = await IdentificacaoDialogView.show(
+        context: Get.context!,
+      );
+      if (confirmation == null || isClosed || viewMode) return;
       try {
         await LoadingProcessDialogGenericWidget.show<bool>(
           context: Get.context!,
           process: () async {
-            final response = await carrinhoPercursoAdicionarItemService
-                .addAll();
-            if (isClosed) return false;
-            _separacaoGridController.addAllGrid(response);
-            final linhas = await _separarConsultaServices.itensSaparar();
-            if (isClosed) return false;
-            _separarGridController.updateAllGrid(linhas);
-            _separacaoGridController.update();
-            _separarGridController.update();
+            await SeparacaoAdicionarItemService(
+              percursoEstagioConsulta: percursoEstagioConsulta,
+            ).addAll();
+            if (recovery.needsRefresh) {
+              await recovery.refresh();
+            } else {
+              if (Get.isRegistered<SepararController>()) {
+                await Get.find<SepararController>().recarregarDocumento();
+              }
+              if (!isClosed) await _reloadAfterConnection();
+            }
             return true;
           },
         );
       } catch (_) {
-        // O snackbar do loading já mostrou AppError.display.
-      } finally {
-        _processando = false;
+        // O loading já exibiu a falha. Refazer somente consultas.
+        recovery.invalidate();
+        try {
+          await recovery.refresh();
+        } catch (e) {
+          AppSocketListenLog.error('SeparacaoController.onSepararTudo', e);
+        }
       }
-    }
-
-    if (scanFocusNode.canRequestFocus) {
-      scanFocusNode.requestFocus();
+    } finally {
+      _processando = false;
+      if (!isClosed && scanFocusNode.canRequestFocus) {
+        scanFocusNode.requestFocus();
+      }
     }
   }
 
