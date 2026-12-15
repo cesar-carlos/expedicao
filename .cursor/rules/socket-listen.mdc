@@ -15,7 +15,7 @@ O servidor emite `*.listen` para **todos** os sockets, inclusive quem gravou. De
 - **Insert/delete** de carrinho ou item: `allEvent: false`. A mutação já fez `addGrid` / `removeGrid`. `true` duplica a linha.
 - **Update de quantidade** (`separar.item.consulta.update.listen`, `conferir.item.update.listen`): `allEvent: false`. O bip e Conferir tudo já atualizaram a grade.
 - **Update de situação** (`separar.update.listen`, `conferir.update.listen`, `carrinho.percurso.estagio.update.listen`): `allEvent: true`. Sem isso a faixa não muda ao salvar o último carrinho.
-- **F12 do documento SE** (`separacao.finalizar.listen`) usa `allEvent: true`. Filtrar empresa e documento, atualizar grades por releitura e ignorar avisos antigos que reabram a faixa. [Recibo e recuperação](../../docs/contratos/finalizacao-separacao.md).
+- **F12 do documento SE e fechamento automático ao salvar ou cancelar** (`separacao.finalizar.listen`) usa `allEvent: true`. Filtrar empresa e documento, atualizar grades por releitura e ignorar avisos antigos que reabram a faixa. [Recibo e recuperação](../../docs/contratos/finalizacao-separacao.md).
 - **Emergência** (`servidor.emergencia.listen`): `allEvent: true`, bind na conexão (`ServidorEmergenciaService`), sem prefixar `socket.id`. Canal sem `Session`. Contrato: `docs/contratos/protecoes-servidor.md`.
 
 Não “consertar” duplicata só com `alreadyInGrid` no listen de insert e deixar `allEvent: true`: o listen pode chegar antes do `addCart` local.

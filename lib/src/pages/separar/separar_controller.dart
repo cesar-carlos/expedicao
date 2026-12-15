@@ -270,13 +270,29 @@ class SepararController extends GetxController {
     _processoExecutavel.codOrigem,
   );
 
+  // Preserva a chave mesmo se a faixa fechar antes da releitura. Uma
+  // separação histórica já fechada ao entrar na tela pode não ter recibo.
+  int? _percursoObservado;
+
   Future<void> _fillCarrinhoPercurso() async {
     _carrinhoPercurso = null;
     if (SepararFinalizarService.fechados.contains(_expedicaoSituacao)) {
+      final observado = _percursoObservado;
+      final estado = _expedicaoSituacao;
       await SepararFinalizarService.validarPercurso(
         _separarConsulta,
-        _expedicaoSituacao,
+        estado,
+        esperado: observado,
       );
+      if (observado != null) {
+        await SepararFinalizarService(
+          documento: _separarConsulta,
+          percurso: observado,
+          usuario: _processoExecutavel.codUsuario,
+          sessao: Get.find<AppSocketConfig>().sessionId ?? '',
+        ).verificarFechamento(estado);
+        _percursoObservado = null;
+      }
       return;
     }
     final aberto = await _contexto.aberto();
@@ -287,6 +303,7 @@ class SepararController extends GetxController {
       throw AppError('[50092] Separação em andamento sem percurso aberto.');
     }
     _carrinhoPercurso = aberto;
+    if (aberto != null) _percursoObservado = aberto.codCarrinhoPercurso;
   }
 
   Future<ExpedicaoCarrinhoPercursoModel> iniciarSeparacao() async {
@@ -294,6 +311,7 @@ class SepararController extends GetxController {
     final atual = await SepararServices(separar).iniciar();
     if (isClosed) throw AppError('A tela de separação foi fechada.');
     _carrinhoPercurso = atual;
+    _percursoObservado = atual.codCarrinhoPercurso;
     aplicarSituacao(ExpedicaoSituacaoModel.separando);
     return atual;
   }

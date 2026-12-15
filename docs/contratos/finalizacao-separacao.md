@@ -1,6 +1,6 @@
 # F12 do documento de separação
 
-Exige o servidor com V000026. Atualize o servidor e aplique a migração antes dos coletores. Os repositórios bloqueiam insert e update diretos das três situações finais no documento e no percurso SE antes do envio. O servidor também recusa o fechamento antigo pelo CRUD. O [F12 no carrinho](./salvamento-carrinho.md) continua em `separacao.carrinho.salvar`.
+Exige a V000026 e a versão do servidor que grava o recibo também no fechamento automático. Atualize o servidor e aplique a migração antes dos coletores. Os repositórios bloqueiam insert e update diretos das três situações finais no documento e no percurso SE antes do envio. O servidor também recusa o fechamento antigo pelo CRUD. O [F12 no carrinho](./salvamento-carrinho.md) continua em `separacao.carrinho.salvar`.
 
 ## Confirmação
 
@@ -22,6 +22,14 @@ Os códigos são inteiros positivos. Cada confirmação gera um UUID v4. O servi
 
 O servidor gera conferência OB ou armazenagem CP conforme a operação. Após o commit, o coletor relê o documento, o percurso, as leituras, os estágios e as grades. Não envia `separar.update` nem `carrinho.percurso.update` para concluir. O início e o F5 preservam seus contratos.
 
+## Fechamento ao salvar ou cancelar
+
+O operador confirma apenas o [salvamento](./salvamento-carrinho.md) ou o [cancelamento](./cancelamento-carrinho.md). Quando o último estágio aberto termina e a demanda fica coberta, o servidor valida a conclusão na transação do carrinho e grava o recibo com o operador e um UUID v4 próprio. Após o commit, emite o aviso do carrinho e `separacao.finalizar.listen`. O coletor não envia um F12 complementar.
+
+O desktop relê a separação, o percurso SE original e `separacao.finalizar.recibo`. Com a separação aberta, a consulta deve retornar uma lista vazia. Com a separação fechada, exige exatamente um recibo válido da empresa, documento, percurso e situação observados. Também valida estágios e leituras. Um F12 concorrente pode ter concluído o documento. A autoria do salvamento ou cancelamento depende da verificação independente do estágio e dos itens originais.
+
+Se a resposta do carrinho se perder ou a releitura falhar, o desktop guarda a verificação em memória. A recuperação exige o estágio encerrado se já recebeu confirmação do carrinho ou constatou o fechamento do documento. Na CP com físico, a armazenagem libera o cadastro e conserva o estágio salvo em `SEPARADO`. A tela que acompanhava um percurso aberto conserva sua chave até verificar o recibo mesmo quando a faixa muda antes do aviso ou ocorre uma reconexão.
+
 ## Avisos e recuperação
 
 `separacao.finalizar.listen` usa o mesmo recibo após o commit. A tela filtra empresa e documento, trata avisos de outras sessões e avisos locais tardios e recarrega os dados. A resposta normal atualiza a origem uma vez. Um aviso antigo do F5 não pode reabrir a faixa.
@@ -36,6 +44,6 @@ Em queda de conexão ou resposta incerta, a recuperação consulta `separacao.fi
 - Com o documento fechado, a recuperação de um envio incerto exige um único recibo compatível. Só o UUID e o autor originais confirmam sucesso local. Se outro operador finalizou, a tela reflete a situação real.
 - OB total ou parcial admite avanço do percurso para conferência, pausa, embalagem, entrega e finalização. CP e pendência de estoque exigem a situação do recibo.
 - Recibo ausente ou divergente na reconciliação de fechamento, percurso ambíguo ou recarga incompleta mantêm o bloqueio. Não há gravação de reparo.
-- A verificação pendente fica em memória. Após reiniciar, a tela confere a situação e o percurso sem atribuir autoria. Documentos históricos e o fechamento automático por QE podem não ter recibo do F12 manual.
+- A verificação pendente fica em memória. Após reiniciar, a tela confere a situação e o percurso sem atribuir autoria. Documentos já encerrados antes da atualização podem não ter recibo. A consulta de um histórico não cria um recibo retroativo.
 
 Os testes de serviço ficam em `test/src/service/service_socket_contract_test.dart` e o teste da tela em `test/src/pages/separar/finalizar_separacao_test.dart`.

@@ -2,6 +2,8 @@
 
 O desktop 1.2.11+21 envia `separacao.carrinho.cancelar` uma vez por confirmação. A API 1.1.40 valida e grava o conjunto em uma transação. A [lixeira de uma marca](../feature/falta-estoque/implementacao.md#cancelamento-com-controle-de-versão) continua usando `separacao.item.delete`.
 
+Se os demais carrinhos já cobrirem a demanda, o cancelamento do último aberto pode [fechar a separação](./finalizacao-separacao.md#fechamento-ao-salvar-ou-cancelar). Confira o recibo do documento e preserve a verificação da auditoria CP do cancelamento.
+
 ## Abertura e reabertura
 
 Na revisão local posterior ao desktop 1.2.11+21, o [controle de percurso](../../lib/src/service/percurso_separacao.dart) consulta empresa, origem `SE`, documento e situação `EM SEPARACAO`. Dois percursos abertos impedem a operação. O início admite cabeçalho `AGUARDANDO` ou `SEPARANDO`. Se a criação retornar `[50092]`, o coletor consulta novamente e só prossegue com um único percurso válido. O insert não se repete.

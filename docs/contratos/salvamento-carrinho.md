@@ -29,6 +29,8 @@ Não há reenvio automático nem complementação por CRUD. A [abertura e o F6](
 
 ## Recuperação de um F12 sem confirmação
 
+Verifique também o [fechamento automático do documento](./finalizacao-separacao.md#fechamento-ao-salvar-ou-cancelar). Na compra com físico e armazenagem confirmada, o cadastro fica em `LIBERADO` e o estágio em `SEPARADO`.
+
 O desktop mantém em memória o estágio, o operador e os itens confirmados. Após perda de resposta ou recibo inválido, a [recuperação](../../lib/src/service/recuperacao_operacao_carrinho.dart) consulta todas as páginas dos itens do estágio e o histórico da empresa e do carrinho. A consulta independe da seleção atual da grade.
 
 - **Salvo** exige o último uso original em `SEPARADO`, o operador da gravação como autor da finalização e cadastro compatível. Cada físico confirmado como `SP` ou `FN` deve estar em `FN`. Cada `QE` deve conservar a própria chave e situação. O conjunto ativo precisa coincidir por item, produto, unidade, separador e quantidade. A comparação preserva o decimal recebido pelo Socket até a quarta casa.

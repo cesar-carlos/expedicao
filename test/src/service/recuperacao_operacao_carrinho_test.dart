@@ -197,6 +197,34 @@ void main() {
       },
     );
 
+    test('CP com físico exige cadastro liberado após a armazenagem', () async {
+      final f = foto(false);
+      var cadastro = 'LIBERADO';
+      socket.respond = (body) {
+        final evento = (socket.sent.last['event'] as String).split(' ').last;
+        final dados = switch (evento) {
+          'separacao.item.select' => [fn.toJson(), qe.toJson()],
+          'carrinho.percurso.estagio.select' => [salvo.toJson()],
+          'carrinho.select' => [
+            {
+              'CodEmpresa': 1,
+              'CodCarrinho': 4,
+              'Ativo': 'S',
+              'Descricao': 'Teste',
+              'CodigoBarras': '4',
+              'Situacao': cadastro,
+            },
+          ],
+          _ => throw StateError(evento),
+        };
+        socket.reply(body, {'Data': dados});
+      };
+      await f.conferir(armazenagem: true, exigirConfirmacao: true);
+      await expectLater(f.conferir(), erro);
+      cadastro = 'SEPARADO';
+      await expectLater(f.conferir(armazenagem: true), erro);
+    });
+
     for (final (cancelar, queda) in [
       (false, false),
       (false, true),

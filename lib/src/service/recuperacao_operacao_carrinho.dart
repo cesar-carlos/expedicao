@@ -78,7 +78,10 @@ class RecuperacaoOperacaoCarrinho {
         .allRows(),
   );
 
-  Future<void> conferir() async {
+  Future<void> conferir({
+    bool exigirConfirmacao = false,
+    bool armazenagem = false,
+  }) async {
     final registros = await consultarItens(etapa);
     final auditoria = cancelamento
         ? await CancelamentoService().selectOrigem(
@@ -97,11 +100,15 @@ class RecuperacaoOperacaoCarrinho {
     final atual = validar(historico, registros, auditoria);
     final contexto = PercursoSeparacao(etapa.codEmpresa, etapa.codOrigem);
     if (atual.situacao == 'SEPARANDO') {
+      if (exigirConfirmacao) {
+        _divergencia('Estágio aberto após confirmação do servidor');
+      }
       await contexto.validarEstagio(atual);
     } else {
       await contexto.validarCarrinho(
         etapa.codCarrinho,
-        cancelamento ? const {'LIBERADO'} : const {'SEPARADO'},
+        // A trigger de armazenagem CP libera o cadastro no mesmo commit.
+        cancelamento || armazenagem ? const {'LIBERADO'} : const {'SEPARADO'},
       );
     }
   }

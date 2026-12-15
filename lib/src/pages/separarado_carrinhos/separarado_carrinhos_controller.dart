@@ -1,4 +1,5 @@
 import 'package:app_expedicao/src/service/percurso_separacao.dart';
+import 'package:app_expedicao/src/service/separar_finalizar_service.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/service/socket_mutation_action.dart';
 import 'package:app_expedicao/src/service/carrinho_recovery_validation.dart';
@@ -241,13 +242,13 @@ class SeparadoCarrinhosController extends GetxController {
               throw AppError('O estágio do carrinho já foi encerrado.');
             }
             await _validarAberto(item, carrinhoPercursoEstagio);
-            await Get.find<AppSocketConfig>().recovery.monitorMutation(
-              () => CancelamentoCarrinhoSeparacaoRepository().cancelar(
+            await _finalizacao(preparo.foto).acompanharCarrinho(
+              enviar: () => CancelamentoCarrinhoSeparacaoRepository().cancelar(
                 etapa: item,
                 usuario: preparo.foto.usuario,
                 faltas: faltas,
               ),
-              reconcile: preparo.foto.conferir,
+              conferirCarrinho: preparo.foto.conferir,
             );
             return true;
           });
@@ -549,6 +550,19 @@ class SeparadoCarrinhosController extends GetxController {
     return true;
   }
 
+  SepararFinalizarService _finalizacao(RecuperacaoOperacaoCarrinho foto) {
+    if (_separarConsulta.codEmpresa != foto.etapa.codEmpresa ||
+        _separarConsulta.codSepararEstoque != foto.etapa.codOrigem) {
+      throw AppError('[50092] O carrinho não pertence à separação atual.');
+    }
+    return SepararFinalizarService(
+      documento: _separarConsulta.copyWith(),
+      percurso: foto.etapa.codCarrinhoPercurso,
+      usuario: foto.usuario,
+      sessao: Get.find<AppSocketConfig>().sessionId ?? '',
+    );
+  }
+
   Future<_SaveCartResultado> _persistirSaveCart(
     ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
     List<ExpedicaSeparacaoItemConsultaModel> confirmados,
@@ -614,10 +628,10 @@ class SeparadoCarrinhosController extends GetxController {
       cancelamento: false,
       confirmados: confirmados.map(ExpedicaoSeparacaoItemModel.fromConsulta),
     );
-    await socket.recovery.monitorMutation(
-      () => SalvarCarrinhoRepository(socket)
+    await _finalizacao(foto).acompanharCarrinho(
+      enviar: () => SalvarCarrinhoRepository(socket)
           .salvar(etapa: item, usuario: foto.usuario, confirmados: confirmados),
-      reconcile: foto.conferir,
+      conferirCarrinho: foto.conferir,
     );
 
     return const _SaveCartResultado.ok();

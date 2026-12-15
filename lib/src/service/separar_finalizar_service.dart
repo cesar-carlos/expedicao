@@ -76,7 +76,10 @@ class SepararFinalizarService {
     }
   }
 
-  Future<String> _consultar({String? esperado}) async {
+  Future<String> _consultar({
+    String? esperado,
+    bool validarAberto = true,
+  }) async {
     final socket = Get.find<AppSocketConfig>();
     final inicio = socket.sessionId;
     final doc = (await SepararRepository().select(
@@ -94,18 +97,87 @@ class SepararFinalizarService {
       throw AppError('[50092] A separação mudou. Confira o documento.');
     }
     await validarPercurso(documento, doc.situacao, esperado: percurso);
-    await CarrinhoRecoveryValidation.reloadAndValidate(
-      codEmpresa: doc.codEmpresa,
-      codDocumento: doc.codSepararEstoque,
-      conferencia: false,
-      percursoSeparacao: doc.situacao == 'SEPARANDO' && esperado == null
-          ? null
-          : percurso,
-    );
+    if (validarAberto || fechados.contains(doc.situacao)) {
+      await CarrinhoRecoveryValidation.reloadAndValidate(
+        codEmpresa: doc.codEmpresa,
+        codDocumento: doc.codSepararEstoque,
+        conferencia: false,
+        percursoSeparacao: doc.situacao == 'SEPARANDO' && esperado == null
+            ? null
+            : percurso,
+      );
+    }
     if (inicio == null || socket.sessionId != inicio) {
       throw AppError('A conexão mudou durante a consulta da separação.');
     }
     return doc.situacao;
+  }
+
+  FinalizacaoSeparacaoRepository _repositorio(AppSocketConfig socket) =>
+      FinalizacaoSeparacaoRepository(
+        socket: socket,
+        sessao: sessao,
+        empresa: documento.codEmpresa,
+        separacao: documento.codSepararEstoque,
+        percurso: percurso,
+        usuario: usuario,
+      );
+
+  /// O servidor escolhe o UUID automático. Um F12 concorrente também pode
+  /// concluir o documento. O recibo não comprova a operação do carrinho.
+  Future<void> verificarFechamento(String estado) async {
+    await _repositorio(Get.find<AppSocketConfig>()).verificarRecibo(
+      fechado: fechados.contains(estado),
+      confirmado: false,
+      esperado: estado,
+    );
+  }
+
+  Future<void> acompanharCarrinho({
+    required Future<void> Function() enviar,
+    required Future<void> Function({
+      required bool exigirConfirmacao,
+      required bool armazenagem,
+    })
+    conferirCarrinho,
+  }) async {
+    final socket = Get.find<AppSocketConfig>();
+    final recovery = socket.recovery;
+    var confirmado = false;
+    Future<String> conferirDocumento({required bool recuperar}) async {
+      final inicio = socket.sessionId;
+      final estado = await _consultar(validarAberto: recuperar);
+      await verificarFechamento(estado);
+      if (inicio == null || inicio != socket.sessionId) {
+        throw AppError('A conexão mudou durante a confirmação do carrinho.');
+      }
+      return estado;
+    }
+
+    await recovery.monitorMutation(
+      () async {
+        if (sessao.isEmpty || socket.sessionId != sessao) {
+          throw AppError('A conexão mudou. Confira o carrinho novamente.');
+        }
+        await enviar();
+        confirmado = true;
+        try {
+          await conferirDocumento(recuperar: false);
+        } catch (_) {
+          recovery.mutationUncertain();
+          rethrow;
+        }
+      },
+      reconcile: () async {
+        final estado = await conferirDocumento(recuperar: true);
+        await conferirCarrinho(
+          exigirConfirmacao: confirmado || fechados.contains(estado),
+          armazenagem:
+              documento.origem == 'CP' &&
+              const {'SEPARADO', 'SEPARADO PARCIAL'}.contains(estado),
+        );
+      },
+    );
   }
 
   Future<void> execute({
@@ -114,14 +186,7 @@ class SepararFinalizarService {
     final socket = Get.find<AppSocketConfig>();
     socket.mutationOperation.checkAccess();
     final recovery = socket.recovery;
-    final comando = FinalizacaoSeparacaoRepository(
-      socket: socket,
-      sessao: sessao,
-      empresa: documento.codEmpresa,
-      separacao: documento.codSepararEstoque,
-      percurso: percurso,
-      usuario: usuario,
-    );
+    final comando = _repositorio(socket);
     var confirmadoNaRecuperacao = false;
     try {
       await runSocketMutation(() async {

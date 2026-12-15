@@ -87,8 +87,25 @@ void main() {
       final separados = _Separados();
       Get.put<SepararGridController>(pendentes);
       Get.put<SeparadoCarrinhosController>(separados);
+      final recibo = {
+        'CodEmpresa': 1,
+        'CodSepararEstoque': 71,
+        'CodCarrinhoPercurso': 10,
+        'CodUsuario': 3,
+        'Operacao': '02e0fb08-69b7-4886-a08a-4ff5f52edac3',
+        'Situacao': 'SEPARADO',
+      };
+      var consultas = 0;
       socket.respond = (body) {
         final event = (socket.sent.last['event'] as String).split(' ').last;
+        if (event == 'separacao.finalizar.recibo') {
+          consultas++;
+          socket.reply(body, {
+            'Session': body['Session'],
+            'Data': consultas == 1 ? [] : [recibo],
+          });
+          return;
+        }
         final data = switch (event) {
           'separar.consulta' => [documento],
           'carrinho.percurso.select' => [
@@ -194,16 +211,7 @@ void main() {
         'separacao.finalizar.listen',
         {
           'Session': sessao,
-          'Mutation': [
-            {
-              'CodEmpresa': 1,
-              'CodSepararEstoque': 71,
-              'CodCarrinhoPercurso': 10,
-              'CodUsuario': 3,
-              'Operacao': '02e0fb08-69b7-4886-a08a-4ff5f52edac3',
-              'Situacao': 'SEPARADO',
-            },
-          ],
+          'Mutation': [recibo],
         },
       ]);
       await tester.pumpAndSettle();
@@ -212,12 +220,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.expedicaoSituacaoModel, 'SEPARADO');
       expect(separados.leituras, 1);
+      expect(config.recovery.needsRefresh, isTrue);
+      await config.recovery.refresh();
+      expect(consultas, 2);
+      expect(config.recovery.needsRefresh, isFalse);
       avisar('sessao');
       await tester.pumpAndSettle();
-      expect(separados.leituras, 1);
+      expect(separados.leituras, 2);
       avisar('remota');
       await tester.pumpAndSettle();
-      expect(separados.leituras, 2);
+      expect(separados.leituras, 3);
+      expect(consultas, 2);
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
       socket.emitEvent([
         'separar.update.listen',
         {

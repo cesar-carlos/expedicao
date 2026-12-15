@@ -224,6 +224,131 @@ void main() {
         socket.reply(body, {'Session': body['Session'], 'Data': rows});
       };
     });
+    for (final acao in ['salvar', 'cancelar']) {
+      for (final caso in [
+        'aberto',
+        'total',
+        'parcial',
+        'QE',
+        'queda',
+        'queda CP',
+        'antes do commit',
+        'ausente',
+        'duplicado',
+        'percurso',
+        'estado',
+        'autor',
+        'uuid',
+        'avanço OB',
+        'avanço CP',
+      ]) {
+        test('carrinho $acao e fechamento automático: $caso', () async {
+          if (caso.endsWith('CP')) doc['Origem'] = 'CP';
+          final servico = SepararFinalizarService(
+            documento: ExpedicaoSepararConsultaModel.fromJson(doc),
+            percurso: 31,
+            usuario: 7,
+            sessao: 'service-test',
+          );
+          resultado = switch (caso) {
+            'parcial' => 'SEPARADO PARCIAL',
+            'QE' => 'PENDENCIA ESTOQUE',
+            _ => 'SEPARADO',
+          };
+          final valido = <String, dynamic>{
+            'CodEmpresa': 1,
+            'CodSepararEstoque': 71,
+            'CodCarrinhoPercurso': 31,
+            'CodUsuario': 3,
+            'Situacao': resultado,
+            'Operacao': '02e0fb08-69b7-4886-a08a-4ff5f52edac3',
+          };
+          var fotos = 0;
+          final responder = socket.respond!;
+          socket.respond = (body) {
+            if (!body.containsKey('Mutation')) return responder(body);
+            if (caso != 'aberto' && caso != 'antes do commit') {
+              doc['Situacao'] = resultado;
+              etapa = caso.startsWith('avanço') ? 'EM CONFERENCIA' : resultado;
+              if (caso != 'ausente') {
+                recibos.add({
+                  ...valido,
+                  if (caso == 'percurso') 'CodCarrinhoPercurso': 32,
+                  if (caso == 'estado') 'Situacao': 'SEPARADO PARCIAL',
+                  if (caso == 'autor') 'CodUsuario': 0,
+                  if (caso == 'uuid') 'Operacao': 'inválido',
+                });
+              }
+              if (caso == 'duplicado') recibos.add(valido);
+            }
+            if (caso.startsWith('queda') || caso == 'antes do commit') {
+              socket.onclose('transport close');
+              return;
+            }
+            socket.reply(body, {
+              'Mutation': [
+                {'CodEmpresa': 1},
+              ],
+            });
+          };
+          final operacao = servico.acompanharCarrinho(
+            enviar: () async {
+              await config.mutateMapped(
+                eventSuffix: 'separacao.carrinho.$acao',
+                mutation: [
+                  {'CodEmpresa': 1},
+                ],
+                fromJson: (_) => true,
+              );
+            },
+            conferirCarrinho:
+                ({
+                  required bool exigirConfirmacao,
+                  required bool armazenagem,
+                }) async {
+                  expect(exigirConfirmacao, caso != 'antes do commit');
+                  expect(armazenagem, caso.endsWith('CP'));
+                  fotos++;
+                },
+          );
+          if ([
+            'aberto',
+            'total',
+            'parcial',
+            'QE',
+            'avanço OB',
+          ].contains(caso)) {
+            await operacao;
+            expect(fotos, 0);
+          } else {
+            await expectLater(operacao, throwsA(isA<AppError>()));
+            if (caso.startsWith('queda') || caso == 'antes do commit') {
+              socket.onconnect('nova', null);
+            } else {
+              await expectLater(
+                config.recovery.refresh(),
+                throwsA(isA<AppError>()),
+              );
+              expect(config.recovery.needsRefresh, isTrue);
+              recibos = [valido];
+              etapa = resultado;
+            }
+            await config.recovery.refresh();
+            expect(fotos, greaterThan(0));
+            expect(config.recovery.needsRefresh, isFalse);
+          }
+          expect(escritas(), hasLength(1));
+          expect(
+            socket.sent.last['event'],
+            endsWith(' separacao.finalizar.recibo'),
+          );
+          expect(filters(socket.sent.last), {
+            'CodEmpresa': 1,
+            'CodSepararEstoque': 71,
+          });
+        });
+      }
+    }
     test(
       'compara físico e QE por unidade, mesmo quando o total coincide',
       () async {
