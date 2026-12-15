@@ -303,13 +303,21 @@ class SeparacaoController extends GetxController {
         !(stages.single.situacao == ExpedicaoSituacaoModel.separando ||
             stages.single.situacao == ExpedicaoSituacaoModel.emAndamento ||
             stages.single.situacao == ExpedicaoSituacaoModel.emSeparacao);
-    await _fillGridSeparacaoItens();
+    await _fillGridSeparacaoItens(propagarErro: true);
     if (!isClosed) update();
   }
 
   Future<void> _fillGridSeparacaoItens({bool propagarErro = false}) async {
     try {
       final separar = await _separarConsultaServices.separar();
+      if (propagarErro &&
+          (separar == null ||
+              separar.codEmpresa != percursoEstagioConsulta.codEmpresa ||
+              separar.codSepararEstoque != percursoEstagioConsulta.codOrigem)) {
+        throw AppError(
+          'Não foi possível confirmar o documento do carrinho. Atualize a separação.',
+        );
+      }
       final separacaoItens = await _separarConsultaServices.itensSeparacao();
 
       final separacaoItensFiltrados = separacaoItens

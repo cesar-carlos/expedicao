@@ -16,6 +16,8 @@ Revisão estática em 2026-11-13. Sem executar app, API, SQL ou testes reais. Fo
 
 Não há confirmação explícita de revisão humana nem condição adicional de consistência quantitativa nessa liberação. A segunda tentativa passa pela barreira, mas ainda pode ser recusada por regras da tela/serviço. Se uma leitura ou validação lançar erro, a limpeza das pendências não é concluída e a barreira permanece.
 
+Na reconexão do carrinho de separação, o coletor confirma o estágio, a empresa e o documento antes de substituir a grade. Se o documento estiver ausente, a chave divergir ou a consulta dos itens falhar, a grade anterior permanece visível e as gravações ficam bloqueadas. Após a releitura bem-sucedida, o operador precisa revisar os dados e iniciar uma nova ação. O [teste de reconexão](../../test/src/pages/separacao/reconexao_carrinho_test.dart) simula essa sequência.
+
 A reconexão dispara `refresh` em segundo plano; erro é registrado no log e não libera a pendência. Um erro de negócio com conexão mantida, mesmo quando marcado como incerto, não necessariamente dispara recarga imediata: a próxima chamada de `beforeMutation` é um dos pontos que a provoca.
 
 ## O que é recarregado
