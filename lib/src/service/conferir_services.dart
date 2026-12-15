@@ -1,5 +1,7 @@
 import 'socket_mutation_action.dart';
 
+import 'package:app_expedicao/src/repository/expedicao_conferir_item/conferir_item_repository.dart';
+
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_model.dart';
 import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/carrinho_percurso_repository.dart';
@@ -72,7 +74,15 @@ class ConferirServices {
   Future<ExpedicaoCarrinhoPercursoModel?> percursoUnico({int? esperado}) async {
     final repo = CarrinhoPercursoRepository();
     final candidatos = <ExpedicaoCarrinhoPercursoModel>[];
-    // O percurso pode vir da separação ou ter sido criado na conferência.
+    final herdado = conferir.origem == ExpedicaoOrigemModel.separacao;
+    if (herdado &&
+        (conferir.codEmpresa <= 0 ||
+            conferir.codOrigem <= 0 ||
+            conferir.codConferir <= 0 ||
+            (esperado != null && esperado <= 0))) {
+      throw AppError('Vínculo inválido entre conferência e separação.');
+    }
+    // Um cabeçalho CO concorrente também torna o vínculo ambíguo.
     for (final (tipo, codigo) in {
       (conferir.origem, conferir.codOrigem),
       (origem, conferir.codConferir),
@@ -107,6 +117,29 @@ class ConferirServices {
         atual?.codCarrinhoPercurso != esperado) {
       throw AppError('O percurso original da conferência não foi confirmado.');
     }
+    if (herdado) {
+      if (atual == null || atual.origem != ExpedicaoOrigemModel.separacao) {
+        throw AppError('Não foi encontrado o percurso original da separação.');
+      }
+      // A consulta do documento traz o percurso de apenas um item (TOP 1).
+      final itens = await ConferirItemRepository().select(
+        QueryBuilder()
+            .equals('CodEmpresa', conferir.codEmpresa)
+            .equals('CodConferir', conferir.codConferir)
+            .allRows(),
+      );
+      if (itens.isEmpty ||
+          itens.any(
+            (i) =>
+                i.codEmpresa != conferir.codEmpresa ||
+                i.codConferir != conferir.codConferir ||
+                i.codCarrinhoPercurso != atual.codCarrinhoPercurso,
+          )) {
+        throw AppError(
+          'Os itens da conferência não confirmam um único percurso da separação.',
+        );
+      }
+    }
     return atual;
   }
 
@@ -121,6 +154,17 @@ class ConferirServices {
   Future<ExpedicaoCarrinhoPercursoModel> _atualizarPercurso(
     ExpedicaoCarrinhoPercursoModel atual,
   ) async {
+    if (conferir.origem == ExpedicaoOrigemModel.separacao &&
+        !const {
+          ExpedicaoSituacaoModel.separado,
+          ExpedicaoSituacaoModel.separadoParcial,
+          ExpedicaoSituacaoModel.emPausa,
+          ExpedicaoSituacaoModel.emConverencia,
+        }.contains(atual.situacao)) {
+      throw AppError(
+        'O percurso da separação não permite iniciar a conferência.',
+      );
+    }
     final resposta = await CarrinhoPercursoRepository().update(
       atual.copyWith(situacao: ExpedicaoSituacaoModel.emConverencia),
     );

@@ -64,10 +64,32 @@ void main() {
   });
   tearDown(() => Get.reset());
 
-  void rotas(List<Map<String, Object>> se, List<Map<String, Object>> co) {
+  const demanda = {
+    'CodEmpresa': 1,
+    'CodConferir': 10,
+    'Item': '00001',
+    'CodCarrinhoPercurso': 100,
+    'ItemCarrinhoPercurso': '00005',
+    'CodProduto': 1,
+    'CodUnidadeMedida': 'UN',
+    'Quantidade': '1.0000',
+    'QuantidadeConferida': '0.0000',
+  };
+  void rotas(
+    List<Map<String, Object>> se,
+    List<Map<String, Object>> co, {
+    List<Map<String, Object>> itens = const [demanda],
+    List<Map<String, Object>>? aposUpdate,
+  }) {
+    var atualizado = false;
     socket.respond = (body) {
       if (body.containsKey('Mutation')) {
+        atualizado = true;
         socket.reply(body, {'Mutation': body['Mutation']});
+        return;
+      }
+      if (socket.sent.last['event'] == 'inicial conferir.item.select') {
+        socket.reply(body, {'Data': atualizado ? aposUpdate ?? itens : itens});
         return;
       }
       final origem = (body['Where'] as List).singleWhere(
@@ -119,17 +141,75 @@ void main() {
     expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
   });
 
+  test('não cria percurso nem aceita cabeçalho CO para origem SE', () async {
+    rotas([], [
+      {...percurso, 'Origem': 'CO', 'CodOrigem': 10},
+    ]);
+    await expectLater(
+      servico.iniciar(percursoEsperado: 100),
+      throwsA(isA<AppError>()),
+    );
+    rotas([], []);
+    await expectLater(servico.iniciar(), throwsA(isA<AppError>()));
+    rotas([percurso], []);
+    await expectLater(
+      servico.iniciar(percursoEsperado: 0),
+      throwsA(isA<AppError>()),
+    );
+    expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+  });
+
   test(
-    'aceita percurso único herdado e percurso próprio da conferência',
+    'recusa demanda vazia, de outro documento ou de vários percursos',
     () async {
-      rotas([percurso], []);
-      expect((await servico.percursoUnico(esperado: 100))?.origem, 'SE');
-      rotas([], [
-        {...percurso, 'Origem': 'CO', 'CodOrigem': 10},
-      ]);
-      expect((await servico.percursoUnico(esperado: 100))?.origem, 'CO');
-      rotas([], []);
-      expect(await servico.percursoUnico(), isNull);
+      for (final itens in <List<Map<String, Object>>>[
+        [],
+        [
+          {...demanda, 'CodEmpresa': 2},
+        ],
+        [
+          {...demanda, 'CodConferir': 11},
+        ],
+        [
+          demanda,
+          {...demanda, 'Item': '00002', 'CodCarrinhoPercurso': 101},
+        ],
+      ]) {
+        rotas([percurso], [], itens: itens);
+        await expectLater(
+          servico.iniciar(percursoEsperado: 100),
+          throwsA(isA<AppError>()),
+        );
+      }
+      rotas([
+        {...percurso, 'Situacao': 'EM SEPARACAO'},
+      ], []);
+      await expectLater(
+        servico.iniciar(percursoEsperado: 100),
+        throwsA(isA<AppError>()),
+      );
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+    },
+  );
+
+  test(
+    'mudança após atualizar percurso impede gravação do documento',
+    () async {
+      rotas(
+        [percurso],
+        [],
+        aposUpdate: [
+          {...demanda, 'CodCarrinhoPercurso': 101},
+        ],
+      );
+      await expectLater(
+        servico.iniciar(percursoEsperado: 100),
+        throwsA(isA<AppError>()),
+      );
+      expect(
+        socket.sent.where((e) => e.containsKey('Mutation')).single['event'],
+        'inicial carrinho.percurso.update',
+      );
     },
   );
 
@@ -145,6 +225,8 @@ void main() {
         'inicial carrinho.percurso.update',
         'inicial conferir.update',
       ]);
+      expect(escritas.first['Mutation']['Origem'], 'SE');
+      expect(escritas.first['Mutation']['CodOrigem'], 71);
       expect(escritas.first['Mutation']['CodCarrinhoPercurso'], 100);
       expect(
         socket.sent.where(
@@ -195,6 +277,13 @@ void main() {
       final item = servidor.makeRow(1, quantidade, 'inicial');
       final rows = switch (canal) {
         'carrinho.percurso.estagio.select' => etapas,
+        'carrinho.percurso.select' =>
+          (body['Where'] as List).any(
+                (e) => e['key'] == 'Origem' && e['value'] == 'SE',
+              )
+              ? [percurso]
+              : [],
+        'conferir.item.select' => [demanda],
         'conferir.item.consulta' => [
           {
             ...item,
@@ -232,6 +321,8 @@ void main() {
     final recovery = config.recovery;
     for (final canal in [
       'conferencia.item.consulta',
+      'conferir.item.select',
+      'carrinho.percurso.select',
       'conferir.item.unidade.medida.consulta',
       'conferir.item.consulta',
     ]) {

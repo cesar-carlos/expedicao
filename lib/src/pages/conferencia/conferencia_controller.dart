@@ -1,3 +1,6 @@
+import 'package:app_expedicao/src/model/expedicao_conferir_model.dart';
+import 'package:app_expedicao/src/service/conferir_services.dart';
+
 import 'dart:async';
 
 import 'package:app_expedicao/src/app/app_error.dart';
@@ -308,6 +311,17 @@ class ConferenciaController extends GetxController {
       );
     }
     final situacao = stages.single.situacao;
+    if (documento.origem == ExpedicaoOrigemModel.separacao) {
+      final percurso = await ConferirServices(
+        ExpedicaoConferirModel.fromConsulta(documento),
+      ).percursoUnico(esperado: alvo.codCarrinhoPercurso);
+      if (isClosed) return;
+      if (documento.codCarrinhoPercurso != alvo.codCarrinhoPercurso ||
+          (documento.situacao == ExpedicaoSituacaoModel.emConverencia &&
+              percurso?.situacao != ExpedicaoSituacaoModel.emConverencia)) {
+        throw AppError('Percurso incompatível com a conferência do carrinho.');
+      }
+    }
     final servico = _conferirConsultasServices;
     final conferir = await servico.itensConferir(codCarrinho: alvo.codCarrinho);
     final unidades = await servico.itensConferirUnidades();
@@ -315,7 +329,12 @@ class ConferenciaController extends GetxController {
       codCarrinho: alvo.codCarrinho,
     );
     if (isClosed) return;
-    if (conferir.any(
+    if ((documento.origem == ExpedicaoOrigemModel.separacao &&
+            (conferir.isEmpty ||
+                conferir.any(
+                  (i) => i.codCarrinhoPercurso != alvo.codCarrinhoPercurso,
+                ))) ||
+        conferir.any(
           (i) =>
               i.codEmpresa != alvo.codEmpresa ||
               i.codConferir != alvo.codOrigem ||
