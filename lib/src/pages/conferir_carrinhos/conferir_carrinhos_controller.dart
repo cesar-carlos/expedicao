@@ -136,7 +136,11 @@ class ConferirCarrinhosController extends GetxController {
 
           if (codEmpresa != _processoExecutavel.codEmpresa ||
               codConferir != _processoExecutavel.codOrigem ||
-              situacao == null) {
+              situacao == null ||
+              ExpedicaoSituacaoModel.retrocedeConferencia(
+                _expedicaoSituacao,
+                situacao,
+              )) {
             continue;
           }
 

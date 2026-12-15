@@ -1,3 +1,4 @@
+import '../../repository/expedicao_conferir/finalizacao_conferencia_repository.dart';
 import '../../repository/expedicao_conferir/salvamento_conferencia_repository.dart';
 import '../conferencia/conferencia_controller.dart';
 
@@ -142,6 +143,7 @@ class ConferirController extends GetxController {
         codEmpresa: _processoExecutavel.codEmpresa,
         codDocumento: _processoExecutavel.codOrigem,
         conferencia: true,
+        fecharConferencia: _conferirConsulta.situacao == 'CONFERIDO',
         percursoConferencia: _conferirConsulta.codCarrinhoPercurso,
       );
     }
@@ -150,9 +152,10 @@ class ConferirController extends GetxController {
       this,
       validarCarrinhos,
     );
+    _liteners();
     formFocusNode.requestFocus();
     try {
-      await Future.wait([_fillCarrinhoConferir(), _fillCarrinhoPercurso()]);
+      await _reloadAfterConnection();
       await validarCarrinhos();
     } catch (erro) {
       if (isClosed) return;
@@ -160,7 +163,6 @@ class ConferirController extends GetxController {
       await MessageDialogView.showError(context: Get.context!, error: erro);
     }
     if (isClosed) return;
-    _liteners();
     super.onReady();
   }
 
@@ -259,12 +261,12 @@ class ConferirController extends GetxController {
                 _conferirConsulta.codCarrinhoPercurso)) {
       throw AppError('Documento de conferência não encontrado. Reabra a tela.');
     }
+    await _fillCarrinhoPercurso(documento);
+    if (isClosed) return;
     _conferirConsulta = documento;
     Get.find<ExpedicaoConferirConsultaModel>().situacao = documento.situacao;
     aplicarSituacao(documento.situacao);
     await _fillCarrinhoConferir();
-    if (isClosed) return;
-    await _fillCarrinhoPercurso();
     if (isClosed) return;
     await _conferidoCarrinhosController.reloadFromServer();
   }
@@ -278,18 +280,16 @@ class ConferirController extends GetxController {
     _conferirCarrinhosController.update();
   }
 
-  Future<void> _fillCarrinhoPercurso() async {
+  Future<void> _fillCarrinhoPercurso(
+    ExpedicaoConferirConsultaModel documento,
+  ) async {
     final esperado =
-        _carrinhoPercurso?.codCarrinhoPercurso ??
-        _conferirConsulta.codCarrinhoPercurso;
+        _carrinhoPercurso?.codCarrinhoPercurso ?? documento.codCarrinhoPercurso;
     final atual = await ConferirServices(
-      ExpedicaoConferirModel.fromConsulta(_conferirConsulta),
+      ExpedicaoConferirModel.fromConsulta(documento),
     ).percursoUnico(esperado: esperado);
     if (isClosed) return;
-    if (_conferirConsulta.situacao == ExpedicaoSituacaoModel.emConverencia &&
-        atual?.situacao != ExpedicaoSituacaoModel.emConverencia) {
-      throw AppError('Não foi possível confirmar um percurso em conferência.');
-    }
+    ConferirFinalizarService.validarPar(documento.situacao, atual?.situacao);
     _carrinhoPercurso = atual;
   }
 
@@ -458,6 +458,7 @@ class ConferirController extends GetxController {
       !ExpedicaoSituacaoModel.bloqueiaObservacao(_expedicaoSituacao);
 
   Future<void> btnAdicionarObservacao() async {
+    if (_processando) return;
     if (!podeEditarObservacao) {
       await MessageDialogView.show(
         context: Get.context!,
@@ -468,7 +469,13 @@ class ConferirController extends GetxController {
     }
 
     final currentConferir = await _conferirConsultaServices.conferir();
-    if (currentConferir == null) return;
+    if (currentConferir == null || isClosed) return;
+    if (currentConferir.situacao != _expedicaoSituacao ||
+        currentConferir.codCarrinhoPercurso !=
+            _conferirConsulta.codCarrinhoPercurso) {
+      await _atualizarPorEvento();
+      return;
+    }
 
     _conferirConsulta = _conferirConsulta.copyWith(
       historico: currentConferir.historico,
@@ -484,14 +491,26 @@ class ConferirController extends GetxController {
       ),
     );
 
-    if (result != null) {
+    if (result != null && !isClosed && podeEditarObservacao && !_processando) {
       _conferirConsulta = _conferirConsulta.copyWith(
         historico: result.historico,
         observacao: result.observacao,
       );
 
       final separar = ExpedicaoConferirModel.fromConsulta(_conferirConsulta);
-      ConferirServices.atualizar(separar);
+      try {
+        await ConferirServices.atualizar(separar);
+      } catch (erro) {
+        if (!isClosed) {
+          await _atualizarPorEvento();
+          if (!isClosed) {
+            await MessageDialogView.showError(
+              context: Get.context!,
+              error: erro,
+            );
+          }
+        }
+      }
     }
   }
 
@@ -568,85 +587,73 @@ class ConferirController extends GetxController {
   }
 
   Future<void> btnFinalizarConferencia() async {
-    final isComplete = await _conferirConsultaServices.isComplete();
-    final existsOpenCart = await _conferirConsultaServices.existsOpenCart();
-
-    final notValidFinalize = [
-      ExpedicaoSituacaoModel.conferido,
-      ExpedicaoSituacaoModel.cancelada,
-      ExpedicaoSituacaoModel.embalando,
-      ExpedicaoSituacaoModel.embalado,
-      ExpedicaoSituacaoModel.emEntrega,
-      ExpedicaoSituacaoModel.entregue,
-    ].contains(_expedicaoSituacao);
-
-    if (notValidFinalize) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: '$_expedicaoSituacao!',
-        detail: 'Conferencia $_expedicaoSituacao, não é possível finalizar.',
-      );
-
-      return;
-    }
-
-    if (!isComplete) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Conferencia não finalizada!',
-        detail: 'Conferencia não finalizada, existem itens não separados.',
-      );
-
-      return;
-    }
-
-    if (existsOpenCart) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Conferencia não finalizada!',
-        detail: 'Conferencia não finalizada, existem carrinhos em aberto.',
-      );
-
-      return;
-    }
-
-    final bool? confirmationFinish = await ConfirmationDialogView.show(
-      context: Get.context!,
-      message: 'Deseja realmente finalizar?',
-      detail: 'Não será possível adicionar ou alterar mais os carrinhos.',
-    );
-
-    if (confirmationFinish != null && confirmationFinish) {
-      _processando = true;
-      try {
-        await finalizarConferencia();
-      } finally {
-        _processando = false;
+    if (_processando || _conferidoCarrinhosController.processando) return;
+    _processando = true;
+    try {
+      final socket = Get.find<AppSocketConfig>();
+      await socket.recovery.beforeMutation();
+      if (isClosed) return;
+      final doc = _conferirConsulta;
+      final processo = _processoExecutavel;
+      if (processo.origem != 'CO' ||
+          doc.origem != 'SE' ||
+          processo.codEmpresa != doc.codEmpresa ||
+          processo.codOrigem != doc.codConferir ||
+          !ConferirFinalizarService.abertos.contains(doc.situacao) ||
+          doc.codCarrinhoPercurso != _carrinhoPercurso?.codCarrinhoPercurso) {
+        throw AppError(
+          'Confira o documento e o percurso. A conferência precisa estar em andamento.',
+        );
       }
-    }
-
-    await Future.delayed(Duration(milliseconds: 500));
-
-    final bool? confirmationCloseForm = await ConfirmationDialogView.show(
-      context: Get.context!,
-      message: 'Fechar formulario?',
-      detail: 'Deseja fechar o formulario de conferencia?',
-    );
-
-    if (confirmationCloseForm != null && confirmationCloseForm) {
-      await AppEncerrar.agora();
+      final servico = ConferirFinalizarService(
+        codSepararEstoque: doc.codOrigem,
+        codCarrinhoPercurso: doc.codCarrinhoPercurso,
+        codEmpresa: doc.codEmpresa,
+        codConferir: doc.codConferir,
+        codUsuario: processo.codUsuario,
+        sessao: socket.sessionId ?? '',
+      );
+      if (!await _conferirConsultaServices.isComplete()) {
+        throw AppError('Ainda há itens pendentes de conferência.');
+      }
+      if (await _conferirConsultaServices.existsOpenCart()) {
+        throw AppError(
+          'Finalize os carrinhos em aberto antes de concluir a conferência.',
+        );
+      }
+      if (isClosed) return;
+      final confirmar = await ConfirmationDialogView.show(
+        context: Get.context!,
+        message: 'Finalizar a conferência ${doc.codConferir}?',
+        detail: 'Após a finalização, os carrinhos não poderão ser alterados.',
+      );
+      if (confirmar != true || isClosed) return;
+      await servico.execute(atualizarTelas: _atualizarFinalizacao);
+      if (isClosed) return;
+      final fechar = await ConfirmationDialogView.show(
+        context: Get.context!,
+        message: 'Conferência finalizada',
+        detail: 'Deseja fechar o formulário de conferência?',
+      );
+      if (fechar == true && !isClosed) await AppEncerrar.agora();
+    } catch (erro) {
+      if (!isClosed) {
+        await MessageDialogView.showError(context: Get.context!, error: erro);
+      }
+    } finally {
+      _processando = false;
     }
   }
 
-  Future<void> finalizarConferencia() async {
-    await ConferirFinalizarService(
-      codSepararEstoque: _conferirConsulta.codOrigem,
-      codCarrinhoPercurso: _conferirConsulta.codCarrinhoPercurso,
-      codEmpresa: _conferirConsulta.codEmpresa,
-      codConferir: _conferirConsulta.codConferir,
-    ).execute();
-
-    aplicarSituacao(ExpedicaoSituacaoModel.conferido);
+  Future<void> _atualizarFinalizacao() async {
+    await atualizarSalvamento();
+    if (!isClosed &&
+        (_conferirConsulta.situacao != 'CONFERIDO' ||
+            !ConferirFinalizarService.percursoConcluido.contains(
+              _carrinhoPercurso?.situacao,
+            ))) {
+      throw AppError('[50092] Atualize a conferência e confira o percurso.');
+    }
   }
 
   void _liteners() {
@@ -665,7 +672,11 @@ class ConferirController extends GetxController {
 
           if (codEmpresa != _conferirConsulta.codEmpresa ||
               codConferir != _conferirConsulta.codConferir ||
-              situacao == null) {
+              situacao == null ||
+              ExpedicaoSituacaoModel.retrocedeConferencia(
+                _expedicaoSituacao,
+                situacao,
+              )) {
             continue;
           }
 
@@ -673,6 +684,40 @@ class ConferirController extends GetxController {
         }
       },
     );
+
+    final finalizacao = RepositoryEventListenerModel(
+      id: uuid.v4(),
+      event: Event.update,
+      allEvent: true,
+      callback: (data) async {
+        if (isClosed) return;
+        final socket = Get.find<AppSocketConfig>();
+        // Durante o envio a origem relê pelo recibo. Um aviso que chega
+        // depois de um timeout ainda precisa atualizar a tela aberta.
+        if (data.session == socket.sessionId &&
+            (_expedicaoSituacao == 'CONFERIDO' ||
+                (_processando && !socket.recovery.blocksMutation))) {
+          return;
+        }
+        if (!data.mutation.any(
+          (m) =>
+              m['CodEmpresa'] == _processoExecutavel.codEmpresa &&
+              m['CodConferir'] == _processoExecutavel.codOrigem,
+        )) {
+          return;
+        }
+        try {
+          await _atualizarFinalizacao();
+        } catch (erro) {
+          if (!isClosed) {
+            Get.find<AppSocketConfig>().recovery.invalidate();
+            AppSocketListenLog.error('conferencia.finalizar.listen', erro);
+          }
+        }
+      },
+    );
+    FinalizacaoConferenciaEventRepository.instancia.addListener(finalizacao);
+    _pageListerner.add(finalizacao);
 
     final salvamento = RepositoryEventListenerModel(
       id: uuid.v4(),
@@ -746,6 +791,9 @@ class ConferirController extends GetxController {
       _pageListerner,
     );
     SalvamentoConferenciaEventRepository.instancia.removeListeners(
+      _pageListerner,
+    );
+    FinalizacaoConferenciaEventRepository.instancia.removeListeners(
       _pageListerner,
     );
     conferirEvent.removeListeners(_pageListerner);

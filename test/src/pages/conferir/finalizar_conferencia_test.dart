@@ -1,0 +1,188 @@
+import 'package:app_expedicao/src/app/app_socket_config.dart';
+import 'package:app_expedicao/src/app/app_event_state.dart';
+import 'package:app_expedicao/src/model/expedicao_conferir_consulta_model.dart';
+import 'package:app_expedicao/src/model/processo_executavel_model.dart';
+import 'package:app_expedicao/src/pages/conferir/conferir_controller.dart';
+import 'package:app_expedicao/src/pages/conferir_carrinhos/conferir_carrinhos_controller.dart';
+import 'package:app_expedicao/src/pages/conferido_carrinhos/conferido_carrinhos_controller.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+
+import '../../app/app_socket_recovery_test.dart' show MemorySocket;
+
+class _Pendentes extends GetxController implements ConferirCarrinhosController {
+  String? ultimaSituacao;
+  @override
+  void aplicarSituacao(String situacao) => ultimaSituacao = situacao;
+  @override
+  void replaceCarrinhos(List<dynamic> models) {}
+  @override
+  Future<void> onInit() async {
+    super.onInit();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Conferidos extends GetxController
+    implements ConferidoCarrinhosController {
+  @override
+  bool get processando => false;
+  int leituras = 0;
+  @override
+  Future<void> reloadFromServer() async {
+    leituras++;
+  }
+
+  @override
+  Future<void> onInit() async {
+    super.onInit();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  tearDown(() => Get.reset());
+  testWidgets(
+    'F12 duplo abre uma confirmação, Esc desiste e fechamento remoto atualiza as grades',
+    (tester) async {
+      Get.testMode = true;
+      final socket = MemorySocket();
+      final config = AppSocketConfig(socketFactory: (_, _) => socket)
+        ..initSocket();
+      Get.put(config);
+      socket.onconnect('sessao', null);
+      Get.put(AppEventState());
+      Get.put(
+        ProcessoExecutavelModel.empty()
+          ..codUsuario = 7
+          ..codEmpresa = 1
+          ..codOrigem = 71
+          ..origem = 'CO',
+      );
+      final documento = {
+        'CodEmpresa': 1,
+        'CodConferir': 71,
+        'CodOrigem': 2,
+        'Origem': 'SE',
+        'CodCarrinhoPercurso': 10,
+        'Situacao': 'EM CONFERENCIA',
+        'DataLancamento': '2026-11-13',
+        'HoraLancamento': '09:00:00',
+        'TipoEntidade': 'C',
+        'CodEntidade': 1,
+        'NomeEntidade': 'Cliente',
+        'CodPrioridade': 1,
+        'NomePrioridade': 'Normal',
+      };
+      Get.put(ExpedicaoConferirConsultaModel.fromJson(documento));
+      final pendentes = _Pendentes();
+      final conferidos = _Conferidos();
+      Get.put<ConferirCarrinhosController>(pendentes);
+      Get.put<ConferidoCarrinhosController>(conferidos);
+      socket.respond = (body) {
+        final event = (socket.sent.last['event'] as String).split(' ').last;
+        final data = switch (event) {
+          'conferir.consulta' => [documento],
+          'carrinho.percurso.select' => [
+            if ((body['Where'] as List).any((e) => e['value'] == 'SE'))
+              {
+                'CodEmpresa': 1,
+                'CodCarrinhoPercurso': 10,
+                'Origem': 'SE',
+                'CodOrigem': 2,
+                'Situacao': documento['Situacao'],
+                'DataInicio': '2026-11-13',
+                'HoraInicio': '09:00:00',
+              },
+          ],
+          'conferir.item.select' => [
+            {
+              'CodEmpresa': 1,
+              'CodConferir': 71,
+              'Item': '00001',
+              'CodCarrinhoPercurso': 10,
+              'ItemCarrinhoPercurso': '00002',
+              'CodProduto': 42,
+              'CodUnidadeMedida': 'UN',
+              'Quantidade': '1',
+              'QuantidadeConferida': '1',
+            },
+          ],
+          'carrinho.conferir.consulta' ||
+          'carrinho.percurso.estagio.consulta' ||
+          'carrinho.percurso.estagio.select' ||
+          'conferencia.item.select' ||
+          'carrinho.percurso.agrupamento.select' => [],
+          _ => throw StateError(event),
+        };
+        socket.reply(body, {'Data': data});
+      };
+      await tester.pumpWidget(
+        GetMaterialApp(
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: const Scaffold(body: Text('Conferência')),
+        ),
+      );
+      final controller = Get.put(ConferirController());
+      await tester.pumpAndSettle();
+      expect(conferidos.leituras, 1);
+      final primeira = controller.btnFinalizarConferencia();
+      await controller.btnFinalizarConferencia();
+      await tester.pumpAndSettle();
+      expect(find.text('Finalizar a conferência 71?'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await primeira;
+      expect(find.byType(Dialog), findsNothing);
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+      documento['Situacao'] = 'CONFERIDO';
+      void avisar(String sessao) => socket.emitEvent([
+        'conferencia.finalizar.listen',
+        {
+          'Session': sessao,
+          'Mutation': [
+            {
+              'CodEmpresa': 1,
+              'CodConferir': 71,
+              'CodCarrinhoPercurso': 10,
+              'CodSepararEstoque': 2,
+              'CodUsuario': 3,
+              'Operacao': '02e0fb08-69b7-4886-a08a-4ff5f52edac3',
+              'Situacao': 'CONFERIDO',
+            },
+          ],
+        },
+      ]);
+      await tester.pumpAndSettle();
+      config.recovery.mutationUncertain();
+      avisar('sessao');
+      await tester.pumpAndSettle();
+      expect(pendentes.ultimaSituacao, 'CONFERIDO');
+      expect(conferidos.leituras, 2);
+      avisar('sessao');
+      await tester.pumpAndSettle();
+      expect(conferidos.leituras, 2);
+      avisar('remota');
+      await tester.pumpAndSettle();
+      expect(conferidos.leituras, 3);
+      socket.emitEvent([
+        'conferir.update.listen',
+        {
+          'Session': 'remota',
+          'Mutation': [
+            {'CodEmpresa': 1, 'CodConferir': 71, 'Situacao': 'EM ANDAMENTO'},
+          ],
+        },
+      ]);
+      await tester.pumpAndSettle();
+      expect(controller.expedicaoSituacaoModel, 'CONFERIDO');
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

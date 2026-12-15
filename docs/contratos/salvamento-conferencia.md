@@ -17,6 +17,6 @@ Não há reenvio automático nem alternativa por CRUD. Após conflito, timeout o
 
 Ao abrir ou reconectar, o coletor também verifica o histórico, o cadastro, o percurso, os vínculos e a situação das leituras. CO em `CONFERIDO` ou `AGRUPADO` exige data de finalização e pelo menos uma leitura ativa, todas FN. Leituras CA não contam. Uma leitura ativa sem estágio, um estado parcial antigo ou cadastro incompatível exigem revisão no servidor. Registre empresa, documento, carrinho, percurso e item do CO para diagnóstico. Não exclua leituras nem altere o cadastro manualmente para liberar a grade.
 
-Antes do F12 do documento, o desktop repete as verificações e rejeita estágios abertos ou ausentes. O desktop envia apenas `conferir.update` com `Situacao` igual a `CONFERIDO`. O servidor confere as leituras FN e as quantidades por carrinho, produto e unidade. Documento e percurso SE fecham na mesma transação. O desktop relê os dois antes de indicar sucesso. Se perder a resposta, exige que ambos permaneçam abertos ou ambos estejam fechados. Não envia `carrinho.percurso.update` complementar.
+O [F12 do documento](./finalizacao-conferencia.md) usa `conferencia.finalizar` e consulta o recibo persistente em caso de resposta perdida.
 
 [Testes de salvamento e reconexão](../../test/src/service/salvamento_conferencia_test.dart) · [Validação dos estágios](../../test/src/service/carrinho_recovery_validation_test.dart)

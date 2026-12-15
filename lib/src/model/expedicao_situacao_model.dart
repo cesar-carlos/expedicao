@@ -30,6 +30,11 @@ abstract class ExpedicaoSituacaoModel {
         fechadaComFalta(situacao);
   }
 
+  // Um aviso da edição de observações pode chegar depois do F12.
+  static bool retrocedeConferencia(String atual, String recebida) =>
+      atual == conferido &&
+      const {aguardando, emPausa, emAndamento, emConverencia}.contains(recebida);
+
   static bool bloqueiaObservacao(String situacao) {
     return situacao == separado ||
         situacao == conferido ||

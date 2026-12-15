@@ -1046,6 +1046,13 @@ class ConferenciaController extends GetxController {
             continue;
           }
 
+          if (Get.isRegistered<ExpedicaoConferirConsultaModel>() &&
+              ExpedicaoSituacaoModel.retrocedeConferencia(
+                Get.find<ExpedicaoConferirConsultaModel>().situacao,
+                situacao,
+              )) {
+            continue;
+          }
           _aplicarSituacaoDocumento(situacao);
 
           if (situacao == ExpedicaoSituacaoModel.cancelada ||

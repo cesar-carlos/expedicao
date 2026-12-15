@@ -71,6 +71,7 @@ Não escutar `separar.item.update.listen`. O picking usa `separar.item.consulta.
 
 | Canal | Controller | Evento | `allEvent` | O que faz |
 | --- | --- | --- | --- | --- |
+| `conferencia.finalizar.listen` | `ConferirController` | update | `true` | [F12](./finalizacao-conferencia.md) relê documento, percurso, grades e modais após commit. A origem trata avisos tardios após timeout. |
 | `conferir.update.listen` | `ConferirController`, `ConferirCarrinhosController`, `ConferenciaController` | update | `true` | `aplicarSituacao`. A faixa é `ConferirCarrinhosController`. |
 | `conferir.item.update.listen` | `ConferenciaController` | update | `false` | Quantidade a conferir. O bip / conferir tudo já somou. |
 | `conferencia.carrinho.agrupar.listen` e `conferencia.carrinho.desagrupar.listen` | `ConferirController` | update | `false` | Recarrega a conferência, as grades e o destino do modal aberto. A própria sessão usa o recibo. |

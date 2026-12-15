@@ -1,3 +1,4 @@
+import 'package:app_expedicao/src/repository/expedicao_conferir/finalizacao_conferencia_repository.dart';
 import 'package:app_expedicao/src/service/conferencia_finalizar_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app_expedicao/src/service/usuario_service.dart';
@@ -51,6 +52,9 @@ void main() {
   late void Function(Map<String, dynamic>)? alterar;
   late bool recusar;
   late bool documentoFechado;
+  late bool parcial;
+  late bool semResposta;
+  late List<Map<String, dynamic>> recibos;
   late bool percursoFechado;
   setUp(() {
     Get.testMode = true;
@@ -72,6 +76,9 @@ void main() {
     gravar = true;
     recusar = false;
     documentoFechado = false;
+    parcial = false;
+    semResposta = false;
+    recibos = [];
     percursoFechado = false;
     autor = 7;
     cadastro = null;
@@ -82,15 +89,25 @@ void main() {
     });
     socket.respond = (body) {
       final event = (socket.sent.last['event'] as String).split(' ').last;
-      if (event == 'conferir.update') {
-        documentoFechado = true;
-        percursoFechado = gravar;
+      if (event == 'conferencia.finalizar.recibo') {
+        socket.reply(body, {'Session': body['Session'], 'Data': recibos});
+        return;
+      }
+      if (event == 'conferencia.finalizar' && !recusar) {
+        documentoFechado = gravar;
+        percursoFechado = gravar && !parcial;
+        final recibo = Map<String, dynamic>.from(body['Mutation'].single)
+          ..['Situacao'] = 'CONFERIDO';
+        if (gravar) recibos.add({...recibo});
+        if (semResposta) return;
         if (queda) {
           socket.onclose('transport close');
           return;
         }
+        alterar?.call(recibo);
         socket.reply(body, {
-          'Mutation': [body['Mutation']],
+          'Session': body['Session'],
+          'Mutation': [recibo],
         });
         return;
       }
@@ -592,37 +609,221 @@ void main() {
     repo.removeListeners([listener]);
     expect(telas, 2);
   });
-  for (final caso in ['normal', 'queda', 'parcial', 'pendente']) {
-    test('F12 documento e percurso em uma gravação, $caso', () async {
+  group('F12 do documento', () {
+    setUp(() {
       fechado = true;
-      queda = caso == 'queda';
-      gravar = caso != 'parcial';
-      if (caso == 'pendente') linhas[0] = leitura;
-      final envio = ConferirFinalizarService(
-        codEmpresa: 1,
-        codConferir: 71,
-        codSepararEstoque: 2,
-        codCarrinhoPercurso: 10,
-      ).execute();
-      if (caso == 'normal') {
-        await envio;
-      } else {
-        await expectLater(envio, throwsA(isA<AppError>()));
-      }
-      if (caso == 'pendente') {
+    });
+    Future<void> finalizar({
+      int usuario = 7,
+      String sessao = 'operador',
+      bool falhaTela = false,
+    }) =>
+        ConferirFinalizarService(
+          codEmpresa: 1,
+          codConferir: 71,
+          codSepararEstoque: 2,
+          codCarrinhoPercurso: 10,
+          codUsuario: usuario,
+          sessao: sessao,
+        ).execute(
+          atualizarTelas: () async {
+            if (falhaTela) throw AppError('Falha na grade');
+            telas++;
+          },
+        );
+    testWidgets('timeout com socket conectado reconcilia sem reenviar', (
+      tester,
+    ) async {
+      semResposta = true;
+      final resultado = expectLater(finalizar(), throwsA(isA<AppError>()));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 31));
+      await resultado;
+      expect(escritas(), hasLength(1));
+      expect(
+        socket.sent.last['event'],
+        'operador conferencia.finalizar.recibo',
+      );
+      expect(config.recovery.needsRefresh, isFalse);
+      expect(config.recovery.blocksMutation, isTrue);
+      expect(telas, 0);
+    });
+    test('comando único com identidade completa e sem CRUD', () async {
+      final envio = finalizar();
+      await expectLater(finalizar(), throwsA(isA<AppError>()));
+      await envio;
+      final pedido = escritas().single;
+      expect(pedido['event'], 'operador conferencia.finalizar');
+      expect(pedido['Mutation'], [
+        {
+          'CodEmpresa': 1,
+          'CodConferir': 71,
+          'CodSepararEstoque': 2,
+          'CodCarrinhoPercurso': 10,
+          'CodUsuario': 7,
+          'Operacao': matches(
+            r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+          ),
+        },
+      ]);
+      expect(telas, 1);
+      expect(config.recovery.blocksMutation, isFalse);
+    });
+    for (final caso in [
+      'pendente',
+      'outra sessão',
+      'usuário inválido',
+      'já finalizado',
+    ]) {
+      test('não envia com $caso', () async {
+        if (caso == 'pendente') linhas[0] = leitura;
+        if (caso == 'já finalizado') documentoFechado = percursoFechado = true;
+        await expectLater(
+          finalizar(
+            usuario: caso == 'usuário inválido' ? 0 : 7,
+            sessao: caso == 'outra sessão' ? 'antiga' : 'operador',
+          ),
+          throwsA(isA<AppError>()),
+        );
         expect(escritas(), isEmpty);
-        return;
-      }
-      expect(escritas().single['event'], endsWith(' conferir.update'));
-      if (queda) socket.onconnect('nova', null);
-      if (caso == 'parcial') {
-        await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+      });
+    }
+    for (final caso in [
+      'sem commit',
+      'com commit',
+      'outro operador',
+      'recibo ausente',
+      'duplicado',
+      'percurso divergente',
+      'autor divergente',
+      'recibo sem commit',
+    ]) {
+      test('queda $caso exige releitura sem repetição', () async {
+        queda = true;
+        gravar = !['sem commit', 'recibo sem commit'].contains(caso);
+        await expectLater(finalizar(), throwsA(isA<AppError>()));
         expect(config.recovery.blocksMutation, isTrue);
-      } else {
-        await config.recovery.refresh();
-        expect(config.recovery.needsRefresh, isFalse);
-      }
+        switch (caso) {
+          case 'outro operador':
+            recibos.single.addAll({
+              'Operacao': '02e0fb08-69b7-4886-a08a-4ff5f52edac3',
+              'CodUsuario': 9,
+            });
+          case 'recibo ausente':
+            recibos.clear();
+          case 'duplicado':
+            recibos.add(recibos.single);
+          case 'percurso divergente':
+            recibos.single['CodCarrinhoPercurso'] = 99;
+          case 'autor divergente':
+            recibos.single['CodUsuario'] = 9;
+          case 'recibo sem commit':
+            recibos.add({'Situacao': 'CONFERIDO'});
+        }
+        socket.onconnect('nova', null);
+        if (['sem commit', 'com commit', 'outro operador'].contains(caso)) {
+          await config.recovery.refresh();
+          expect(config.recovery.needsRefresh, isFalse);
+          await expectLater(
+            config.recovery.beforeMutation(),
+            throwsA(isA<AppError>()),
+          );
+          await config.recovery.beforeMutation();
+        } else {
+          await expectLater(
+            config.recovery.refresh(),
+            throwsA(isA<AppError>()),
+          );
+          expect(config.recovery.blocksMutation, isTrue);
+        }
+        final consulta = socket.sent.last;
+        expect(consulta['event'], 'nova conferencia.finalizar.recibo');
+        expect(consulta['Where'], [
+          {'key': 'CodEmpresa', 'value': 1},
+          {'key': 'CodConferir', 'value': 71},
+        ]);
+        expect(escritas(), hasLength(1));
+        expect(telas, 0);
+      });
+    }
+    for (final campo in [
+      'Operacao',
+      'Situacao',
+      'CodCarrinhoPercurso',
+      'CodSepararEstoque',
+      'CodConferir',
+      'CodUsuario',
+      'extra',
+    ]) {
+      test('recibo de resposta inválido em $campo', () async {
+        alterar = (r) => r[campo] = 'inválido';
+        await expectLater(finalizar(), throwsA(isA<AppError>()));
+        expect(escritas(), hasLength(1));
+        expect(config.recovery.blocksMutation, isTrue);
+        expect(telas, 0);
+      });
+    }
+    test('recusa de negócio recarrega grades sem alternativa CRUD', () async {
+      recusar = true;
+      await expectLater(finalizar(), throwsA(isA<AppError>()));
+      expect(reunioes, greaterThan(0));
       expect(escritas(), hasLength(1));
     });
-  }
+    test('falha posterior ao recibo exige o mesmo UUID persistido', () async {
+      parcial = true;
+      await expectLater(finalizar(), throwsA(isA<AppError>()));
+      await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+      percursoFechado = true;
+      recibos.single['Operacao'] = '02e0fb08-69b7-4886-a08a-4ff5f52edac3';
+      await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+      expect(config.recovery.blocksMutation, isTrue);
+      expect(escritas(), hasLength(1));
+    });
+    test('falha de tela após commit relê o recibo e não repete', () async {
+      await expectLater(finalizar(falhaTela: true), throwsA(isA<AppError>()));
+      await config.recovery.refresh();
+      expect(escritas(), hasLength(1));
+      expect(reunioes, greaterThan(0));
+    });
+    test('abertura e reconexão recusam estados parciais nos dois sentidos', () {
+      final validar = ConferirFinalizarService.validarPar;
+      validar('AGUARDANDO', 'SEPARADO');
+      validar('EM ANDAMENTO', 'EM CONFERENCIA');
+      validar('CONFERIDO', 'CONFERIDO');
+      validar('CONFERIDO', 'EMBALANDO');
+      validar('CONFERIDO', 'ENTREGUE');
+      expect(
+        () => validar('EM ANDAMENTO', 'EMBALANDO'),
+        throwsA(isA<AppError>()),
+      );
+      for (final aberto in ['EM CONFERENCIA', 'EM ANDAMENTO']) {
+        expect(() => validar(aberto, 'CONFERIDO'), throwsA(isA<AppError>()));
+        expect(() => validar('CONFERIDO', aberto), throwsA(isA<AppError>()));
+      }
+    });
+    test('aviso de finalização respeita o filtro padrão de sessão', () {
+      final repo = FinalizacaoConferenciaEventRepository.instancia;
+      final listener = RepositoryEventListenerModel(
+        id: 'doc',
+        event: Event.update,
+        callback: (_) {
+          telas++;
+        },
+      );
+      repo.addListener(listener);
+      for (final sessao in ['operador', 'outro']) {
+        socket.emitEvent([
+          'conferencia.finalizar.listen',
+          {
+            'Session': sessao,
+            'Mutation': [
+              {'CodConferir': 71},
+            ],
+          },
+        ]);
+      }
+      repo.removeListener(listener);
+      expect(telas, 1);
+    });
+  });
 }
