@@ -29,6 +29,10 @@ A reconexão dispara `refresh` em segundo plano; erro é registrado no log e nã
 | `ConferirController._reloadAfterConnection` | Cabeçalho/situação, carrinhos a conferir, percurso e carrinhos conferidos. |
 | `ConferenciaController._reloadAfterConnection` | Estágio exato e modo visualização; demanda/unidades do carrinho e registros de conferência filtrados para o estágio atual. |
 
+Na abertura e na reconexão do carrinho de conferência, a tela exige um único estágio CO compatível com a empresa, o documento, o carrinho, o percurso, o tipo de estágio e o item selecionado. A demanda, as unidades e os itens conferidos são lidos antes de substituir as duas grades. Se uma consulta falhar, ambas mantêm os dados anteriores. A recuperação exige releitura e revisão antes da próxima gravação.
+
+A tela principal e o início da conferência consultam os percursos não cancelados da origem do documento e da própria conferência. Mais de um candidato, mesmo entre origens distintas, bloqueia a operação. O percurso precisa coincidir com o vínculo já conhecido. Uma conferência em andamento exige percurso em `EM CONFERENCIA`. O serviço relê o percurso após a gravação e antes de atualizar o documento. Essas verificações são feitas pelo coletor em consultas separadas. Consulte os [testes de reconexão da conferência](../../test/src/pages/conferencia/reconexao_conferencia_test.dart).
+
 As cargas substituem as respectivas listas, inclusive por resultado vazio. Entretanto, cada leitor publica seu resultado conforme termina. Se um leitor posterior falhar, algumas grades podem já mostrar dados novos e outras continuar antigas. A barreira impede nova mutação quando acionada, mas não há publicação atômica de um snapshot de todas as grades.
 
 As views `expedicao.item.separar.consulta.sql` e `expedicao.item.conferir.consulta.sql` leem `QuantidadeSeparacao`/`QuantidadeConferida` armazenadas. Reconsultá-las não recalcula a quantidade a partir das bipagens. A grade do carrinho pode estar correta e a de demanda continuar errada, ambas após consultas bem-sucedidas.

@@ -1,7 +1,7 @@
 import 'socket_mutation_action.dart';
 
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
-import 'package:app_expedicao/src/service/expedicao_percurso_atualizar_service.dart';
+import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_model.dart';
 import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/carrinho_percurso_repository.dart';
 import 'package:app_expedicao/src/repository/expedicao_estagio/expedicao_estagio_repository.dart';
 import 'package:app_expedicao/src/repository/expedicao_conferir/conferir_repository.dart';
@@ -19,20 +19,25 @@ class ConferirServices {
 
   ConferirServices(this.conferir);
 
-  Future<void> iniciar() async {
+  Future<void> iniciar({int? percursoEsperado}) async {
     return runSocketMutation(() async {
       try {
         final newConferir = conferir.copyWith(
           situacao: ExpedicaoSituacaoModel.emConverencia,
         );
 
-        final existsPercurso = await _existsPercurso();
-        if (!existsPercurso) {
-          await _iniciarPercurso();
-        } else {
-          await _atualizarPercurso();
+        final atual = await percursoUnico(esperado: percursoEsperado);
+        final destino = atual == null
+            ? await _iniciarPercurso()
+            : await _atualizarPercurso(atual);
+        final confirmado = await percursoUnico(
+          esperado: destino.codCarrinhoPercurso,
+        );
+        if (confirmado?.situacao != ExpedicaoSituacaoModel.emConverencia) {
+          throw AppError(
+            'O percurso não está em conferência. Confira a situação.',
+          );
         }
-
         await repositoryConferir.update(newConferir);
       } catch (e) {
         throw AppError.fromUnknown(e);
@@ -64,46 +69,69 @@ class ConferirServices {
     }
   }
 
-  Future<bool> _existsPercurso() async {
-    try {
-      final queryBuilder = QueryBuilder()
-          .equals('CodEmpresa', conferir.codEmpresa)
-          .equals('Origem', conferir.origem)
-          .equals('CodOrigem', conferir.codOrigem)
-          .notEquals('Situacao', ExpedicaoSituacaoModel.cancelada);
-
-      final carrinhoPercurso = await CarrinhoPercursoRepository().select(
-        queryBuilder,
+  Future<ExpedicaoCarrinhoPercursoModel?> percursoUnico({int? esperado}) async {
+    final repo = CarrinhoPercursoRepository();
+    final candidatos = <ExpedicaoCarrinhoPercursoModel>[];
+    // O percurso pode vir da separação ou ter sido criado na conferência.
+    for (final (tipo, codigo) in {
+      (conferir.origem, conferir.codOrigem),
+      (origem, conferir.codConferir),
+    }) {
+      final encontrados = await repo.select(
+        QueryBuilder()
+            .equals('CodEmpresa', conferir.codEmpresa)
+            .equals('Origem', tipo)
+            .equals('CodOrigem', codigo)
+            .notEquals('Situacao', ExpedicaoSituacaoModel.cancelada)
+            .paginate(limit: 2),
       );
-      return carrinhoPercurso.isNotEmpty;
-    } catch (e) {
-      throw AppError.fromUnknown(e);
+      for (final p in encontrados) {
+        if (p.codEmpresa != conferir.codEmpresa ||
+            p.origem != tipo ||
+            p.codOrigem != codigo ||
+            p.codCarrinhoPercurso <= 0 ||
+            p.situacao == ExpedicaoSituacaoModel.cancelada) {
+          throw AppError('Percurso incompatível com a conferência.');
+        }
+        candidatos.add(p);
+      }
+      if (candidatos.length > 1) {
+        throw AppError(
+          'Mais de um percurso não cancelado para a conferência. Confira os percursos antes de continuar.',
+        );
+      }
     }
+    final atual = candidatos.singleOrNull;
+    if (esperado != null &&
+        esperado > 0 &&
+        atual?.codCarrinhoPercurso != esperado) {
+      throw AppError('O percurso original da conferência não foi confirmado.');
+    }
+    return atual;
   }
 
-  Future<void> _iniciarPercurso() async {
-    try {
-      await ExpedicaoPercursoAdicionarService(
+  Future<ExpedicaoCarrinhoPercursoModel> _iniciarPercurso() =>
+      ExpedicaoPercursoAdicionarService(
         codEmpresa: conferir.codEmpresa,
         origem: origem,
         codOrigem: conferir.codConferir,
         situacao: ExpedicaoSituacaoModel.emConverencia,
       ).execute();
-    } catch (e) {
-      throw AppError.fromUnknown(e);
-    }
-  }
 
-  Future<void> _atualizarPercurso() async {
-    try {
-      await ExpedicaoPercursoAtualizarService(
-        codEmpresa: conferir.codEmpresa,
-        origem: conferir.origem,
-        codOrigem: conferir.codOrigem,
-        situacao: ExpedicaoSituacaoModel.emConverencia,
-      ).execute();
-    } catch (e) {
-      throw AppError.fromUnknown(e);
+  Future<ExpedicaoCarrinhoPercursoModel> _atualizarPercurso(
+    ExpedicaoCarrinhoPercursoModel atual,
+  ) async {
+    final resposta = await CarrinhoPercursoRepository().update(
+      atual.copyWith(situacao: ExpedicaoSituacaoModel.emConverencia),
+    );
+    if (resposta.length != 1 ||
+        resposta.single.codEmpresa != atual.codEmpresa ||
+        resposta.single.codCarrinhoPercurso != atual.codCarrinhoPercurso ||
+        resposta.single.origem != atual.origem ||
+        resposta.single.codOrigem != atual.codOrigem ||
+        resposta.single.situacao != ExpedicaoSituacaoModel.emConverencia) {
+      throw AppError('Não foi possível confirmar a atualização do percurso.');
     }
+    return resposta.single;
   }
 }
