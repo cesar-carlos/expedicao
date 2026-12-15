@@ -33,3 +33,5 @@ Separar tudo / conferir tudo **não** dependem do listen. A resposta local tem d
 ## Overlay
 
 Não usar `Get.back()` para fechar loading com `PopScope(canPop: false)`. `Navigator.of(dialogContext).pop()` ou `DialogCloseGuard.popPage`.
+
+- F10 da conferência usa somente `conferencia.carrinho.salvar`. O `.listen` pós-commit atualiza outras sessões do documento com `allEvent: false`. Validar recibo e reler o estágio e as leituras exatas na origem. Sem reenvio ou CRUD complementar. Ver `docs/contratos/salvamento-conferencia.md`.

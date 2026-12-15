@@ -6,7 +6,7 @@ Junta carrinhos já `CONFERIDO` num **destino**. Não copia nem move `ItemConfer
 
 Não confundir com **salvar** o carrinho (F10: `CONFERINDO` → `CONFERIDO`) nem com **cancelar** (Del na grade de conferidos).
 
-No **F10**, o coletor verifica se o último estágio é o CO em `CONFERINDO` da empresa e do carrinho selecionados. Apenas nessa confirmação, a `Mutation` de `carrinho.update` inclui também `CodConferir` (o `CodOrigem` do CO), `CodCarrinhoPercurso` e `ItemCarrinhoPercurso` (o `Item` do CO com cinco dígitos, diferente de `00000`). O retorno continua sendo o cadastro. O coletor grava primeiro o cadastro, depois o estágio e por fim os itens. O desagrupamento usa exclusivamente `conferencia.carrinho.desagrupar`.
+O [F10](./salvamento-conferencia.md) usa `conferencia.carrinho.salvar`. Agrupar exige estágio CO finalizado com leituras FN. O desagrupamento usa exclusivamente `conferencia.carrinho.desagrupar`.
 
 ## Duas entradas
 

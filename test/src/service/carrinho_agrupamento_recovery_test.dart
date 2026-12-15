@@ -54,6 +54,7 @@ class GroupFixture {
         'HoraInicio': '10:00:00',
         'CodUsuarioInicio': 7,
         'NomeUsuarioInicio': 'Teste',
+        'DataFinalizacao': '2026-11-13',
       });
       carts.add({
         'CodEmpresa': 1,
@@ -246,6 +247,27 @@ class GroupFixture {
       'carrinho.percurso.estagio.select' => stages,
       'carrinho.percurso.agrupamento.select' => groups,
       'carrinho.select' => carts,
+      'conferencia.item.select' => [
+        for (final e in stages.where(
+          (e) => e['Situacao'] == 'CONFERIDO' || e['Situacao'] == 'AGRUPADO',
+        ))
+          {
+            'CodEmpresa': 1,
+            'CodConferir': e['CodOrigem'],
+            'Item': e['Item'],
+            'CodCarrinhoPercurso': e['CodCarrinhoPercurso'],
+            'ItemCarrinhoPercurso': e['Item'],
+            'Situacao': 'FN',
+            'SessionId': 'leituras',
+            'CodConferente': 7,
+            'NomeConferente': 'Teste',
+            'DataConferencia': '2026-11-13',
+            'HoraConferencia': '10:00:00',
+            'CodProduto': 1,
+            'CodUnidadeMedida': 'UN',
+            'Quantidade': '1',
+          },
+      ],
       _ => <Map<String, dynamic>>[],
     };
     socket.reply(body, {

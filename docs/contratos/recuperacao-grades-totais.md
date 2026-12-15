@@ -43,7 +43,9 @@ As views `expedicao.item.separar.consulta.sql` e `expedicao.item.conferir.consul
 
 Os controllers principais registram `CarrinhoRecoveryValidation.reloadAndValidate`; os controllers de carrinho registram leitores. O validador consulta estágios, itens físicos, histórico/cadastro dos carrinhos e, na conferência, agrupamentos.
 
-Da leitura dos itens, conserva apenas percurso, estágio e situação em `CarrinhoRecoveryItem`. Produto, unidade e quantidade não participam dessa validação. As regras detectam combinações como estágio cancelado com item ativo, estágio aberto com FN, cadastro incompatível com a utilização atual e agrupamento incoerente.
+No [F10 da conferência](./salvamento-conferencia.md), a reconciliação específica verifica cada leitura contra a lista confirmada, inclusive quantidade, unidade, autoria e sessão. A validação geral também bloqueia CO fechado sem leituras ativas ou com pendências de FN.
+
+Da leitura dos itens, o validador geral conserva apenas percurso, estágio e situação em `CarrinhoRecoveryItem`. Produto, unidade e quantidade não participam dessa validação. As regras detectam combinações como estágio cancelado com item ativo, estágio aberto com FN, cadastro incompatível com a utilização atual e agrupamento incoerente.
 
 Não são verificados:
 

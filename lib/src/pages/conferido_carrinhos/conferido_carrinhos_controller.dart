@@ -8,7 +8,11 @@ import 'package:app_expedicao/src/model/processo_executavel_model.dart';
 import 'package:app_expedicao/src/service/conferir_consultas_services.dart';
 import 'package:app_expedicao/src/model/repository_event_listener_model.dart';
 import 'package:app_expedicao/src/service/conferencia_cancelar_item_service.dart';
-import 'package:app_expedicao/src/service/conferencia_finalizar_item_service.dart';
+
+import '../../app/app_helper.dart';
+import '../../app/app_socket_config.dart';
+import '../../model/expedicao_conferencia_item_model.dart';
+
 import 'package:app_expedicao/src/pages/carrinho_agrupar/carrinhos_agrupar_page.dart';
 import 'package:app_expedicao/src/pages/common/message_dialog/message_dialog_view.dart';
 import 'package:app_expedicao/src/service/carrinho_percurso_estagio_finalizar_service.dart';
@@ -19,13 +23,11 @@ import 'package:app_expedicao/src/pages/common/confirmation_dialog/confirmation_
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
 import 'package:app_expedicao/src/service/carrinho_percurso_estagio_cancelar_service.dart';
 import 'package:app_expedicao/src/service/carrinho_percurso_estagio_agrupar_service.dart';
-import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_model.dart';
 import 'package:app_expedicao/src/service/carrinho_percurso_estagio_services.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_situacao_model.dart';
 import 'package:app_expedicao/src/model/expedicao_item_situacao_model.dart';
 import 'package:app_expedicao/src/pages/conferencia/conferencia_page.dart';
 import 'package:app_expedicao/src/pages/conferir/conferir_controller.dart';
-import 'package:app_expedicao/src/model/expedicao_carrinho_model.dart';
 import 'package:app_expedicao/src/app/app_socket_listen_log.dart';
 import 'package:app_expedicao/src/service/carrinho_service.dart';
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
@@ -377,36 +379,35 @@ class ConferidoCarrinhosController extends GetxController {
   Future<bool> saveCart(
     ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
   ) async {
-    if (item.situacao == ExpedicaoSituacaoModel.cancelada) {
+    if (_processando) return false;
+    _processando = true;
+    try {
+      return await _confirmarCarrinho(item);
+    } catch (erro) {
+      await MessageDialogView.showError(context: Get.context!, error: erro);
+      return false;
+    } finally {
+      _processando = false;
+    }
+  }
+
+  Future<bool> _confirmarCarrinho(
+    ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
+  ) async {
+    final socket = Get.find<AppSocketConfig>();
+    await socket.recovery.beforeMutation();
+    final sessao = socket.sessionId ?? '';
+    if (item.situacao != ExpedicaoSituacaoModel.conferindo ||
+        item.origem != 'CO' ||
+        item.codEmpresa != _processoExecutavel.codEmpresa ||
+        item.codOrigem != _processoExecutavel.codOrigem) {
       await MessageDialogView.show(
         context: Get.context!,
-        message: 'Carrinho já cancelado!',
-        detail: 'Não é possível salva um carrinho que esteja cancelado!',
+        message: 'Carrinho indisponível',
+        detail: 'Selecione um carrinho em conferência neste documento.',
       );
-
       return false;
     }
-
-    if (item.situacao == ExpedicaoSituacaoModel.conferido) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Carrinho já finalizado!',
-        detail: 'Não é possível salva um carrinho que esteja finalizado!',
-      );
-
-      return false;
-    }
-
-    if (item.situacao == ExpedicaoSituacaoModel.agrupado) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Carrinho agrupado!',
-        detail: 'Não é possível salva um carrinho que esteja finalizado!',
-      );
-
-      return false;
-    }
-
     final itensConferir = await _conferirConsultaServices.itensConferir(
       codCarrinho: item.codCarrinho,
     );
@@ -418,7 +419,9 @@ class ConferidoCarrinhosController extends GetxController {
         .where(
           (el) =>
               el.situacao != ExpedicaoItemSituacaoModel.cancelado &&
-              el.codCarrinho == item.codCarrinho,
+              el.codCarrinho == item.codCarrinho &&
+              el.codCarrinhoPercurso == item.codCarrinhoPercurso &&
+              AppHelper.sameGridItem(el.itemCarrinhoPercurso, item.item),
         )
         .toList();
 
@@ -426,15 +429,21 @@ class ConferidoCarrinhosController extends GetxController {
       (el) => el.codCarrinho == item.codCarrinho,
     );
 
-    final isComplitCart =
+    final completo =
         itensConferirCarrinho.isNotEmpty &&
-        itensConferirCarrinho.every((el) => el.isComplited());
+        itensConferirCarrinho.every(
+          (el) =>
+              el.codEmpresa == item.codEmpresa &&
+              el.codConferir == item.codOrigem &&
+              el.codCarrinhoPercurso == item.codCarrinhoPercurso &&
+              el.isComplited(),
+        );
 
     if (itensConferenciaCarrinho.isEmpty) {
       await MessageDialogView.show(
         context: Get.context!,
         message: 'Carrinho não conferido!',
-        detail: 'Não é possível salva um carrinho que não esteja conferido!',
+        detail: 'Registre as leituras do carrinho antes de salvar.',
       );
 
       return false;
@@ -455,18 +464,17 @@ class ConferidoCarrinhosController extends GetxController {
     final carrinhosPercursoEstagio = await CarrinhoPercursoEstagioServices()
         .select(carrinhosPercursoEstagioQueryBuilder);
 
-    if (carrinho.isEmpty || carrinhosPercursoEstagio.isEmpty) {
+    if (carrinho.length != 1 || carrinhosPercursoEstagio.length != 1) {
+      socket.recovery.invalidate();
       await MessageDialogView.show(
         context: Get.context!,
-        message: 'Carrinho não encontrado!',
-        detail: 'Carrinho não encontrado na tabela percurso estagio!',
+        message: 'Carrinho indisponível',
+        detail: 'Não foi possível identificar um único cadastro e estágio. Atualize a conferência.',
       );
-
       return false;
     }
 
-    //TOOD:: ADD SOLICITACAO DE SENHA
-    final carrinhoPercursoEstagio = carrinhosPercursoEstagio.last;
+    final carrinhoPercursoEstagio = carrinhosPercursoEstagio.single;
     final editViewMode = (_usuarioLogado.editaCarrinhoOutroUsuario == 'S');
 
     final editUsuario =
@@ -484,115 +492,65 @@ class ConferidoCarrinhosController extends GetxController {
       return false;
     }
 
-    if (!isComplitCart) {
+    if (!completo) {
       await MessageDialogView.show(
         context: Get.context!,
         message: 'Carrinho não conferido!',
         detail:
-            'Existem itens com conferencia incorreta, não é possível salva!',
+            'Confira o percurso e as quantidades dos itens antes de salvar.',
       );
 
       return false;
     }
 
-    final bool? confirmation = await ConfirmationDialogView.show(
-      context: Get.context!,
-      message: 'Deseja Salva?',
-      detail: 'Ao salvar, o carrinho não podera ser mais alterado!',
-    );
-
-    if (confirmation != null && confirmation) {
-      if (_processando) {
-        return false;
-      }
-
-      _processando = true;
-      try {
-        return await LoadingProcessDialogGenericWidget.show<bool>(
-          context: Get.context!,
-          process: () async {
-            return runSocketMutation(() async {
-              try {
-                final newPercursoEstagio =
-                    ExpedicaoCarrinhoPercursoEstagioModel(
-                      codEmpresa: item.codEmpresa,
-                      codCarrinhoPercurso: item.codCarrinhoPercurso,
-                      item: item.item,
-                      origem: item.origem,
-                      codOrigem: item.codOrigem,
-                      codPercursoEstagio: item.codPercursoEstagio,
-                      codCarrinho: item.codCarrinho,
-                      situacao: ExpedicaoSituacaoModel.conferido,
-                      dataInicio: item.dataInicio,
-                      horaInicio: item.horaInicio,
-                      codUsuarioInicio: item.codUsuarioInicio,
-                      nomeUsuarioInicio: item.nomeUsuarioInicio,
-                    );
-
-                final newCarrinho = ExpedicaoCarrinhoModel(
-                  codEmpresa: item.codEmpresa,
-                  codCarrinho: item.codCarrinho,
-                  descricao: item.nomeCarrinho,
-                  ativo: item.ativo,
-                  codigoBarras: item.codigoBarrasCarrinho,
-                  situacao: ExpedicaoCarrinhoSituacaoModel.conferido,
-                );
-
-                await CarrinhoPercursoEstagioFinalizarService(
-                  carrinhoPercursoEstagio: newPercursoEstagio,
-                  carrinho: newCarrinho,
-                ).execute();
-
-                await ConferenciaFinalizarItemService().updateAll(
-                  itensConferenciaCarrinho,
-                );
-
-                for (var el in itensConferenciaCarrinho) {
-                  _conferidoCarrinhoGridController.updateGridSituationItem(
-                    el.itemCarrinhoPercurso,
-                    ExpedicaoSituacaoModel.conferido,
-                  );
-                }
-
-                _conferidoCarrinhoGridController.update();
-                await _sincronizarSituacaoConferirSeguro();
-
-                // //FINALIZAR CONFERENCIA AUTOMATICAMENTE
-                // final isComplete = await _conferirConsultaServices.isComplete();
-                // final existsOpenCart =
-                //     await _conferirConsultaServices.existsOpenCart();
-
-                // if (isComplete && !existsOpenCart) {
-                //   await LoadingProcessDialogGenericWidget.show<bool>(
-                //     context: Get.context!,
-                //     process: () async {
-                //       try {
-                //         final separarController = Get.find<ConferirController>();
-                //         await separarController.finalizarConferencia();
-                //         await Future.delayed(Duration(seconds: 1));
-                //         return true;
-                //       } catch (err) {
-                //         return false;
-                //       }
-                //     },
-                //   );
-                // }
-
-                return true;
-              } catch (err) {
-                rethrow;
-              }
-            });
-          },
-        );
-      } catch (_) {
-        return false;
-      } finally {
-        _processando = false;
-      }
+    if (carrinho.single.situacao != 'EM CONFERENCIA' ||
+        carrinho.single.codEmpresa != item.codEmpresa ||
+        carrinho.single.codCarrinho != item.codCarrinho ||
+        carrinhoPercursoEstagio.codEmpresa != item.codEmpresa ||
+        carrinhoPercursoEstagio.codOrigem != item.codOrigem ||
+        carrinhoPercursoEstagio.codCarrinho != item.codCarrinho ||
+        carrinhoPercursoEstagio.codCarrinhoPercurso !=
+            item.codCarrinhoPercurso ||
+        !AppHelper.sameGridItem(carrinhoPercursoEstagio.item, item.item) ||
+        carrinhoPercursoEstagio.codUsuarioInicio != item.codUsuarioInicio ||
+        carrinhoPercursoEstagio.codPercursoEstagio != item.codPercursoEstagio ||
+        carrinhoPercursoEstagio.situacao != 'CONFERINDO') {
+      socket.recovery.invalidate();
+      await MessageDialogView.show(
+        context: Get.context!,
+        message: 'Carrinho alterado',
+        detail: 'Atualize a conferência antes de salvar.',
+      );
+      return false;
     }
-
-    return false;
+    final servico = CarrinhoPercursoEstagioFinalizarService(
+      co: carrinhoPercursoEstagio,
+      usuario: _processoExecutavel.codUsuario,
+      sessao: sessao,
+      itens: itensConferenciaCarrinho
+          .map(ExpedicaoConferenciaItemModel.fromConsulta)
+          .toList(),
+    );
+    final confirmar = await ConfirmationDialogView.show(
+      context: Get.context!,
+      message: 'Salvar carrinho?',
+      detail: 'Após salvar, o carrinho não poderá ser alterado.',
+    );
+    if (confirmar != true || isClosed) return false;
+    try {
+      return await LoadingProcessDialogGenericWidget.show<bool>(
+        context: Get.context!,
+        process: () async {
+          await servico.execute(
+            atualizarTelas: Get.find<ConferirController>().atualizarSalvamento,
+          );
+          return true;
+        },
+      );
+    } catch (_) {
+      // O diálogo já exibiu a causa e o serviço solicitou a releitura.
+      return false;
+    }
   }
 
   ExpedicaoCarrinhoPercursoEstagioConsultaModel? _carrinhoParaAtalho() {
@@ -715,30 +673,6 @@ class ConferidoCarrinhosController extends GetxController {
     _conferidoCarrinhoGridController.onPressedSave = (item) async {
       await saveCart(item);
     };
-  }
-
-  Future<void> _sincronizarSituacaoConferirSeguro() async {
-    try {
-      final atual = await _conferirConsultaServices.conferir();
-      if (atual == null) {
-        AppSocketListenLog.error(
-          'ConferidoCarrinhosController.situacao',
-          'consulta da conferência retornou vazia',
-        );
-        return;
-      }
-
-      AppSocketListenLog.applied(
-        origem: 'ConferidoCarrinhosController.consulta',
-        situacao: atual.situacao,
-      );
-
-      if (Get.isRegistered<ConferirController>()) {
-        Get.find<ConferirController>().aplicarSituacao(atual.situacao);
-      }
-    } catch (error) {
-      AppSocketListenLog.error('ConferidoCarrinhosController.situacao', error);
-    }
   }
 
   void _liteners() {

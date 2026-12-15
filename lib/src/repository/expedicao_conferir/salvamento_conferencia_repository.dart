@@ -1,0 +1,117 @@
+import 'package:uuid/uuid.dart';
+
+import '../../app/app_error.dart';
+import '../../app/app_socket_config.dart';
+import '../../model/expedicao_carrinho_percurso_estagio_model.dart';
+import '../../model/expedicao_conferencia_item_model.dart';
+import '../../model/repository_event_listener_model.dart';
+import '../socket_event_repository.dart';
+
+class SalvamentoConferenciaEventRepository extends SocketEventRepository {
+  static final instancia = SalvamentoConferenciaEventRepository._();
+  SalvamentoConferenciaEventRepository._() {
+    bind('conferencia.carrinho.salvar.listen', Event.update);
+  }
+}
+
+class SalvamentoConferenciaRepository {
+  final AppSocketConfig socket;
+  SalvamentoConferenciaRepository(this.socket);
+
+  Future<void> executar({
+    required ExpedicaoCarrinhoPercursoEstagioModel co,
+    required int usuario,
+    required String sessao,
+    required List<ExpedicaoConferenciaItemModel> itens,
+  }) async {
+    final ids = {
+      'CodEmpresa': co.codEmpresa,
+      'CodConferir': co.codOrigem,
+      'CodCarrinhoPercurso': co.codCarrinhoPercurso,
+      'CodCarrinho': co.codCarrinho,
+      'CodUsuario': usuario,
+    };
+    bool valido(String item) =>
+        RegExp(r'^[0-9]{5}$').hasMatch(item) && item != '00000';
+    final vistos = <String>{};
+    if (co.origem != 'CO' ||
+        co.situacao != 'CONFERINDO' ||
+        co.dataFinalizacao != null ||
+        !valido(co.item) ||
+        ids.values.any((v) => v <= 0 || v > 2147483647) ||
+        sessao.isEmpty ||
+        sessao != socket.sessionId ||
+        itens.isEmpty ||
+        itens.length > 1500 ||
+        itens.any(
+          (i) =>
+              i.codEmpresa != co.codEmpresa ||
+              i.codConferir != co.codOrigem ||
+              i.codCarrinhoPercurso != co.codCarrinhoPercurso ||
+              i.itemCarrinhoPercurso != co.item ||
+              i.situacao != 'CO' ||
+              !valido(i.item) ||
+              !vistos.add(i.item) ||
+              i.codProduto <= 0 ||
+              i.codProduto > 2147483647 ||
+              i.codConferente <= 0 ||
+              i.codConferente > 2147483647 ||
+              i.codUnidadeMedida.length > 6 ||
+              i.sessionId.length > 1000 ||
+              i.codUnidadeMedida.trim().isEmpty ||
+              i.sessionId.trim().isEmpty ||
+              !i.quantidade.isFinite ||
+              i.quantidade <= 0 ||
+              i.quantidade >= 1e14 ||
+              double.parse(i.quantidade.toStringAsFixed(4)) != i.quantidade,
+        )) {
+      throw AppError(
+        'Confira a sessão, o estágio e as leituras do carrinho antes de salvar.',
+      );
+    }
+    final chave = {
+      ...ids,
+      'ItemCarrinhoPercurso': co.item,
+      'Operacao': const Uuid().v4(),
+    };
+    final resposta = await socket.request(
+      eventSuffix: 'conferencia.carrinho.salvar',
+      payload: {
+        'Mutation': [
+          {
+            ...chave,
+            'Itens': [
+              for (final i in itens)
+                {
+                  'Item': i.item,
+                  'CodProduto': i.codProduto,
+                  'CodUnidadeMedida': i.codUnidadeMedida,
+                  'Quantidade': i.quantidade,
+                  'CodConferente': i.codConferente,
+                  'SessionId': i.sessionId,
+                },
+            ],
+          },
+        ],
+      },
+    );
+    final mutation = resposta['Mutation'];
+    final recibo = mutation is List ? mutation.singleOrNull : null;
+    if (socket.sessionId != sessao ||
+        resposta['Session'] != sessao ||
+        recibo is! Map ||
+        recibo.length != chave.length + 2 ||
+        chave.entries.any(
+          (e) =>
+              recibo[e.key] != e.value ||
+              (e.value is int && recibo[e.key] is! int),
+        ) ||
+        recibo['Situacao'] != 'CONFERIDO' ||
+        recibo['ItensFinalizados'] is! int ||
+        recibo['ItensFinalizados'] != itens.length) {
+      socket.recovery.mutationUncertain();
+      throw AppError('[50092] Recibo do F10 incompatível. Confira o carrinho.');
+    }
+    socket.mutationOperation.recorded();
+  }
+}

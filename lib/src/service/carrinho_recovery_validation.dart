@@ -71,6 +71,7 @@ class CarrinhoRecoveryValidation {
     required bool conferencia,
     int? carrinhoEmAbertura,
     int? percursoConferencia,
+    bool fecharConferencia = false,
   }) async {
     final stages = await CarrinhoPercursoEstagioRepository().select(
       QueryBuilder()
@@ -105,7 +106,28 @@ class CarrinhoRecoveryValidation {
           )
           .toList();
     }
+    if (conferencia) {
+      final ativos = stages.where((e) => e.situacao != 'CANCELADA');
+      if (ativos.any(
+            (e) =>
+                (percursoConferencia != null &&
+                    percursoConferencia > 0 &&
+                    e.codCarrinhoPercurso != percursoConferencia) ||
+                ((e.situacao == 'CONFERIDO' || e.situacao == 'AGRUPADO') &&
+                    e.dataFinalizacao == null),
+          ) ||
+          (fecharConferencia &&
+              (ativos.isEmpty ||
+                  ativos.any(
+                    (e) => !{'CONFERIDO', 'AGRUPADO'}.contains(e.situacao),
+                  )))) {
+        throw AppError(
+          'Conferência com estágio aberto, sem finalização ou em outro percurso. Confira os carrinhos.',
+        );
+      }
+    }
     validate(
+      conferencia: conferencia,
       stages: stages.map(
         (stage) => (
           percurso: stage.codCarrinhoPercurso,
@@ -431,6 +453,7 @@ class CarrinhoRecoveryValidation {
   static void validate({
     required Iterable<CarrinhoRecoveryStage> stages,
     required Iterable<CarrinhoRecoveryItem> items,
+    bool conferencia = false,
   }) {
     final byStage = <(int, String), List<String>>{};
     for (final item in items) {
@@ -439,22 +462,34 @@ class CarrinhoRecoveryValidation {
     }
     for (final stage in stages) {
       final states =
-          byStage[(stage.percurso, AppHelper.itemSequenceKey(stage.item))] ??
+          byStage.remove((
+            stage.percurso,
+            AppHelper.itemSequenceKey(stage.item),
+          )) ??
           [];
       final active = states.where((state) => state != 'CA').toList();
       final opened = _isOpen(stage.situacao);
       final inconsistent =
           (stage.situacao == 'CANCELADA' && active.isNotEmpty) ||
-          (opened && active.contains('FN'));
+          (opened && active.contains('FN')) ||
+          (conferencia && opened && active.any((s) => s != 'CO')) ||
+          (conferencia &&
+              {'CONFERIDO', 'AGRUPADO'}.contains(stage.situacao) &&
+              (active.isEmpty || active.any((s) => s != 'FN')));
       if (inconsistent) {
         throw AppError(
           'O carrinho possui itens incompatíveis com a situação do estágio. '
           'As grades foram recarregadas, mas novas gravações continuam bloqueadas. '
           'Solicite a regularização da operação parcial no servidor.',
           details:
-              'Percurso ${stage.percurso}, estágio ${stage.item}: ${stage.situacao}.',
+              'Percurso ${stage.percurso}, estágio ${stage.item}: ${stage.situacao}. Leituras ativas: ${active.length}, FN: ${active.where((s) => s == 'FN').length}.',
         );
       }
+    }
+    if (conferencia && byStage.values.expand((l) => l).any((s) => s != 'CA')) {
+      throw AppError(
+        'Existem leituras ativas sem estágio da conferência. Solicite regularização.',
+      );
     }
   }
 }

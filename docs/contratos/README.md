@@ -68,6 +68,10 @@ Fonte no servidor: `D:\Developer\Node\expedicao-server\docs\contratos`. Comunica
 
 A conexão **não** exige token (regra 26). HTTP e Socket.IO aceitam qualquer origem. Não preencher `handshakeAuth` até o servidor migrar. Emergência: [proteções](./protecoes-servidor.md).
 
+## Conferência
+
+[Salvamento transacional do carrinho e recuperação do F10](./salvamento-conferencia.md)
+
 ## Falta de estoque e cancelamento
 
 Revisão de 14/12/2026 para o desktop 1.2.11+21 e o servidor 1.1.40. Consulte o [fluxo do F9](../feature/falta-estoque/README.md) e o [contrato de cancelamento](../feature/falta-estoque/implementacao.md#cancelamento-com-controle-de-versão).

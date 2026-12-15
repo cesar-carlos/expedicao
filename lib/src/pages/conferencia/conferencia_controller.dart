@@ -268,6 +268,8 @@ class ConferenciaController extends GetxController {
     });
   }
 
+  Future<void> atualizarSalvamento() => _reloadAfterConnection();
+
   Future<void> _reloadAfterConnection() async {
     final stages = await CarrinhoPercursoEstagioServices().select(
       QueryBuilder()
@@ -409,7 +411,19 @@ class ConferenciaController extends GetxController {
     if (value != null) _addItemConferencia();
   }
 
+  int _leiturasEmCurso = 0;
+
   Future<void> _addItemConferencia() async {
+    if (_processando || _conferidoCarrinhosController.processando) return;
+    _leiturasEmCurso++;
+    try {
+      await _registrarLeitura();
+    } finally {
+      _leiturasEmCurso--;
+    }
+  }
+
+  Future<void> _registrarLeitura() async {
     try {
       await Get.find<AppSocketConfig>().recovery.beforeMutation();
     } catch (e) {
@@ -865,12 +879,23 @@ class ConferenciaController extends GetxController {
   }
 
   Future<void> onSaveCarrinho() async {
-    final result = await _conferidoCarrinhosController.saveCart(
-      percursoEstagioConsulta,
-    );
-
-    if (result) {
-      DialogCloseGuard.popPage();
+    if (_processando || _conferidoCarrinhosController.processando) return;
+    if (_leiturasEmCurso > 0) {
+      await MessageDialogView.show(
+        context: Get.context!,
+        message: 'Aguarde a leitura',
+        detail: 'Termine de registrar os itens antes de salvar o carrinho.',
+      );
+      return;
+    }
+    _processando = true;
+    try {
+      final result = await _conferidoCarrinhosController.saveCart(
+        percursoEstagioConsulta,
+      );
+      if (result && !isClosed) DialogCloseGuard.popPage();
+    } finally {
+      _processando = false;
     }
   }
 

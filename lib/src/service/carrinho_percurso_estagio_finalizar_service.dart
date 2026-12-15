@@ -1,40 +1,136 @@
-import 'socket_mutation_action.dart';
-import 'carrinho_recovery_validation.dart';
-
 import 'package:get/get.dart';
 
-import 'package:app_expedicao/src/model/expedicao_carrinho_model.dart';
-import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_model.dart';
-import 'package:app_expedicao/src/repository/expedicao_carrinhos/carrinho_repository.dart';
-import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/carrinho_percurso_estagio_repository.dart';
-import 'package:app_expedicao/src/model/processo_executavel_model.dart';
+import '../app/app_error.dart';
+import '../app/app_socket_config.dart';
+import '../model/expedicao_carrinho_percurso_estagio_model.dart';
+import '../model/expedicao_conferencia_item_model.dart';
+import '../model/pagination/query_builder.dart';
+import '../repository/expedicao_carrinho_percurso/carrinho_percurso_estagio_repository.dart';
+import '../repository/expedicao_carrinhos/carrinho_repository.dart';
+import '../repository/expedicao_conferencia_item/conferencia_item_repository.dart';
+import '../repository/expedicao_conferir/salvamento_conferencia_repository.dart';
+import 'carrinho_recovery_validation.dart';
+import 'socket_mutation_action.dart';
 
 class CarrinhoPercursoEstagioFinalizarService {
-  final _processo = Get.find<ProcessoExecutavelModel>();
-
-  final ExpedicaoCarrinhoPercursoEstagioModel carrinhoPercursoEstagio;
-  final ExpedicaoCarrinhoModel carrinho;
+  final ExpedicaoCarrinhoPercursoEstagioModel co;
+  final int usuario;
+  final String sessao;
+  final List<ExpedicaoConferenciaItemModel> itens;
 
   CarrinhoPercursoEstagioFinalizarService({
-    required this.carrinhoPercursoEstagio,
-    required this.carrinho,
-  });
+    required this.co,
+    required this.usuario,
+    required this.sessao,
+    required List<ExpedicaoConferenciaItemModel> itens,
+  }) : itens = List.unmodifiable(itens);
 
-  Future<void> execute() async {
-    return runSocketMutation(() async {
-      await CarrinhoRecoveryValidation.assertLatestStage(
-        carrinhoPercursoEstagio,
-        situacao: 'CONFERINDO',
-      );
-      final newEstagio = carrinhoPercursoEstagio.copyWith(
-        dataFinalizacao: DateTime.now(),
-        horaFinalizacao: DateTime.now().toString().substring(11, 19),
-        codUsuarioFinalizacao: _processo.codUsuario,
-        nomeUsuarioFinalizacao: _processo.nomeUsuario,
-      );
+  Future<void> execute({
+    required Future<void> Function() atualizarTelas,
+  }) async {
+    final socket = Get.find<AppSocketConfig>();
+    // Uma segunda tentativa não deve invalidar a leitura do envio em curso.
+    socket.mutationOperation.checkAccess();
+    var confirmado = false;
+    try {
+      await runSocketMutation(() async {
+        await CarrinhoRecoveryValidation.assertLatestStage(
+          co,
+          situacao: 'CONFERINDO',
+        );
+        await socket.recovery.monitorMutation(() async {
+          await SalvamentoConferenciaRepository(socket)
+              .executar(co: co, usuario: usuario, sessao: sessao, itens: itens);
+          confirmado = true;
+          try {
+            await reconciliar(exigirConfirmacao: true);
+            await atualizarTelas();
+          } catch (_) {
+            socket.recovery.mutationUncertain();
+            rethrow;
+          }
+        }, reconcile: () => reconciliar(exigirConfirmacao: confirmado));
+      });
+    } catch (_) {
+      socket.recovery.invalidate();
+      try {
+        await socket.recovery.refresh();
+      } catch (_) {
+        // A recuperação fica pendente. Preserve a causa original.
+      }
+      rethrow;
+    }
+  }
 
-      await CarrinhoRepository().update(carrinho, confirmacaoCO: newEstagio);
-      await CarrinhoPercursoEstagioRepository().update(newEstagio);
-    });
+  /// Após perda de resposta só são seguros o estado original integral
+  /// ou o fechamento integral pelo operador que confirmou esta foto.
+  Future<void> reconciliar({required bool exigirConfirmacao}) async {
+    Never conflito() => throw AppError(
+      '[50092] F10 divergente no carrinho ${co.codCarrinho}, percurso ${co.codCarrinhoPercurso}/${co.item}. Confira cadastro, estágio e leituras.',
+    );
+    final atual = (await CarrinhoPercursoEstagioRepository().select(
+      QueryBuilder()
+          .equals('CodEmpresa', co.codEmpresa)
+          .equals('CodCarrinhoPercurso', co.codCarrinhoPercurso)
+          .equals('Item', co.item),
+    )).singleOrNull;
+    if (atual == null ||
+        atual.codEmpresa != co.codEmpresa ||
+        atual.origem != 'CO' ||
+        atual.codOrigem != co.codOrigem ||
+        atual.codCarrinhoPercurso != co.codCarrinhoPercurso ||
+        atual.item != co.item ||
+        atual.codCarrinho != co.codCarrinho ||
+        atual.codPercursoEstagio != co.codPercursoEstagio ||
+        atual.codUsuarioInicio != co.codUsuarioInicio) {
+      conflito();
+    }
+    final fechado = atual.situacao == 'CONFERIDO';
+    if (fechado
+        ? atual.dataFinalizacao == null ||
+              atual.codUsuarioFinalizacao != usuario
+        : exigirConfirmacao ||
+              atual.situacao != 'CONFERINDO' ||
+              atual.dataFinalizacao != null) {
+      conflito();
+    }
+    final cadastro = (await CarrinhoRepository().select(
+      QueryBuilder()
+          .equals('CodEmpresa', co.codEmpresa)
+          .equals('CodCarrinho', co.codCarrinho),
+    )).singleOrNull;
+    if (cadastro == null ||
+        cadastro.codEmpresa != co.codEmpresa ||
+        cadastro.codCarrinho != co.codCarrinho ||
+        cadastro.situacao != (fechado ? 'CONFERIDO' : 'EM CONFERENCIA')) {
+      conflito();
+    }
+    final rows = await ConferenciaItemRepository().select(
+      QueryBuilder()
+          .equals('CodEmpresa', co.codEmpresa)
+          .equals('CodConferir', co.codOrigem)
+          .equals('CodCarrinhoPercurso', co.codCarrinhoPercurso)
+          .equals('ItemCarrinhoPercurso', co.item)
+          .allRows(),
+    );
+    final esperados = {for (final i in itens) i.item: i};
+    for (final i in rows) {
+      if (i.situacao == 'CA') continue;
+      final original = esperados.remove(i.item);
+      if (original == null ||
+          i.codEmpresa != co.codEmpresa ||
+          i.codConferir != co.codOrigem ||
+          i.codCarrinhoPercurso != co.codCarrinhoPercurso ||
+          i.itemCarrinhoPercurso != co.item ||
+          i.situacao != (fechado ? 'FN' : 'CO') ||
+          i.codProduto != original.codProduto ||
+          i.codConferente != original.codConferente ||
+          i.codUnidadeMedida != original.codUnidadeMedida ||
+          i.sessionId != original.sessionId ||
+          i.quantidade != original.quantidade) {
+        conflito();
+      }
+    }
+    if (esperados.isNotEmpty) conflito();
   }
 }

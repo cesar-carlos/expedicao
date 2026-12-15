@@ -1,92 +1,83 @@
-import 'socket_mutation_action.dart';
+import 'package:get/get.dart';
 
-import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
-import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/carrinho_percurso_repository.dart';
-import 'package:app_expedicao/src/repository/expedicao_conferir/conferir_consulta_repository.dart';
-import 'package:app_expedicao/src/repository/expedicao_conferir/conferir_repository.dart';
-import 'package:app_expedicao/src/model/pagination/query_builder.dart';
-import 'package:app_expedicao/src/app/app_error_alert.dart';
-import 'package:app_expedicao/src/app/app_error.dart';
+import '../app/app_error.dart';
+import '../app/app_socket_config.dart';
+import '../model/expedicao_conferir_model.dart';
+import '../model/pagination/query_builder.dart';
+import '../repository/expedicao_conferir/conferir_repository.dart';
+import 'carrinho_recovery_validation.dart';
+import 'conferir_services.dart';
+import 'socket_mutation_action.dart';
 
 class ConferirFinalizarService {
   final int codEmpresa;
   final int codConferir;
-
+  final int codSepararEstoque;
+  final int codCarrinhoPercurso;
   final conferirRepository = ConferirRepository();
-  final carrinhoPercursoRepository = CarrinhoPercursoRepository();
-  final conferirConsultaRepository = ConferirConsultaRepository();
 
   ConferirFinalizarService({
     required this.codEmpresa,
     required this.codConferir,
+    required this.codSepararEstoque,
+    required this.codCarrinhoPercurso,
   });
 
-  Future<void> execute() async {
-    return runSocketMutation(() async {
-      try {
-        final conferirsConsulta = await _getConferirConsulta();
-        final conferirs = await _getConferir();
+  Future<ExpedicaoConferirModel> _consultar({required bool? fechado}) async {
+    final doc = (await conferirRepository.select(
+      QueryBuilder()
+          .equals('CodEmpresa', codEmpresa)
+          .equals('CodConferir', codConferir),
+    )).singleOrNull;
+    if (doc == null ||
+        doc.codEmpresa != codEmpresa ||
+        doc.codConferir != codConferir ||
+        doc.origem != 'SE' ||
+        doc.codOrigem != codSepararEstoque) {
+      throw AppError('[50092] Documento ou separação de origem divergente.');
+    }
+    final percurso = await ConferirServices(doc)
+        .percursoUnico(esperado: codCarrinhoPercurso);
+    const abertos = {'EM CONFERENCIA', 'EM ANDAMENTO'};
+    final completos =
+        doc.situacao == 'CONFERIDO' && percurso?.situacao == 'CONFERIDO';
+    final pendentes =
+        abertos.contains(doc.situacao) && abertos.contains(percurso?.situacao);
+    if (!((fechado != false && completos) || (fechado != true && pendentes))) {
+      throw AppError(
+        '[50092] Confira a situação da conferência e do percurso original.',
+      );
+    }
+    return doc;
+  }
 
-        if (conferirsConsulta.isEmpty) {
-          throw AppErrorAlert('Conferência não encontrada');
+  Future<void> execute() => runSocketMutation(() async {
+    final recovery = Get.find<AppSocketConfig>().recovery;
+    final doc = await _consultar(fechado: false);
+    await CarrinhoRecoveryValidation.reloadAndValidate(
+      codEmpresa: codEmpresa,
+      codDocumento: codConferir,
+      conferencia: true,
+      percursoConferencia: codCarrinhoPercurso,
+      fecharConferencia: true,
+    );
+    var confirmado = false;
+    await recovery.monitorMutation(
+      () async {
+        try {
+          // O servidor fecha o documento e o percurso SE na mesma transação.
+          await conferirRepository.update(doc.copyWith(situacao: 'CONFERIDO'));
+          confirmado = true;
+          await _consultar(fechado: true);
+        } catch (_) {
+          if (confirmado) recovery.mutationUncertain();
+          recovery.invalidate();
+          rethrow;
         }
-
-        final conferir = conferirs.first;
-        final conferirConsulta = conferirsConsulta.first;
-
-        final carrinhoPercurso = await _getCarrinhoPercurso(
-          conferirConsulta.codCarrinhoPercurso,
-        );
-
-        final conferirFinalizada = conferir.copyWith(
-          situacao: ExpedicaoSituacaoModel.conferido,
-        );
-        final carrinhoPercursoFinalizado = carrinhoPercurso.first.copyWith(
-          situacao: ExpedicaoSituacaoModel.conferido,
-        );
-
-        await conferirRepository.update(conferirFinalizada);
-        await carrinhoPercursoRepository.update(carrinhoPercursoFinalizado);
-      } catch (e) {
-        if (e is AppErrorAlert) rethrow;
-        throw AppError.fromUnknown(e);
-      }
-    });
-  }
-
-  Future<List> _getConferirConsulta() async {
-    try {
-      final queryBuilder = QueryBuilder()
-          .equals('CodEmpresa', codEmpresa)
-          .equals('CodConferir', codConferir);
-
-      return await conferirConsultaRepository.select(queryBuilder);
-    } catch (e) {
-      throw AppError.fromUnknown(e);
-    }
-  }
-
-  Future<List> _getConferir() async {
-    try {
-      final queryBuilder = QueryBuilder()
-          .equals('CodEmpresa', codEmpresa)
-          .equals('CodConferir', codConferir);
-
-      return await conferirRepository.select(queryBuilder);
-    } catch (e) {
-      throw AppError.fromUnknown(e);
-    }
-  }
-
-  Future<List> _getCarrinhoPercurso(int codCarrinhoPercurso) async {
-    try {
-      final queryBuilder = QueryBuilder()
-          .equals('CodEmpresa', codEmpresa)
-          .equals('CodCarrinhoPercurso', codCarrinhoPercurso);
-
-      return await carrinhoPercursoRepository.select(queryBuilder);
-    } catch (e) {
-      throw AppError.fromUnknown(e);
-    }
-  }
+      },
+      reconcile: () async {
+        await _consultar(fechado: confirmado ? true : null);
+      },
+    );
+  });
 }

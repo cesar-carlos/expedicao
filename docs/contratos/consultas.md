@@ -74,6 +74,8 @@ Lista vazia em `conferir.item.consulta` **não** significa conferência completa
 
 Scan emite `conferir.item.update.listen` para a quantidade conferida atualizar na tela. Esse update e o insert de `conferencia.item` usam `allEvent: false` — o bip / conferir tudo já atualizou a grade.
 
+O [salvamento do carrinho](./salvamento-conferencia.md) usa `conferencia.carrinho.salvar` e o respectivo `.listen`. O F12 do documento usa somente `conferir.update` para fechar o documento e seu percurso SE na mesma transação.
+
 `conferir.update.listen` é o canal da **situação do documento** (`allEvent: true`). Insert de carrinho na grade: `allEvent: false`. Detalhe: [listen da situação](./listen-situacao.md). `Item`: [chave de Item](./item-chave.md).
 
 ## Carrinho e percurso

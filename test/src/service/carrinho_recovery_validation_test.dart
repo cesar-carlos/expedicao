@@ -49,7 +49,31 @@ void main() {
     );
   }
 
-  for (final situation in ['SEPARADO', 'CONFERIDO', 'AGRUPADO']) {
+  for (final estado in ['CONFERIDO', 'AGRUPADO']) {
+    for (final estados in [
+      <String>[],
+      ['CA'],
+      ['CO'],
+      ['FN', 'CO'],
+      ['FN', 'CA'],
+    ]) {
+      test('CO $estado exige apenas leituras ativas FN com $estados', () {
+        expect(
+          () => CarrinhoRecoveryValidation.validate(
+            conferencia: true,
+            stages: [(percurso: 10, item: '00001', situacao: estado)],
+            items: estados.map(
+              (s) => (percurso: 10, estagio: '1', situacao: s),
+            ),
+          ),
+          estados.contains('FN') && !estados.contains('CO')
+              ? returnsNormally
+              : throwsA(isA<AppError>()),
+        );
+      });
+    }
+  }
+  for (final situation in ['SEPARADO']) {
     test(
       '$situation aceita estados ativos legados junto de FN e itens cancelados',
       () {

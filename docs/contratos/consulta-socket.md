@@ -168,7 +168,8 @@ A recuperação possui duas fases: primeiro executa os callbacks que recarregam 
 | Estágio `CANCELADA` com algum item diferente de `CA` | Mantém a recuperação pendente; cancelamento dos itens ainda não está consistente |
 | Estágio aberto (`SEPARANDO`, `EM SEPARACAO`, `CONFERINDO`, `EM CONFERENCIA`, `EM ANDAMENTO`) com item `FN` | Mantém a recuperação pendente; pode haver finalização ou reabertura incompleta |
 | Estágio cancelado com todos os itens `CA`, ou sem itens | Não bloqueia por esse critério |
-| Estágio fechado com itens ativos legados e/ou `FN` | Não presume erro apenas pela mistura: a regra 10 do servidor aceita `SP`/`FN` em estágio `SEPARADO`/`AGRUPADO` |
+| CO `CONFERIDO` ou `AGRUPADO` sem leituras ativas ou com leitura ativa diferente de `FN` | [Bloqueia a gravação e o fechamento do documento](./salvamento-conferencia.md) |
+| Estágio SE fechado com itens ativos legados e/ou `FN` | Não presume erro apenas pela mistura: a regra 10 do servidor aceita `SP`/`FN` em estágio `SEPARADO`/`AGRUPADO` |
 
 Enquanto o validador falha, a recuperação não limpa a pendência e a próxima mutação continua bloqueada. A mensagem identifica percurso e estágio e orienta regularização da operação parcial. Após correção externa, uma nova tentativa relê o estado e é interrompida para revisão; somente uma ação posterior pode gravar. A recuperação não emite updates compensatórios nem tenta reabrir/cancelar novamente o estágio.
 

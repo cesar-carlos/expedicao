@@ -1,3 +1,6 @@
+import '../../repository/expedicao_conferir/salvamento_conferencia_repository.dart';
+import '../conferencia/conferencia_controller.dart';
+
 import 'package:app_expedicao/src/service/carrinho_recovery_validation.dart';
 
 import 'dart:async';
@@ -133,7 +136,7 @@ class ConferirController extends GetxController {
   @override
   onReady() async {
     Get.find<AppSocketConfig>().recovery.register(this, _reloadAfterConnection);
-    Get.find<AppSocketConfig>().recovery.registerValidator(this, () async {
+    Future<void> validarCarrinhos() async {
       if (isClosed) return;
       await CarrinhoRecoveryValidation.reloadAndValidate(
         codEmpresa: _processoExecutavel.codEmpresa,
@@ -141,10 +144,16 @@ class ConferirController extends GetxController {
         conferencia: true,
         percursoConferencia: _conferirConsulta.codCarrinhoPercurso,
       );
-    });
+    }
+
+    Get.find<AppSocketConfig>().recovery.registerValidator(
+      this,
+      validarCarrinhos,
+    );
     formFocusNode.requestFocus();
     try {
       await Future.wait([_fillCarrinhoConferir(), _fillCarrinhoPercurso()]);
+      await validarCarrinhos();
     } catch (erro) {
       if (isClosed) return;
       Get.find<AppSocketConfig>().recovery.invalidate();
@@ -544,6 +553,13 @@ class ConferirController extends GetxController {
     }
   }
 
+  Future<void> atualizarSalvamento() async {
+    await atualizarAgrupamento();
+    if (!isClosed && Get.isRegistered<ConferenciaController>()) {
+      await Get.find<ConferenciaController>().atualizarSalvamento();
+    }
+  }
+
   Future<void> atualizarAgrupamento() async {
     await _reloadAfterConnection();
     if (!isClosed && Get.isRegistered<CarrinhosAgruparController>()) {
@@ -624,6 +640,8 @@ class ConferirController extends GetxController {
 
   Future<void> finalizarConferencia() async {
     await ConferirFinalizarService(
+      codSepararEstoque: _conferirConsulta.codOrigem,
+      codCarrinhoPercurso: _conferirConsulta.codCarrinhoPercurso,
       codEmpresa: _conferirConsulta.codEmpresa,
       codConferir: _conferirConsulta.codConferir,
     ).execute();
@@ -656,6 +674,27 @@ class ConferirController extends GetxController {
       },
     );
 
+    final salvamento = RepositoryEventListenerModel(
+      id: uuid.v4(),
+      event: Event.update,
+      callback: (data) async {
+        if (isClosed ||
+            !data.mutation.any(
+              (m) =>
+                  m['CodEmpresa'] == _processoExecutavel.codEmpresa &&
+                  m['CodConferir'] == _processoExecutavel.codOrigem,
+            )) {
+          return;
+        }
+        try {
+          await atualizarSalvamento();
+        } catch (_) {
+          if (!isClosed) Get.find<AppSocketConfig>().recovery.invalidate();
+        }
+      },
+    );
+    SalvamentoConferenciaEventRepository.instancia.addListener(salvamento);
+    _pageListerner.add(salvamento);
     final agrupamento = RepositoryEventListenerModel(
       id: uuid.v4(),
       event: Event.update,
@@ -704,6 +743,9 @@ class ConferirController extends GetxController {
       _pageListerner,
     );
     AgrupamentoConferenciaEventRepository.instancia.removeListeners(
+      _pageListerner,
+    );
+    SalvamentoConferenciaEventRepository.instancia.removeListeners(
       _pageListerner,
     );
     conferirEvent.removeListeners(_pageListerner);
