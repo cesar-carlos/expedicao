@@ -146,15 +146,6 @@ class SepararConsultaServices {
     }
   }
 
-  Future<bool> isComplete() async {
-    try {
-      final itensSapararList = await itensSaparar();
-      return itensSapararList.every((el) => el.isCompleto);
-    } catch (e) {
-      throw AppError.fromUnknown(e);
-    }
-  }
-
   Future<List<ExpedicaSeparacaoItemConsultaModel>> leiturasAtivas() async {
     final itens = await itensSeparacao();
     final etapas = await EstagiosSeparacao.consultar(
@@ -175,6 +166,54 @@ class SepararConsultaServices {
                   'CANCELADA',
         )
         .toList();
+  }
+
+  Future<void> validarTotaisDocumento() async {
+    final pedido = await itensSaparar();
+    if (pedido.isEmpty || pedido.any((e) => !e.isCompleto)) {
+      throw AppError(
+        'Confira as quantidades separadas e as faltas de estoque antes de finalizar.',
+      );
+    }
+    // A leitura física não aponta para uma linha específica do pedido.
+    // Compare físico e falta separadamente por produto e unidade.
+    final saldos = <(int, String, String), int>{};
+    void somar(int produto, String unidade, String tipo, double quantidade) {
+      final chave = (produto, unidade, tipo);
+      saldos[chave] = (saldos[chave] ?? 0) + (quantidade * 10000).round();
+    }
+
+    for (final linha in pedido) {
+      somar(
+        linha.codProduto,
+        linha.codUnidadeMedida,
+        'FN',
+        linha.quantidadeSeparacao,
+      );
+      somar(
+        linha.codProduto,
+        linha.codUnidadeMedida,
+        'QE',
+        linha.quantidadeFaltaEstoque,
+      );
+    }
+    final ativos = await leiturasAtivas();
+    for (final item in ativos) {
+      if (!const {'FN', 'QE'}.contains(item.situacao) || item.quantidade <= 0) {
+        throw AppError('Há leituras pendentes ou inválidas na separação.');
+      }
+      somar(
+        item.codProduto,
+        item.codUnidadeMedida,
+        item.situacao,
+        -item.quantidade,
+      );
+    }
+    if (ativos.isEmpty || saldos.values.any((v) => v != 0)) {
+      throw AppError(
+        '[50092] As leituras físicas ou as faltas divergem do documento. Atualize a separação.',
+      );
+    }
   }
 
   Future<bool> cartIsValid(

@@ -32,6 +32,7 @@ Escuta periódica **sem pedido**: `separar.consulta.listen`. Página padrão 20.
 
 | Pedido | Listen que este app escuta |
 | --- | --- |
+| [F12 do documento](./finalizacao-separacao.md) `separacao.finalizar` e `separacao.finalizar.recibo` | `separacao.finalizar.listen` após commit |
 | `separar.insert` / `update` / `delete` | `separar.insert.listen`, `separar.update.listen`, `separar.delete.listen` |
 | `separar.item.*` | `separar.item.insert.listen`, `separar.item.delete.listen` |
 | `separacao.item.insert` / `update` / `delete` | `separacao.item.*.listen` **e** `separar.item.consulta.update.listen` |

@@ -250,13 +250,19 @@ class ExpedicaoSepararItemConsultaModel {
   bool get temFaltaRegistrada => quantidadeFaltaEstoque > 0;
 
   /// Item completo quando físico + falta cobrem a demanda (regra 31).
-  bool get isCompleto => quantidade == quantidadeTratada;
+  bool get isCompleto => _saldoEscala4 == 0;
+
+  // O contrato representa cada parcela em decimal com quatro casas.
+  int get _saldoEscala4 =>
+      (quantidade * 10000).round() -
+      (quantidadeSeparacao * 10000).round() -
+      (quantidadeFaltaEstoque * 10000).round();
 
   /// Físico + falta ultrapassam a demanda.
-  bool get excedido => quantidade < quantidadeTratada;
+  bool get excedido => _saldoEscala4 < 0;
 
   /// Ainda falta tratar a linha: físico + falta válida não cobrem a demanda.
-  bool get aindaPendente => quantidade > quantidadeTratada;
+  bool get aindaPendente => _saldoEscala4 > 0;
 
   @override
   String toString() {

@@ -4,6 +4,8 @@ import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_model.dart';
 
+import 'finalizacao_separacao_repository.dart';
+
 class SepararRepository {
   final _socket = Get.find<AppSocketConfig>();
 
@@ -15,7 +17,10 @@ class SepararRepository {
     );
   }
 
-  Future<List<ExpedicaoSepararModel>> insert(ExpedicaoSepararModel entity) {
+  Future<List<ExpedicaoSepararModel>> insert(
+    ExpedicaoSepararModel entity,
+  ) async {
+    FinalizacaoSeparacaoRepository.validarCrud(entity.situacao);
     return _socket.mutateMapped(
       eventSuffix: 'separar.insert',
       mutation: entity.toJson(),
@@ -23,7 +28,10 @@ class SepararRepository {
     );
   }
 
-  Future<List<ExpedicaoSepararModel>> update(ExpedicaoSepararModel entity) {
+  Future<List<ExpedicaoSepararModel>> update(
+    ExpedicaoSepararModel entity,
+  ) async {
+    FinalizacaoSeparacaoRepository.validarCrud(entity.situacao);
     return _socket.mutateMapped(
       eventSuffix: 'separar.update',
       mutation: entity.toJson(),

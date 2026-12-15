@@ -64,6 +64,7 @@ class SeparadoCarrinhosController extends GetxController {
   late ExpedicaoSepararConsultaModel _separarConsulta;
   late UsuarioConsultaMoldel _usuarioLogado;
   bool _processando = false;
+  bool get processando => _processando || _confirmandoReabertura;
 
   ProcessoExecutavelModel get processoExecutavel => _processoExecutavel;
   ExpedicaoSepararConsultaModel get separarConsulta => _separarConsulta;
@@ -866,6 +867,12 @@ class SeparadoCarrinhosController extends GetxController {
       return false;
     }
 
+    if (ExpedicaoSituacaoModel.retrocedeSeparacao(
+      _separarConsulta.situacao,
+      atual.situacao,
+    )) {
+      return false;
+    }
     _separarConsulta.situacao = atual.situacao;
     return true;
   }

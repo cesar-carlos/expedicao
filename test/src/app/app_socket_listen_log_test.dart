@@ -6,6 +6,10 @@ void main() {
   group('AppSocketListenLog', () {
     test('reconhece canais de situação da separação e do carrinho', () {
       expect(
+        AppSocketListenLog.isSituacaoChannel('separacao.finalizar.listen'),
+        isTrue,
+      );
+      expect(
         AppSocketListenLog.isSituacaoChannel('separar.update.listen'),
         isTrue,
       );

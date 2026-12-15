@@ -20,6 +20,12 @@ abstract class ExpedicaoSituacaoModel {
   static const separadoParcial = 'SEPARADO PARCIAL';
   static const pendenciaEstoque = 'PENDENCIA ESTOQUE';
 
+  static const resultadosSeparacao = {
+    separado,
+    separadoParcial,
+    pendenciaEstoque,
+  };
+
   static bool fechadaComFalta(String situacao) {
     return situacao == separadoParcial || situacao == pendenciaEstoque;
   }
@@ -30,10 +36,18 @@ abstract class ExpedicaoSituacaoModel {
         fechadaComFalta(situacao);
   }
 
+  static bool retrocedeSeparacao(String atual, String recebida) =>
+      encerrada(atual) && !encerrada(recebida);
+
   // Um aviso da edição de observações pode chegar depois do F12.
   static bool retrocedeConferencia(String atual, String recebida) =>
       atual == conferido &&
-      const {aguardando, emPausa, emAndamento, emConverencia}.contains(recebida);
+      const {
+        aguardando,
+        emPausa,
+        emAndamento,
+        emConverencia,
+      }.contains(recebida);
 
   static bool bloqueiaObservacao(String situacao) {
     return situacao == separado ||
@@ -62,6 +76,6 @@ abstract class ExpedicaoSituacaoModel {
     naoLocalizada: 'Não Localizada',
     separadoParcial: 'Separado parcial',
     pendenciaEstoque: 'Pendência de estoque',
-    '': ''
+    '': '',
   };
 }

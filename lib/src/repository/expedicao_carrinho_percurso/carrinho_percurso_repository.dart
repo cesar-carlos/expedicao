@@ -4,6 +4,8 @@ import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_model.dart';
 
+import '../expedicao_separar/finalizacao_separacao_repository.dart';
+
 class CarrinhoPercursoRepository {
   final _socket = Get.find<AppSocketConfig>();
 
@@ -19,7 +21,11 @@ class CarrinhoPercursoRepository {
 
   Future<List<ExpedicaoCarrinhoPercursoModel>> insert(
     ExpedicaoCarrinhoPercursoModel entity,
-  ) {
+  ) async {
+    FinalizacaoSeparacaoRepository.validarCrud(
+      entity.situacao,
+      origem: entity.origem,
+    );
     return _socket.mutateMapped(
       eventSuffix: 'carrinho.percurso.insert',
       mutation: entity.toJson(),
@@ -29,7 +35,11 @@ class CarrinhoPercursoRepository {
 
   Future<List<ExpedicaoCarrinhoPercursoModel>> update(
     ExpedicaoCarrinhoPercursoModel entity,
-  ) {
+  ) async {
+    FinalizacaoSeparacaoRepository.validarCrud(
+      entity.situacao,
+      origem: entity.origem,
+    );
     return _socket.mutateMapped(
       eventSuffix: 'carrinho.percurso.update',
       mutation: entity.toJson(),

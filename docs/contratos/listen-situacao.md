@@ -51,6 +51,7 @@ Dialog “finalizado/cancelado por outro usuário”: só se `!AppSocketListenLo
 
 | Canal | Controller | Evento | `allEvent` | O que faz |
 | --- | --- | --- | --- | --- |
+| `separacao.finalizar.listen` | `SepararController` | update | `true` | [F12 do documento](./finalizacao-separacao.md) relê documento, percurso e grades. A origem trata avisos tardios. |
 | `separar.update.listen` | `SepararController`, `SeparacaoController` | update | `true` | `aplicarSituacao` (faixa) |
 | `separar.item.consulta.update.listen` | `SepararController` | update | `false` | `updateGrid` quantidade a separar. O bip já somou. |
 | `carrinho.percurso.estagio.insert.listen` | `SeparadoCarrinhosController` | insert | `false` | `addGrid` na lista de carrinhos. `addCart` local já fez. |

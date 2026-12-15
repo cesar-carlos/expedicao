@@ -31,6 +31,7 @@ Fonte no servidor: `D:\Developer\Node\expedicao-server\docs\contratos`. Comunica
 21. [Recuperação de grades e totais](./recuperacao-grades-totais.md) — limites da validação estrutural e liberação com agregado persistido inconsistente
 22. [Cancelamento integral](./cancelamento-carrinho.md) — condições de abertura, diagnóstico após F6 e auditoria
 23. [Salvamento do carrinho](./salvamento-carrinho.md) — F12 transacional, histórico, recibo e recuperação
+24. [F12 do documento de separação](./finalizacao-separacao.md) — comando único, recibo e recuperação com V000026
 
 ## Código neste app
 

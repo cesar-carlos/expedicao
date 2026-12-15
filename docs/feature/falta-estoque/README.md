@@ -16,9 +16,9 @@ Para cancelar **uma falta**, use a lixeira da marca `QE` enquanto o estágio ori
 | --- | --- |
 | Janela do F9 | Confirma o registro ou a alteração da falta. Se houver apenas um aviso de ocorrência existente, fecha o aviso. |
 | [Carrinho](../../contratos/salvamento-carrinho.md) | Salva o estágio e preserva as marcas `QE`. Com o estágio fechado, a API recusa correção e exclusão. |
-| Documento | Solicita o fechamento da separação. Confira a situação após a releitura. Com cobertura completa de 7 físicas e 3 faltantes, o resultado esperado é `SEPARADO PARCIAL` e conferência de 7. Falta total resulta em `PENDENCIA ESTOQUE`, sem conferência vazia. |
+| [Documento](../../contratos/finalizacao-separacao.md) | Com V000026, solicita o fechamento da separação. Confira a situação após a releitura. Com cobertura completa de 7 físicas e 3 faltantes, o resultado esperado é `SEPARADO PARCIAL` e conferência de 7. Falta total resulta em `PENDENCIA ESTOQUE`, sem conferência vazia. |
 
-Se a resposta se perder, releia o documento e o carrinho antes de decidir o que fazer. Se o documento continuar `SEPARANDO`, o fechamento permanece pendente.
+Se a resposta do F12 do documento se perder, o coletor consulta o recibo e atualiza as grades após a reconexão. Confira a situação antes de outra ação. Se o documento continuar `SEPARANDO`, o fechamento permanece pendente.
 
 ## Compatibilidade do F9 por base
 

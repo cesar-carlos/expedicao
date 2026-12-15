@@ -98,7 +98,11 @@ class SeparacaoController extends GetxController {
 
   void _aplicarSituacaoDocumento(String situacao) {
     if (Get.isRegistered<ExpedicaoSepararConsultaModel>()) {
-      Get.find<ExpedicaoSepararConsultaModel>().situacao = situacao;
+      final doc = Get.find<ExpedicaoSepararConsultaModel>();
+      if (ExpedicaoSituacaoModel.retrocedeSeparacao(doc.situacao, situacao)) {
+        return;
+      }
+      doc.situacao = situacao;
     }
     if (Get.isRegistered<SepararController>()) {
       Get.find<SepararController>().aplicarSituacao(situacao);

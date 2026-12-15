@@ -17,6 +17,8 @@ Fonte no servidor: `D:\Developer\Node\expedicao-server\docs`.
 
 7. `docs/socket/salvamento-carrinho.md` — F12 do carrinho após a 1.1.40. Uma mutação `separacao.carrinho.salvar` com SP, FN e QE confirmados. Validar o recibo e reler. Sem repetição nem gravações CRUD complementares. Último uso por data e hora, desempate por item numérico somente no mesmo percurso. [Contrato local](docs/contratos/salvamento-carrinho.md).
 
+8. [Finalização da separação](docs/contratos/finalizacao-separacao.md) — F12 do documento com V000026. Usar `separacao.finalizar`, ouvir `.listen` e consultar `.recibo` na recuperação. Sem reenvio automático ou fechamento complementar pelo CRUD.
+
 Neste repositório: `docs/contratos/protecoes-servidor.md`. Features do coletor: `docs/feature/README.md` (falta de estoque: F9 disponível em produção desde a versão 1.2.10+20). Bloqueio por ocorrência: chave `CodEmpresa+CodSepararEstoque+Item`; se `QuantidadeFaltaEstoque > 0` **não** chamar `separacao.falta.contexto`/`registro` — com suporte à correção consultar `separacao.falta.correcao.contexto`. `[50090] Linha já possui ocorrência.` no contexto inicial **não** é concorrência (`[50092]`) e **não** se repete.
 
 ## Regras em `.cursor/rules/`

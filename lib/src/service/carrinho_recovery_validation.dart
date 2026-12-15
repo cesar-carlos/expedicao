@@ -72,6 +72,7 @@ class CarrinhoRecoveryValidation {
     required bool conferencia,
     int? carrinhoEmAbertura,
     int? percursoConferencia,
+    int? percursoSeparacao,
     bool fecharConferencia = false,
   }) async {
     final stages = await CarrinhoPercursoEstagioRepository().select(
@@ -124,6 +125,41 @@ class CarrinhoRecoveryValidation {
                   )))) {
         throw AppError(
           'Conferência com estágio aberto, sem finalização ou em outro percurso. Confira os carrinhos.',
+        );
+      }
+    }
+    if (!conferencia && percursoSeparacao != null) {
+      final ativos = stages.where((e) => e.situacao != 'CANCELADA');
+      final chaves = ativos
+          .map((e) => AppHelper.itemSequenceKey(e.item))
+          .toSet();
+      final leituras = items.where((e) => e.situacao != 'CA');
+      final comLeituras = leituras
+          .map((e) => AppHelper.itemSequenceKey(e.estagio))
+          .toSet();
+      if (ativos.isEmpty ||
+          !comLeituras.containsAll(chaves) ||
+          ativos.length != chaves.length ||
+          ativos.any(
+            (e) =>
+                e.codEmpresa != codEmpresa ||
+                e.origem != 'SE' ||
+                e.codOrigem != codDocumento ||
+                e.codCarrinho <= 0 ||
+                e.dataFinalizacao == null ||
+                (e.horaFinalizacao?.trim().isEmpty ?? true) ||
+                e.codCarrinhoPercurso != percursoSeparacao ||
+                !{'SEPARADO', 'AGRUPADO'}.contains(e.situacao),
+          ) ||
+          leituras.isEmpty ||
+          leituras.any(
+            (e) =>
+                e.percurso != percursoSeparacao ||
+                !chaves.contains(AppHelper.itemSequenceKey(e.estagio)) ||
+                !{'FN', 'QE'}.contains(e.situacao),
+          )) {
+        throw AppError(
+          '[50092] Confira os carrinhos e as leituras da separação antes de finalizar.',
         );
       }
     }

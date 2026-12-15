@@ -9,6 +9,7 @@ abstract class AppSocketListenLog {
   static bool isSituacaoChannel(String channel) {
     return channel.contains('separar.update') ||
         channel.contains('conferir.update') ||
+        channel.contains('separacao.finalizar') ||
         channel.contains('conferencia.finalizar') ||
         channel.contains('carrinho.percurso.estagio');
   }

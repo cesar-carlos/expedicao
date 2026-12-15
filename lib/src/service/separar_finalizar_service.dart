@@ -1,129 +1,168 @@
+import 'package:get/get.dart';
+
+import '../app/app_error.dart';
+import '../app/app_socket_config.dart';
+import '../model/expedicao_separar_consulta_model.dart';
+import '../model/expedicao_situacao_model.dart';
+import '../model/pagination/query_builder.dart';
+import '../repository/expedicao_carrinho_percurso/carrinho_percurso_repository.dart';
+import '../repository/expedicao_separar/finalizacao_separacao_repository.dart';
+import '../repository/expedicao_separar/separar_repository.dart';
+import 'carrinho_recovery_validation.dart';
 import 'socket_mutation_action.dart';
 
-import 'package:app_expedicao/src/model/expedicao_separar_model.dart';
-import 'package:app_expedicao/src/model/pagination/query_builder.dart';
-import 'package:app_expedicao/src/model/expedicao_tipo_operacao_model.dart';
-import 'package:app_expedicao/src/repository/expedicao_separar/separar_repository.dart';
-import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/carrinho_percurso_repository.dart';
-import 'package:app_expedicao/src/repository/expedicao_tipo_operacao/tipo_operacao_repository.dart';
-import 'package:app_expedicao/src/service/armazenar_separacao_adicionar_service.dart';
-import 'package:app_expedicao/src/service/conferir_separacao_adicionar_service.dart';
-import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_model.dart';
-import 'package:app_expedicao/src/model/expedicao_separar_consulta_model.dart';
-import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
-import 'package:app_expedicao/src/app/app_error.dart';
-
 class SepararFinalizarService {
-  final ExpedicaoSepararConsultaModel separarConsulta;
-  final ExpedicaoCarrinhoPercursoModel carrinhoPercurso;
-  final carrinhoPercursoRepository = CarrinhoPercursoRepository();
-  final tipoOperacaoRepository = TipoOperacaoRepository();
-  final separarRepository = SepararRepository();
+  final ExpedicaoSepararConsultaModel documento;
+  final int percurso;
+  final int usuario;
+  final String sessao;
 
   SepararFinalizarService({
-    required this.separarConsulta,
-    required this.carrinhoPercurso,
+    required this.documento,
+    required this.percurso,
+    required this.usuario,
+    required this.sessao,
   });
 
-  Future<String> execute() async {
-    return runSocketMutation(() async {
+  static const fechados = ExpedicaoSituacaoModel.resultadosSeparacao;
+
+  static bool compativel(String estado, String etapa, String origem) {
+    if (estado == 'SEPARANDO') return etapa == 'EM SEPARACAO';
+    if (!fechados.contains(estado)) return false;
+    if (etapa == estado) return true;
+    // A armazenagem CP conserva a situação do fechamento no percurso.
+    if (estado == 'PENDENCIA ESTOQUE') return false;
+    return origem == 'OB' &&
+        const {
+          'EM CONFERENCIA',
+          'EM ANDAMENTO',
+          'EM PAUSA',
+          'CONFERIDO',
+          'EM EMBALAGEM',
+          'EMBALANDO',
+          'EMBALADO',
+          'EM ENTREGA',
+          'ENTREGUE',
+          'FINALIZADA',
+        }.contains(etapa);
+  }
+
+  static Future<void> validarPercurso(
+    ExpedicaoSepararConsultaModel doc,
+    String estado, {
+    int? esperado,
+  }) async {
+    final rows = await CarrinhoPercursoRepository().select(
+      QueryBuilder()
+          .equals('CodEmpresa', doc.codEmpresa)
+          .equals('Origem', 'SE')
+          .equals('CodOrigem', doc.codSepararEstoque)
+          .allRows(orderField: 'CodCarrinhoPercurso'),
+    );
+    final p = rows.where((e) => e.situacao != 'CANCELADA').singleOrNull;
+    if (p == null ||
+        p.codEmpresa != doc.codEmpresa ||
+        p.origem != 'SE' ||
+        p.codOrigem != doc.codSepararEstoque ||
+        p.codCarrinhoPercurso <= 0 ||
+        (esperado != null && p.codCarrinhoPercurso != esperado) ||
+        (estado == 'SEPARANDO' &&
+            (p.dataFinalizacao != null ||
+                (p.horaFinalizacao?.trim().isNotEmpty ?? false))) ||
+        !compativel(estado, p.situacao, doc.origem)) {
+      throw AppError(
+        '[50092] Confira a situação da separação e do percurso original.',
+      );
+    }
+  }
+
+  Future<String> _consultar({String? esperado}) async {
+    final socket = Get.find<AppSocketConfig>();
+    final inicio = socket.sessionId;
+    final doc = (await SepararRepository().select(
+      QueryBuilder()
+          .equals('CodEmpresa', documento.codEmpresa)
+          .equals('CodSepararEstoque', documento.codSepararEstoque),
+    )).singleOrNull;
+    if (doc == null ||
+        doc.codEmpresa != documento.codEmpresa ||
+        doc.codSepararEstoque != documento.codSepararEstoque ||
+        doc.origem != documento.origem ||
+        doc.codOrigem != documento.codOrigem ||
+        !const {'OB', 'CP'}.contains(doc.origem) ||
+        (esperado != null && doc.situacao != esperado)) {
+      throw AppError('[50092] A separação mudou. Confira o documento.');
+    }
+    await validarPercurso(documento, doc.situacao, esperado: percurso);
+    await CarrinhoRecoveryValidation.reloadAndValidate(
+      codEmpresa: doc.codEmpresa,
+      codDocumento: doc.codSepararEstoque,
+      conferencia: false,
+      percursoSeparacao: doc.situacao == 'SEPARANDO' && esperado == null
+          ? null
+          : percurso,
+    );
+    if (inicio == null || socket.sessionId != inicio) {
+      throw AppError('A conexão mudou durante a consulta da separação.');
+    }
+    return doc.situacao;
+  }
+
+  Future<void> execute({
+    required Future<void> Function(String) atualizarTelas,
+  }) async {
+    final socket = Get.find<AppSocketConfig>();
+    socket.mutationOperation.checkAccess();
+    final recovery = socket.recovery;
+    final comando = FinalizacaoSeparacaoRepository(
+      socket: socket,
+      sessao: sessao,
+      empresa: documento.codEmpresa,
+      separacao: documento.codSepararEstoque,
+      percurso: percurso,
+      usuario: usuario,
+    );
+    var confirmadoNaRecuperacao = false;
+    try {
+      await runSocketMutation(() async {
+        await _consultar(esperado: 'SEPARANDO');
+        await recovery.monitorMutation(
+          () async {
+            await comando.executar();
+            try {
+              final estado = await _consultar(esperado: comando.situacao);
+              await atualizarTelas(estado);
+            } catch (_) {
+              recovery.mutationUncertain();
+              rethrow;
+            }
+          },
+          reconcile: () async {
+            final estado = await _consultar(esperado: comando.situacao);
+            confirmadoNaRecuperacao = await comando.verificarRecibo(
+              fechado: fechados.contains(estado),
+              confirmado: comando.situacao != null,
+              esperado: estado,
+            );
+          },
+        );
+      });
+    } catch (erro) {
+      recovery.invalidate();
       try {
-        final separar = await _getSeparar(
-          separarConsulta.codEmpresa,
-          separarConsulta.codSepararEstoque,
-        );
-
-        if (separar.situacao != ExpedicaoSituacaoModel.separando ||
-            carrinhoPercurso.codEmpresa != separar.codEmpresa ||
-            carrinhoPercurso.codOrigem != separar.codSepararEstoque ||
-            carrinhoPercurso.origem != 'SE' ||
-            carrinhoPercurso.situacao != ExpedicaoSituacaoModel.emSeparacao) {
-          throw AppError(
-            'A separação ou o percurso mudou. Atualize o documento.',
-          );
+        await recovery.refresh();
+        // Se o timeout já foi resolvido pelo recibo e pelas grades, não
+        // apresentar uma falha nem sugerir uma nova confirmação.
+        if (erro is AppError &&
+            erro.location == 'separacao.finalizar' &&
+            confirmadoNaRecuperacao &&
+            !recovery.needsRefresh) {
+          return;
         }
-        final newSeparar = separar.copyWith(
-          situacao: ExpedicaoSituacaoModel.separado,
-        );
-
-        await separarRepository.update(newSeparar);
-        // A trigger pode manter SEPARANDO ou fechar com falta.
-        // Não sobrescrever a decisão do servidor com SEPARADO.
-        final confirmado = await _getSeparar(
-          separar.codEmpresa,
-          separar.codSepararEstoque,
-        );
-        if (confirmado.situacao == ExpedicaoSituacaoModel.separado) {
-          await carrinhoPercursoRepository.update(
-            carrinhoPercurso.copyWith(
-              situacao: ExpedicaoSituacaoModel.separado,
-            ),
-          );
-        }
-        return confirmado.situacao;
-      } catch (e) {
-        throw AppError.fromUnknown(e);
+      } catch (_) {
+        // A reconciliação continua pendente até uma leitura consistente.
       }
-    });
-  }
-
-  Future<ExpedicaoSepararModel> _getSeparar(
-    int codEmpresa,
-    int codSepararEstoque,
-  ) async {
-    try {
-      final queryBuilder = QueryBuilder()
-          .equals('CodEmpresa', codEmpresa)
-          .equals('CodSepararEstoque', codSepararEstoque);
-
-      final models = await separarRepository.select(queryBuilder);
-
-      if (models.isEmpty) {
-        throw AppError('Separar não encontrado');
-      }
-
-      return models.first;
-    } catch (e) {
-      if (e is AppError) rethrow;
-      throw AppError.fromUnknown(e);
-    }
-  }
-
-  Future<ExpedicaoTipoOperacaoModel> getTipoOperacao(
-    int codEmpresa,
-    int codTipoOperacaoExpedicao,
-  ) async {
-    try {
-      final queryBuilder = QueryBuilder()
-          .equals('CodEmpresa', codEmpresa)
-          .equals('CodTipoOperacaoExpedicao', codTipoOperacaoExpedicao);
-
-      final models = await tipoOperacaoRepository.select(queryBuilder);
-
-      if (models.isEmpty) {
-        throw AppError('Tipo de operação não encontrado');
-      }
-
-      return models.first;
-    } catch (e) {
-      if (e is AppError) rethrow;
-      throw AppError.fromUnknown(e);
-    }
-  }
-
-  Future<void> addConferir(ExpedicaoCarrinhoPercursoModel model) async {
-    try {
-      await ConferirSeparacaoAdicionarService(model).execute();
-    } catch (e) {
-      throw AppError.fromUnknown(e);
-    }
-  }
-
-  Future<void> addArmazenar(ExpedicaoCarrinhoPercursoModel model) async {
-    try {
-      await ArmazenarSeparacaoAdicionarService(model).execute();
-    } catch (e) {
-      throw AppError.fromUnknown(e);
+      rethrow;
     }
   }
 }

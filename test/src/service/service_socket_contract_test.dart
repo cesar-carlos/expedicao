@@ -1,3 +1,6 @@
+import 'package:app_expedicao/src/repository/expedicao_separar/separar_repository.dart';
+import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/carrinho_percurso_repository.dart';
+import 'package:app_expedicao/src/model/expedicao_separar_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
@@ -55,62 +58,340 @@ void main() {
       param['key'] as String: param['value'],
   };
 
-  for (final situacao in [
-    'SEPARADO PARCIAL',
-    'PENDENCIA ESTOQUE',
-    'SEPARANDO',
-    'SEPARADO',
-  ]) {
-    test(
-      'F12 relê o cabeçalho após as gravações e devolve $situacao',
-      () async {
-        final cabecalho = {
-          'CodEmpresa': 1,
-          'CodSepararEstoque': 71,
-          'Origem': 'SE',
-          'CodOrigem': 7,
-          'CodTipoOperacaoExpedicao': 1,
-          'NomeTipoOperacaoExpedicao': 'Teste',
-          'TipoEntidade': 'C',
-          'CodEntidade': 2,
-          'NomeEntidade': 'Cliente',
-          'CodPrioridade': 1,
-          'NomePrioridade': 'Normal',
-          'HoraEmissao': '10:00:00',
-          'Situacao': 'SEPARANDO',
-        };
-        socket.respond = (body) {
-          if (body.containsKey('Mutation')) {
-            socket.reply(body, {'Mutation': body['Mutation']});
-          } else {
+  group('F12 do documento de separação', () {
+    late Map<String, dynamic> doc;
+    late String etapa;
+    late String resultado;
+    late String falha;
+    late List<Map<String, dynamic>> recibos;
+    late List<String> telas;
+    Iterable<Map<String, dynamic>> escritas() =>
+        socket.sent.where((e) => e.containsKey('Mutation'));
+    Future<void> finalizar({String sessao = 'service-test'}) =>
+        SepararFinalizarService(
+          documento: ExpedicaoSepararConsultaModel.fromJson(doc),
+          percurso: 31,
+          usuario: 7,
+          sessao: sessao,
+        ).execute(
+          atualizarTelas: (estado) async {
+            if (falha == 'grade') throw AppError('Falha na grade');
+            telas.add(estado);
+          },
+        );
+
+    setUp(() {
+      config.recovery.register('grades', () async {});
+      doc = {
+        'CodEmpresa': 1,
+        'CodSepararEstoque': 71,
+        'Origem': 'OB',
+        'CodOrigem': 7,
+        'CodTipoOperacaoExpedicao': 1,
+        'NomeTipoOperacaoExpedicao': 'Teste',
+        'TipoEntidade': 'C',
+        'CodEntidade': 2,
+        'NomeEntidade': 'Cliente',
+        'CodPrioridade': 1,
+        'NomePrioridade': 'Normal',
+        'HoraEmissao': '10:00:00',
+        'Situacao': 'SEPARANDO',
+      };
+      etapa = 'EM SEPARACAO';
+      resultado = 'SEPARADO';
+      falha = '';
+      recibos = [];
+      telas = [];
+      socket.respond = (body) {
+        final event = (socket.sent.last['event'] as String).split(' ').last;
+        if (event == 'separacao.finalizar') {
+          if (falha == 'conflito') {
             socket.reply(body, {
-              'Data': [
-                {
-                  ...cabecalho,
-                  if (socket.sent.length > 1) 'Situacao': situacao,
-                },
-              ],
+              'Error': ['[50092] Dados alterados.'],
             });
+            return;
           }
+          final r = <String, dynamic>{
+            ...body['Mutation'].single,
+            'Situacao': resultado,
+          };
+          if (falha != 'antes') {
+            doc['Situacao'] = resultado;
+            etapa = falha == 'divergente' ? 'EM SEPARACAO' : resultado;
+            recibos.add({...r});
+          }
+          if (falha == 'timeout') return;
+          if (falha == 'antes' || falha == 'depois') {
+            socket.onclose('transport close');
+            return;
+          }
+          if (falha == 'recibo') r['CodUsuario'] = 8;
+          socket.reply(body, {
+            'Session': body['Session'],
+            'Mutation': [r],
+          });
+          return;
+        }
+        final rows = switch (event) {
+          'separar.item.consulta' => [
+            {
+              ...doc,
+              'Item': '00001',
+              'CodProduto': 40,
+              'NomeProduto': 'Teste',
+              'Ativo': 'S',
+              'CodTipoProduto': 'P',
+              'CodUnidadeMedida': 'UN',
+              'NomeUnidadeMedida': 'Unidade',
+              'CodGrupoProduto': 1,
+              'NomeGrupoProduto': 'Grupo',
+              'CodLocalArmazenagem': 1,
+              'NomeLocaArmazenagem': 'Loja',
+              'Quantidade': '0.3',
+              'QuantidadeInterna': '0.3',
+              'QuantidadeExterna': '0',
+              'QuantidadeSeparacao': '0.1',
+              'QuantidadeFaltaEstoque': '0.2',
+            },
+          ],
+          'separacao.item.consulta' => [
+            for (final tipo in ['FN', 'QE'])
+              {
+                'CodEmpresa': 1,
+                'CodSepararEstoque': 71,
+                'CodCarrinhoPercurso': 31,
+                'CodCarrinho': 8,
+                'ItemCarrinhoPercurso': '00001',
+                'Item': tipo == 'FN' ? '00001' : '00002',
+                'CodProduto': 40,
+                'CodUnidadeMedida': falha == 'unidade' ? 'CX' : 'UN',
+                'Quantidade': (tipo == 'FN') == (falha != 'invertidos')
+                    ? '0.1'
+                    : '0.2',
+                'Situacao': tipo,
+              },
+          ],
+          'separar.select' => [doc],
+          'carrinho.select' => [
+            {
+              'CodEmpresa': 1,
+              'CodCarrinho': 8,
+              'Ativo': 'S',
+              'Descricao': 'Teste',
+              'CodigoBarras': '8',
+              'Situacao': 'SEPARADO',
+            },
+          ],
+          'carrinho.percurso.select' => [
+            {...percurso.toJson(), 'Situacao': etapa},
+          ],
+          'carrinho.percurso.estagio.select' => [
+            {
+              ...percurso.toJson(),
+              'Item': '00001',
+              'CodCarrinho': 8,
+              'CodPercursoEstagio': 1,
+              'CodUsuarioInicio': 7,
+              'NomeUsuarioInicio': 'Teste',
+              if (falha != 'sem data') 'DataFinalizacao': '2026-11-13',
+              'HoraFinalizacao': '10:01:00',
+              'Situacao': falha == 'aberto' ? 'SEPARANDO' : 'SEPARADO',
+            },
+          ],
+          'separacao.item.select' => [
+            {
+              'CodEmpresa': 1,
+              'CodSepararEstoque': 71,
+              'CodCarrinhoPercurso': 31,
+              'ItemCarrinhoPercurso': '00001',
+              'Item': '00001',
+              'CodProduto': 40,
+              'CodUnidadeMedida': 'UN',
+              'SessionId': 'original',
+              'CodSeparador': 7,
+              'NomeSeparador': 'Teste',
+              'Quantidade': '1',
+              'Situacao': falha == 'pendente'
+                  ? 'SP'
+                  : resultado == 'PENDENCIA ESTOQUE'
+                  ? 'QE'
+                  : 'FN',
+            },
+          ],
+          'separacao.finalizar.recibo' => recibos,
+          _ => throw StateError(event),
         };
-        final resultado = await SepararFinalizarService(
-          separarConsulta: ExpedicaoSepararConsultaModel.fromJson(cabecalho),
-          carrinhoPercurso: percurso,
-        ).execute();
-        expect(socket.sent.map((b) => (b['event'] as String).split(' ').last), [
-          'separar.select',
-          'separar.update',
-          'separar.select',
-          if (situacao == 'SEPARADO') 'carrinho.percurso.update',
+        socket.reply(body, {'Session': body['Session'], 'Data': rows});
+      };
+    });
+    test(
+      'compara físico e QE por unidade, mesmo quando o total coincide',
+      () async {
+        final consulta = SepararConsultaServices(
+          codEmpresa: 1,
+          codSepararEstoque: 71,
+        );
+        await consulta.validarTotaisDocumento();
+        for (final caso in ['invertidos', 'unidade']) {
+          falha = caso;
+          await expectLater(
+            consulta.validarTotaisDocumento(),
+            throwsA(isA<AppError>()),
+          );
+        }
+        expect(escritas(), isEmpty);
+      },
+    );
+    for (final estado in [
+      'SEPARADO',
+      'SEPARADO PARCIAL',
+      'PENDENCIA ESTOQUE',
+    ]) {
+      test('CRUD não envia $estado no documento nem no percurso SE', () async {
+        final cabecalho = ExpedicaoSepararModel.fromJson({
+          ...doc,
+          'Situacao': estado,
+        });
+        final rota = percurso.copyWith(situacao: ' ${estado.toLowerCase()} ');
+        final erro = throwsA(
+          isA<AppError>().having((e) => e.identifier, 'código', '50092'),
+        );
+        await expectLater(SepararRepository().update(cabecalho), erro);
+        await expectLater(SepararRepository().insert(cabecalho), erro);
+        await expectLater(CarrinhoPercursoRepository().update(rota), erro);
+        await expectLater(CarrinhoPercursoRepository().insert(rota), erro);
+        expect(socket.sent, isEmpty);
+      });
+      test('confirma $estado sem CRUD nem envio duplo', () async {
+        resultado = estado;
+        final envio = finalizar();
+        await expectLater(finalizar(), throwsA(isA<AppError>()));
+        await envio;
+        expect(telas, [estado]);
+        final pedido = escritas().single;
+        expect(pedido['event'], 'service-test separacao.finalizar');
+        expect(pedido['Mutation'], [
+          {
+            'CodEmpresa': 1,
+            'CodSepararEstoque': 71,
+            'CodCarrinhoPercurso': 31,
+            'CodUsuario': 7,
+            'Operacao': matches(r'^[a-f0-9-]{14}4[a-f0-9-]{21}$'),
+          },
         ]);
-        expect(filters(socket.sent[2]), {
+      });
+    }
+    for (final caso in [
+      'aberto',
+      'sem data',
+      'pendente',
+      'sessão',
+      'outro percurso',
+      'conflito',
+      'divergente',
+      'grade',
+      'recibo',
+    ]) {
+      test('bloqueia $caso sem repetir', () async {
+        falha = caso;
+        if (caso == 'outro percurso') etapa = 'SEPARADO';
+        await expectLater(
+          finalizar(sessao: caso == 'sessão' ? 'antiga' : 'service-test'),
+          throwsA(isA<AppError>()),
+        );
+        expect(
+          escritas(),
+          hasLength(
+            [
+                  'aberto',
+                  'sem data',
+                  'pendente',
+                  'sessão',
+                  'outro percurso',
+                ].contains(caso)
+                ? 0
+                : 1,
+          ),
+        );
+        expect(telas, isEmpty);
+        if (caso == 'divergente') expect(config.recovery.needsRefresh, isTrue);
+      });
+    }
+    for (final caso in [
+      'antes',
+      'depois',
+      'autor',
+      'sem recibo',
+      'outro operador',
+      'conferência',
+      'armazenagem',
+      'avanço inválido CP',
+      'estado errado',
+    ]) {
+      test('reconcilia queda $caso pelo recibo sem repetir', () async {
+        if (caso == 'armazenagem' || caso == 'avanço inválido CP') {
+          doc['Origem'] = 'CP';
+        }
+        falha = caso == 'antes' ? 'antes' : 'depois';
+        await expectLater(finalizar(), throwsA(isA<AppError>()));
+        if (caso == 'autor' || caso == 'outro operador') {
+          recibos.single['CodUsuario'] = 3;
+        }
+        if (caso == 'outro operador') {
+          recibos.single['Operacao'] = '02e0fb08-69b7-4886-a08a-4ff5f52edac3';
+        }
+        if (caso == 'sem recibo') recibos.clear();
+        if (caso == 'estado errado') {
+          recibos.single['Situacao'] = 'SEPARADO PARCIAL';
+        }
+        if (caso == 'conferência') etapa = 'EM CONFERENCIA';
+        if (caso == 'avanço inválido CP') etapa = 'EM CONFERENCIA';
+        socket.onconnect('nova', null);
+        if ([
+          'autor',
+          'sem recibo',
+          'estado errado',
+          'avanço inválido CP',
+        ].contains(caso)) {
+          await expectLater(
+            config.recovery.refresh(),
+            throwsA(isA<AppError>()),
+          );
+          expect(config.recovery.needsRefresh, isTrue);
+        } else {
+          await config.recovery.refresh();
+          expect(config.recovery.needsRefresh, isFalse);
+        }
+        expect(config.recovery.blocksMutation, isTrue);
+        if (caso == 'avanço inválido CP') {
+          expect(escritas(), hasLength(1));
+          return;
+        }
+        expect(socket.sent.last['event'], 'nova separacao.finalizar.recibo');
+        expect(filters(socket.sent.last), {
           'CodEmpresa': 1,
           'CodSepararEstoque': 71,
         });
-        expect(resultado, situacao);
-      },
-    );
-  }
+        expect(escritas(), hasLength(1));
+        expect(telas, isEmpty);
+      });
+    }
+    testWidgets('timeout após commit confere recibo sem reenvio', (
+      tester,
+    ) async {
+      falha = 'timeout';
+      final envio = finalizar();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 31));
+      await envio;
+      expect(
+        socket.sent.last['event'],
+        'service-test separacao.finalizar.recibo',
+      );
+      expect(config.recovery.needsRefresh, isFalse);
+      expect(escritas(), hasLength(1));
+    });
+  });
 
   CarrinhoPercursoEstagioAdicionarService abrir() =>
       CarrinhoPercursoEstagioAdicionarService(
@@ -225,7 +506,7 @@ void main() {
         codEmpresa: 1,
         origem: 'SE',
         codOrigem: 71,
-        situacao: 'SEPARADO',
+        situacao: 'EM SEPARACAO',
       ).execute();
       expect(
         socket.sent.first['OrderBy'],
@@ -233,7 +514,7 @@ void main() {
       );
       expect(socket.sent.first['Pagination'], 'LIMIT=1&OFFSET=0&PAGE=1');
       expect(socket.sent.last['Mutation']['CodCarrinhoPercurso'], 31);
-      expect(socket.sent.last['Mutation']['Situacao'], 'SEPARADO');
+      expect(socket.sent.last['Mutation']['Situacao'], 'EM SEPARACAO');
       expect((socket.sent.first['Where'] as List).last, {
         'key': 'Situacao',
         'operator': '!=',

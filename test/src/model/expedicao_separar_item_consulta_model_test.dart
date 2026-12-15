@@ -64,6 +64,15 @@ void main() {
       expect(linha.excedido, isFalse);
     });
 
+    test('F12 compara físico e falta na precisão decimal do servidor', () {
+      final linha = _linha(qtd: 0.3, sep: 0.1, falta: 0.2);
+      expect(linha.isCompleto, isTrue);
+      expect(linha.excedido, isFalse);
+      expect(linha.aindaPendente, isFalse);
+      expect(_linha(qtd: 0.3001, sep: 0.1, falta: 0.2).aindaPendente, isTrue);
+      expect(_linha(qtd: 0.2999, sep: 0.1, falta: 0.2).excedido, isTrue);
+    });
+
     test('quebra total conclui a linha', () {
       final linha = _linha(sep: 0, falta: 10);
       expect(linha.isCompleto, isTrue);
