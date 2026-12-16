@@ -18,7 +18,12 @@ Repositórios em `lib/src/repository/`. Listen em `*_event_repository.dart` — 
 | `separacao.item.consulta` | `SeparacaoItemConsultaRepository` | O que já foi para o carrinho. Depois de `separacao.falta.registro`, a marca `QE` **pode** aparecer aqui. Não converter em `FN`/`SP` nem somar no físico. Lixeira (`delete`) com estágio `SEPARANDO` faz a linha sumir |
 | `separacao.item.resumo.consulta` | `SeparacaoItemResumoConsultaRepository` | Quantidade agregada por produto. `QuantidadeSeparacao` **não** inclui `QE` |
 | `separacao.item.select` | `SeparacaoItemRepository` | Leituras da tabela `ItemSeparacaoEstoque`. O F7 e o F8 leem todas as páginas e validam os vínculos de estágio. Inclusão e edição genéricas aceitam somente uma SP por chamada. |
-| `separacao.carrinho.edicao` | `EdicaoCarrinhoSeparacaoRepository.consultarVersao` | Antes da confirmação, consultar por empresa, separação, carrinho, percurso e item do estágio. A linha de `Data` repete essas chaves e traz `VersaoEdicao` com 64 dígitos hexadecimais maiúsculos. |
+| `separacao.carrinho.contexto` | `AberturaCarrinhoRepository.consultarVersao` | F4, F6 e F11 consultam por `CodEmpresa` e `CodCarrinho`. A única linha de `Data` devolve as duas chaves e `VersaoCarrinho` com 64 dígitos hexadecimais maiúsculos. |
+| `separacao.carrinho.recuperar.previa` | `PreviaRecuperacao.consultar` | `Where` com a empresa, o operador, ambas as separações, a etiqueta identificada por código, o estágio de origem, o destino conforme a tela e `VersaoCarrinho`. Retorna `VersaoPrevia` e `Itens`. |
+| `separacao.carrinho.recuperar.resolver` | `TentativaRecuperacao.resolver` | [Decisão da V000030](./recuperar-carrinho.md#falha-e-revisão) para ambos os comandos, com `Aplicada` e `Recibo`. |
+| `separacao.carrinho.recuperar` | `PreviaRecuperacao.enviar` | [F11 inicial](./recuperar-carrinho.md#início-pelo-f11) envia a origem cancelada e abre um novo estágio. Em `AGUARDANDO`, omite o percurso de destino. Em `SEPARANDO`, envia o percurso aberto. |
+| `separacao.carrinho.recuperar.itens` | `PreviaRecuperacao.enviar` | F11 em edição envia a origem cancelada e as chaves do percurso e do estágio já abertos. O servidor calcula o saldo nos dois fluxos. |
+| `separacao.carrinho.edicao` | `EdicaoCarrinhoSeparacaoRepository.consultarVersao` | Antes de F7, F8, salvamento ou cancelamento, consultar por empresa, separação, carrinho, percurso e item do estágio. A linha de `Data` repete essas chaves e traz `VersaoEdicao` com 64 dígitos hexadecimais maiúsculos. |
 | `separacao.carrinho.separarTudo` | `OperacaoLote.enviar` | [F7](./separar-conferir-tudo.md) envia todos os saldos positivos permitidos no documento. |
 | `separacao.carrinho.reconferirTudo` | `OperacaoLote.enviar` | [F8](./reconferir-tudo.md) envia todas as SP permitidas do estágio aberto. |
 | `separacao.carrinho.edicao` | `EdicaoCarrinhoSeparacaoRepository.reaberto` | Acrescentar `CodUsuario` e `VersaoAnterior` às cinco chaves para conferir a reabertura F6 por meio de `Reaberto`. |
@@ -41,6 +46,8 @@ Escuta periódica **sem pedido**: `separar.consulta.listen`. Página padrão 20.
 | --- | --- |
 | [F7 por setor](./separar-conferir-tudo.md) | `separacao.carrinho.separarTudo.listen` com `ItensAdicionados` |
 | [F8 por setor](./reconferir-tudo.md) | `separacao.carrinho.reconferirTudo.listen` com `ItensRemovidos` |
+| [F11 inicial](./recuperar-carrinho.md) | `separacao.carrinho.recuperar.listen` com o recibo. Ao iniciar o documento, o servidor também tenta avisar a lista por `separar.update.listen`. |
+| [F11 no carrinho aberto](./recuperar-carrinho.md) | `separacao.carrinho.recuperar.itens.listen` com o recibo. Não há aviso por produto. |
 | [F12 do documento](./finalizacao-separacao.md) `separacao.finalizar` e `separacao.finalizar.recibo` | `separacao.finalizar.listen` após commit |
 | `separar.insert` / `update` / `delete` | `separar.insert.listen`, `separar.update.listen`, `separar.delete.listen` |
 | `separar.item.*` | `separar.item.insert.listen`, `separar.item.delete.listen` |
@@ -105,7 +112,7 @@ O [salvamento do carrinho](./salvamento-conferencia.md) usa `conferencia.carrinh
 
 Listen: `carrinho.*.listen`, `carrinho.percurso.estagio.*.listen`, `conferencia.carrinho.agrupar.listen` e `conferencia.carrinho.desagrupar.listen`. Estágio update também emite `carrinho.percurso.update.listen`.
 
-A abertura usa o [comando de conferência](#f4-da-conferência).
+Na separação, a abertura comum usa `separacao.carrinho.abrir`. O [F11 inicial](./recuperar-carrinho.md) abre o novo estágio no próprio comando de recuperação. Na conferência, use o [F4 da conferência](#f4-da-conferência).
 
 ### Scan do carrinho — o que consulta
 
@@ -141,8 +148,8 @@ Não há um `getSituacao(codCarrinho)` genérico fora desses fluxos. Cadastro: `
 
 | Chamada | `WHERE` | Uso |
 | --- | --- | --- |
-| Recuperar carrinho (separar) | `CodEmpresa` + `CodCarrinho` | Último estágio: `CANCELADA` + `Origem = SE` + deste documento. [Recuperar](./recuperar-carrinho.md) |
-| Recuperar itens (separação) | `CodEmpresa` + `CodCarrinho` | Penúltimo estágio cancelado, `SE`, deste documento |
+| Recuperar carrinho (separação) | `CodEmpresa` + `CodCarrinho` | O último uso de todo o histórico precisa ser um estágio `CANCELADA` de origem `SE` desta separação ou de outra integralmente cancelada. [Ordem e desempate](./recuperar-carrinho.md#estágio-cancelado-e-percurso-cancelado) |
+| Recuperar itens (separação) | `CodEmpresa` + `CodCarrinho` | Último uso igual ao estágio em edição e penúltimo uso cancelado, ambos de origem `SE`. O estágio em edição pertence à separação atual. |
 | Cancelar / editar / carregar (separado e conferido) | `CodEmpresa` + `CodCarrinhoPercurso` + `CodCarrinho` + `Item` (+ estágio no cancelar) | Confirmar usuário e gravar |
 | Armazenar `_liberarCarrinhos` | `CodEmpresa` + `CodCarrinhoPercurso` + `Situacao = SEPARADO` | Quais carrinhos liberar |
 
@@ -191,6 +198,8 @@ Usar em `conferir.item.consulta` e `conferencia.item.consulta`. Sem `CodCarrinho
 - Prefixo HTTP `/expedicao/falta-estoque` — teste interno da API; este desktop **não** consome. Falta: `separacao.falta.contexto` / `separacao.falta.registro`. Correção V15: `separacao.falta.correcao.contexto` / `separacao.falta.correcao`. Não inventar insert/update `separacao.item` com `QE`. Excluir a marca com o carrinho aberto: `separacao.item.delete`
 
 ## Revisão dos serviços e parâmetros — 2026-11-13
+
+Esta seção registra a revisão de novembro. Para a abertura e a recuperação atuais, consulte os [eventos da separação](#expedição--separar) e o [F4 da conferência](#f4-da-conferência).
 
 Comparação estática com `docs/socket/consultas.md`, `docs/socket/eventos.md`, `docs/socket/conferir.md` e, onde a documentação diverge, `src/aplication/app.socket.config.ts`, handlers, DTOs e SQL do servidor. Os 89 sufixos distintos declarados nos repositórios Dart existem no registro do servidor. Isso verifica os nomes, não comprova a execução de todas as operações.
 

@@ -2,6 +2,20 @@
 
 Para validar a operação no Windows, consulte o [roteiro de testes](../validacao-windows.md). Veja também as regras do [leitor para produtos repetidos](../contratos/conversao-unidade.md#mesmo-produto-em-várias-linhas) e o [diagnóstico do F9](../feature/falta-estoque/README.md).
 
+## Recuperar carrinho ou itens pelo F11
+
+Use **Recuperar Carrinho** quando o último uso da etiqueta foi cancelado nesta separação ou em outra separação que foi integralmente cancelada na mesma empresa. A grade de carrinhos pode estar vazia. O sistema consulta o histórico da etiqueta, inclusive os estágios cancelados.
+
+1. Na tela de separação, pressione **F11**. Em `AGUARDANDO`, a janela mostra **Iniciar separação e recuperar**. Em `SEPARANDO`, mostra **Recuperar Carrinho**.
+2. Leia a etiqueta do carrinho ativo e `LIBERADO`. Escolha **Continuar**. Essa ação consulta os dados sem reservar o carrinho. Não é preciso usar F4 antes.
+3. Confira as separações de origem e destino, os códigos, as unidades e as quantidades em **Recuperar** e **Retirar**. Verifique o conteúdo físico do carrinho. Se ele não corresponder à prévia, desista com **Esc** e confira a etiqueta. Sem saldo permitido, a única opção é **Fechar**.
+4. Confirme com **1 - Sim** ou **F12**. Aguarde o sucesso antes de retirar fisicamente as sobras indicadas. Cada estágio de origem pode ser aproveitado uma vez, inclusive quando só parte do conteúdo é aproveitável.
+5. Confira a faixa `SEPARANDO`, o novo estágio do carrinho e as quantidades recuperadas. O servidor mantém o estágio cancelado no histórico. Se recusar o pedido, desfaz também o início da separação solicitado pelo F11.
+
+**Com o carrinho já aberto em edição**, use **Recuperar itens (F11)** se o uso imediatamente anterior desse mesmo carrinho foi cancelado nesta separação ou em outra integralmente cancelada. A recuperação acrescenta ao estágio aberto apenas o que ainda cabe no pedido e no setor do operador. As bipagens existentes e as faltas ativas reduzem o saldo. Veja o [exemplo de cálculo](../contratos/recuperar-carrinho.md#quantidade-recuperada).
+
+**Se a conexão cair após a confirmação**, reconecte ao mesmo servidor e aguarde a atualização das grades. Se tiver fechado o programa, reabra a separação de destino com o mesmo operador na mesma estação. Confira o carrinho, o estágio e os itens antes de qualquer nova ação. Se a operação já estiver registrada, continue a edição nesse estágio. Consulte o [diagnóstico de recusas e resposta perdida](../contratos/recuperar-carrinho.md#falha-e-revisão).
+
 ## Reabrir ou cancelar um carrinho
 
 Use **Reabrir Carrinho (F6)** para editar um estágio finalizado (`SEPARADO`) enquanto o documento permanece `SEPARANDO`. O operador deve ser o autor ou ter permissão para editar carrinho de outro usuário. Para recuperar um estágio cancelado, consulte [F11](../contratos/recuperar-carrinho.md).
@@ -52,46 +66,19 @@ class SeparacaoController extends GetxController {
   Future<void> _addItemSeparacao() // Adiciona item à separação
   Future<void> onSepararTudo() // Separa todos os itens de uma vez
   Future<void> onReconferirTudo() // Reconferir todos os itens
-  Future<void> onRecuperarItens() // Recupera itens de carrinhos cancelados
+  Future<void> onRecuperarItens() // Recupera o saldo do uso anterior do mesmo carrinho
 }
 ```
 
 ## 🔧 Serviços de Separação
 
-### **SepararServices** (`lib/src/service/separar_services.dart`)
-
-```dart
-class SepararServices {
-  Future<void> iniciar() // Inicia o processo de separação
-  Future<List<ExpedicaoSeparacaoItemModel>> separacaoItem() // Consulta itens separados
-  static Future<void> atualizar(ExpedicaoSepararModel separar) // Atualiza dados da separação
-}
-```
-
-### **SeparacaoAdicionarItemService** (`lib/src/service/separacao_adicionar_item_service.dart`)
-
-```dart
-class SeparacaoAdicionarItemService {
-  Future<ExpedicaSeparacaoItemConsultaModel?> add({
-    required int codProduto,
-    required String codUnidadeMedida,
-    required double quantidade,
-  }) // Adiciona item individual à separação
-
-  Future<List<ExpedicaSeparacaoItemConsultaModel>> addAll() // Adiciona todos os itens pendentes
-}
-```
-
-### **SepararFinalizarService** (`lib/src/service/separar_finalizar_service.dart`)
-
-```dart
-class SepararFinalizarService {
-  Future<void> execute() // Finaliza o processo de separação
-  // Verifica tipo de operação
-  // Adiciona para conferência se necessário
-  // Adiciona para armazenamento se necessário
-}
-```
+| Operação | Serviço e responsabilidade |
+| --- | --- |
+| Adicionar carrinho (F4) | [SepararServices.iniciar](../../lib/src/service/separar_services.dart) prepara o percurso e o documento para a abertura comum. |
+| Recuperar carrinho ou itens (F11) | [PercursoSeparacao.prepararRecuperacao](../../lib/src/service/percurso_separacao.dart) valida o histórico, solicita a [recuperação em uma transação](../contratos/recuperar-carrinho.md) e relê o destino. Em `AGUARDANDO`, o próprio comando inicia a separação. |
+| Bipar um produto | [SeparacaoAdicionarItemService.add](../../lib/src/service/separacao_adicionar_item_service.dart) registra uma leitura física individual. |
+| Separar ou reconferir tudo (F7 e F8) | [LoteSeparacao](../../lib/src/service/lote_separacao.dart) prepara os lotes por setor. |
+| Finalizar o documento (F12) | [SepararFinalizarService](../../lib/src/service/separar_finalizar_service.dart) solicita o fechamento e verifica o resultado. O servidor cria a conferência ou a armazenagem quando aplicável. |
 
 ### **SepararConsultaServices** (`lib/src/service/separar_consultas_services.dart`)
 
@@ -349,7 +336,9 @@ abstract class ExpedicaoItemSituacaoModel {
 2. Sistema carrega dados da separação
 3. Sistema verifica se há carrinhos em andamento
 
-### **2. Adição de Carrinho**
+### **2. Escolha do carrinho**
+
+Para recuperar um carrinho cancelado, siga o [fluxo do F11](#recuperar-carrinho-ou-itens-pelo-f11). Para a abertura comum, use F4.
 
 1. Usuário clica em "Adicionar Carrinho" (F4)
 2. Sistema exibe dialog de seleção de carrinho
@@ -373,15 +362,15 @@ abstract class ExpedicaoItemSituacaoModel {
 - [**Separar tudo (F7)**](../contratos/separar-conferir-tudo.md) inclui no carrinho os saldos pendentes permitidos pelo setor do operador.
 - [**Reconferir tudo (F8)**](../contratos/reconferir-tudo.md) remove em uma transação as leituras físicas permitidas do carrinho. Mantém as faltas (`QE`), as leituras dos outros setores e dos outros carrinhos.
 - **Registrar falta (F9)**: O F9 sugere o saldo restante da linha pedida. Se ela já possui ocorrência ativa, a V15 abre **Alterar falta de estoque** com o total atual. Confirmar substitui esse total e preserva a marca `QE`. A lixeira da linha `QE` (`separacao.item.delete`) cancela a ocorrência só com o carrinho ainda `SEPARANDO`; reconferir tudo **não** apaga a marca. [Falta de estoque](../feature/falta-estoque/README.md)
-- **Recuperar Itens (F11)**: Recupera itens de carrinhos cancelados
+- [**Recuperar itens (F11)**](#recuperar-carrinho-ou-itens-pelo-f11) traz o saldo elegível do estágio cancelado imediatamente anterior do mesmo carrinho.
 
 ### **5. Finalização**
 
 **F12 no carrinho** valida e salva o estágio. Para produtos com falta, confere o físico ativo mais as marcas `QE` por produto e unidade contra a demanda. As marcas permanecem separadas do físico.
 
-**F12 na tela principal** verifica as pendências das linhas e os carrinhos abertos. O serviço `SepararFinalizarService` solicita `SEPARADO` para o documento e o percurso. Após as duas gravações, consulta novamente o cabeçalho por empresa e documento.
+**[F12 na tela principal](../contratos/finalizacao-separacao.md)** verifica pendências e carrinhos abertos. O desktop envia um único comando `separacao.finalizar`. O servidor fecha o documento e o percurso na mesma transação e grava o recibo.
 
-A tela aplica a situação devolvida pelo servidor, inclusive `SEPARADO PARCIAL` ou `PENDENCIA ESTOQUE`. Se retornar `SEPARANDO`, o documento continua aberto. A criação de `Conferir` depende das regras da base. Se a releitura falhar, confira o estado persistido antes de repetir o F12.
+Ao salvar ou cancelar o último carrinho aberto, o servidor também pode finalizar a separação se a demanda estiver coberta. O desktop relê os dados e exibe `SEPARADO`, `SEPARADO PARCIAL` ou `PENDENCIA ESTOQUE` conforme o resultado. Se a conexão cair, aguarde a [verificação do fechamento](../contratos/finalizacao-separacao.md#fechamento-ao-salvar-ou-cancelar).
 
 ## 🔧 Funcionalidades Especiais
 
@@ -391,17 +380,7 @@ A tela aplica a situação devolvida pelo servidor, inclusive `SEPARADO PARCIAL`
 - Conversão automática baseada em fator de conversão
 - Tipo de fator: 'M' (multiplicação) ou outro (divisão)
 
-### **2. Recuperação de Itens**
-
-Contrato: [recuperar-carrinho.md](../contratos/recuperar-carrinho.md).
-
-- **F11 tela inicial**: bipa carrinho `LIBERADO` cujo último estágio está `CANCELADA` + `SE` neste documento
-- **F11 dentro do carrinho**: copia o penúltimo estágio cancelado para o carrinho aberto (`EM SEPARACAO`)
-- Em `AGUARDANDO`, o F11 da tela inicial inicia a separação e recupera o carrinho na mesma transação. Uma recusa desfaz o início.
-- Em `SEPARANDO`, ambos os comandos usam o único percurso SE aberto. O servidor valida a origem cancelada, o setor e o saldo na transação.
-- Não é Reabrir (F6)
-
-### **3. Validação de Setor**
+### **2. Validação de Setor**
 
 Contrato: [setor-estoque.md](../contratos/setor-estoque.md).
 
@@ -409,15 +388,15 @@ Contrato: [setor-estoque.md](../contratos/setor-estoque.md).
 - Conferência usa a mesma regra com `codSetorConferencia` no usuário e `codSetorEstoque` no item
 - Libera se o usuário **ou** o item estiver sem setor (`null` ou `0`; só `> 0` conta)
 - Vale no scan, na exclusão do item no carrinho e no **Registrar falta** (`AppHelper.setorPermitido`: usuário × produto, só se os dois forem `> 0`)
-- F7 e F8 respeitam a mesma regra de setor na separação. As grades continuam mostrando todos os itens.
+- F7, F8 e os dois fluxos do F11 respeitam a mesma regra de setor na separação. As grades continuam mostrando todos os itens.
 
-### **4. Controle de Sessão**
+### **3. Controle de Sessão**
 
 - Cada item separado é associado a uma sessão
 - Permite rastreamento de quem separou cada item
 - Registra data e hora da separação
 
-### **5. Integração com Socket**
+### **4. Integração com Socket**
 
 - Atualizações em tempo real
 - Sincronização entre usuários

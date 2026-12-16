@@ -1,6 +1,6 @@
 ---
 description: Recuperar carrinho (F11 tela) e Recuperar itens (F11 no carrinho)
-globs: "**/{separar_controller.dart,separacao_controller.dart,percurso_separacao.dart,abertura_carrinho_repository.dart,carrinho_recovery_validation.dart}"
+globs: "**/{separar_controller.dart,separacao_controller.dart,percurso_separacao.dart,abertura_carrinho_repository.dart,recuperacao_carrinho_repository.dart,pendencia_recuperacao.dart,previa_recuperacao_dialog.dart,carrinho_recovery_validation.dart}"
 alwaysApply: false
 ---
 
@@ -11,9 +11,11 @@ Contrato: `docs/contratos/recuperar-carrinho.md`.
 - F11 inicial aceita `AGUARDANDO` e `SEPARANDO`. Reler o documento e recusar se a situação mudou desde a escolha. Conferência não oferece F11.
 - Em `AGUARDANDO`, omitir `CodCarrinhoPercurso` do destino. O servidor cria ou reutiliza o percurso SE, inicia o documento e recupera na mesma transação. Não iniciar pelo F4 ou CRUD. Exigir o percurso inteiro positivo no recibo e reler a situação e ambas as grades antes da edição.
 - Em `SEPARANDO`, enviar o código do único percurso SE em `EM SEPARACAO`. O F11 interno exige sempre esse estado e percurso.
-- Tela inicial exige cadastro ativo LIBERADO e último uso CANCELADA deste documento SE. Enviar apenas `separacao.carrinho.recuperar` para abrir e inserir atomicamente.
-- Dentro do carrinho exigir cadastro ativo EM SEPARACAO, último uso SEPARANDO idêntico à seleção e penúltimo CANCELADA do documento SE. Usar `separacao.carrinho.recuperar.itens` com ItemCarrinhoPercurso do destino.
+- Tela inicial exige cadastro ativo LIBERADO e último uso SE CANCELADA. Enviar apenas `separacao.carrinho.recuperar` para abrir e inserir atomicamente.
+- Dentro do carrinho exigir cadastro ativo EM SEPARACAO, último uso SEPARANDO idêntico à seleção e penúltimo SE CANCELADA. Usar `separacao.carrinho.recuperar.itens` com ItemCarrinhoPercurso do destino.
 - Ordenar histórico por DataInicio e HoraInicio, desempatar pelo Item numérico só no mesmo percurso. Recusar empates entre percursos que afetem as posições necessárias.
+- V000030 obrigatória. Mesmo documento exige origem CA. Entre documentos, o servidor exige cancelamento integral da SE anterior, percurso, estágios, auditoria e ausência de vínculos ativos. Somente com essa prova aceitar os físicos SP/FN preservados pelo ERP. Preservar o histórico.
+- Consultar `separacao.carrinho.recuperar.previa` com as chaves do comando, operador e VersaoCarrinho. Mostrar origem, destino e quantidades a recuperar e retirar. Esc desiste, F12 confirma, sem saldo apenas fechar. Enviar CodSepararEstoqueOrigem e VersaoPrevia nos dois comandos, inclusive na mesma separação.
 - Consultar contexto de abertura. Enviar versão intacta, origem exata, sessão do operador e UUID v4 novo por confirmação. Itens de percurso com cinco dígitos positivos. Produtos, quantidades, setor e elegibilidade cabem ao servidor.
-- Conferir recibo completo, operação, origem, destino e ItensRecuperados inteiro positivo. Reler estágio e grades. Escutar ambos os canais .listen de outras sessões.
-- Proteger contra confirmação dupla. Em incerteza, reconciliar e exigir revisão. Nunca reenviar automaticamente, chamar F4, copiar por CRUD ou recriar QE. Preservar F6, F12 e bipagem.
+- Conferir recibo completo, operação, origem, destino e ItensRecuperados igual à contagem de grupos com saldo positivo. Reler estágio e grades. Escutar ambos os canais .listen de outras sessões.
+- Proteger contra confirmação dupla. Persistir tentativa antes de emitir. Em incerteza ou reinício, resolver o UUID via `separacao.carrinho.recuperar.resolver`, reler e exigir revisão. Nunca reenviar automaticamente, chamar F4, copiar por CRUD ou recriar QE. Preservar F6, F12 e bipagem.

@@ -155,6 +155,8 @@ A releitura mostra o estado atual. Para F7 e F8, confira os itens e os totais an
 
 O controle do `AppSocketConfig` serializa as ações locais. O servidor valida os lotes por setor sob transação, inclusive quando os pedidos vêm de coletores diferentes. O F7 e o F8 usam `request` e validam um recibo por comando, com a contagem exata de leituras em `ItensAdicionados` ou `ItensRemovidos`.
 
+No [F11](./recuperar-carrinho.md#falha-e-revisão), o servidor grava a recuperação em uma transação, inclusive o início em `AGUARDANDO` quando solicitado. `ItensRecuperados` conta grupos, sem uma resposta por leitura. Se o recibo se perder, `separacao.carrinho.recuperar.resolver` da V000030 confirma a aplicação ou impede a gravação tardia do UUID. A resolução atende tanto o F11 inicial quanto o interno e funciona em nova sessão. O coletor relê as telas e exige revisão sem reenviar o comando.
+
 ### Consistência de itens e estágios após falha parcial
 
 A recuperação possui duas fases: primeiro executa os callbacks que recarregam as telas; depois executa os validadores registrados pelos controllers de documento. Assim, uma inconsistência não impede a atualização da grade do carrinho aberto. Fechar o controller remove seu callback e seu validador.

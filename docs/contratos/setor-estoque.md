@@ -66,6 +66,7 @@ A lista da tela mostra **todos** os itens. A separação aplica a regra ao bipar
 ## Lotes e consultas
 
 - [Separar tudo](./separar-conferir-tudo.md) inclui todos os saldos positivos permitidos. [Reconferir tudo](./reconferir-tudo.md) remove as leituras físicas permitidas do estágio atual. Se houver setores diferentes, as demais linhas permanecem na grade. A identificação administrativa mantém o setor do operador do processo.
+- Nos dois fluxos do [F11](./recuperar-carrinho.md#quantidade-recuperada), o servidor consulta o setor do operador em `CaixaOperador` na empresa e o setor do produto no pedido atual. O desktop envia a origem cancelada sem setor ou quantidades. Se os dois setores forem positivos e diferentes, o servidor mostra a sobra desse grupo em **Retirar**. Se nenhum grupo permitido tiver saldo, o desktop permite apenas fechar a prévia. Não há abertura nem início do documento.
 - **Conferir tudo** na conferência mantém o fluxo anterior.
 - `SepararGridController.getItensSort` / `itensSortSetor` usa `setorPermitido`. **Ninguém chama.** A tela mostra todos os itens.
 - `separar.consulta`, `separar.item.consulta` e `conferir.item.consulta` **não** mandam o setor do usuário no `WHERE`. A grade vem completa.

@@ -1,3 +1,4 @@
+import '../separar/previa_recuperacao_dialog.dart';
 import '../../service/lote_separacao.dart';
 import '../../service/percurso_separacao.dart';
 import '../../service/socket_mutation_action.dart';
@@ -858,64 +859,94 @@ class SeparacaoController extends GetxController {
   }
 
   Future<void> onRecuperarItens() async {
-    if (_processando) {
-      return;
-    }
-
-    if (viewMode) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Não é possivel recuperar itens!',
-        detail: 'O carrinho esta em modo de visualização..',
-      );
-
-      return;
-    }
-
+    if (_processando || isClosed) return;
     _processando = true;
     try {
-      final confirmation = await ConfirmationDialogView.show(
-        context: Get.context!,
-        message: 'Deseja recuperar os itens?',
-        detail: 'A origem deve ser o estágio cancelado imediatamente anterior deste carrinho.',
-      );
-      if (confirmation != true || isClosed || viewMode) return;
-      final socket = Get.find<AppSocketConfig>();
-      try {
-        await LoadingProcessDialogGenericWidget.show<bool>(
+      if (viewMode) {
+        await MessageDialogView.show(
           context: Get.context!,
-          process: () => runSocketMutation(() async {
-            await PercursoSeparacao(
-              _processoExecutavel.codEmpresa,
-              _processoExecutavel.codOrigem,
-            ).recuperar(
-              socket: socket,
-              usuario: _processoExecutavel.codUsuario,
-              carrinho: percursoEstagioConsulta.codCarrinho,
-              destino: percursoEstagioConsulta,
-            );
-            final itens = await _separarConsultaServices.itensSaparar();
-            _separarGridController.updateAllGrid(itens);
-            _separarGridController.update();
-            await _fillGridSeparacaoItens(propagarErro: true);
-            return true;
-          }),
+          message: 'O carrinho está em modo de visualização.',
+          detail: 'Abra o carrinho para edição antes de recuperar os itens.',
         );
-      } catch (_) {
-        socket.recovery.invalidate();
-        try {
-          await socket.recovery.refresh();
-        } catch (erro) {
-          if (!isClosed) {
-            await MessageDialogView.showError(
-              context: Get.context!,
-              error: erro,
-            );
-          }
-        }
+        return;
+      }
+      final alvo = percursoEstagioConsulta;
+      final usuario = _processoExecutavel.codUsuario;
+      final contexto = PercursoSeparacao(
+        _processoExecutavel.codEmpresa,
+        _processoExecutavel.codOrigem,
+      );
+      final preparacao =
+          await LoadingProcessDialogGenericWidget.show<RecuperacaoPreparada>(
+            context: Get.context!,
+            process: () => contexto.prepararRecuperacao(
+              socket: Get.find<AppSocketConfig>(),
+              usuario: usuario,
+              carrinho: alvo.codCarrinho,
+              destino: alvo,
+              situacaoEsperada: 'SEPARANDO',
+              diretorio: Get.isRegistered<SepararController>()
+                  ? Get.find<SepararController>().diretorioPendencias
+                  : null,
+            ),
+          );
+      if (isClosed ||
+          viewMode ||
+          !await PreviaRecuperacaoDialog.mostrar(
+            Get.context!,
+            preparacao.previa,
+            {
+              for (final i in _separarGridController.itens)
+                i.codProduto: i.nomeProduto,
+            },
+          ) ||
+          isClosed) {
+        return;
+      }
+      await LoadingProcessDialogGenericWidget.show<void>(
+        context: Get.context!,
+        process: () => runSocketMutation(
+          () => preparacao.confirmar(
+            antesDeEnviar: () {
+              if (isClosed ||
+                  viewMode ||
+                  alvo != percursoEstagioConsulta ||
+                  alvo.situacao != 'SEPARANDO' ||
+                  _processoExecutavel.codUsuario != usuario ||
+                  _processoExecutavel.codOrigem != contexto.documento ||
+                  _processoExecutavel.codEmpresa != contexto.empresa ||
+                  alvo.codCarrinho != preparacao.previa.carrinho ||
+                  alvo.codCarrinhoPercurso !=
+                      preparacao.previa.chave['CodCarrinhoPercurso'] ||
+                  alvo.item.padLeft(5, '0') !=
+                      preparacao.previa.chave['ItemCarrinhoPercurso']) {
+                throw AppError(
+                  '[50092] O carrinho mudou. Confira a separação antes de recuperar os itens.',
+                );
+              }
+            },
+            atualizar: (_) async {
+              if (isClosed) {
+                throw AppError('Reabra o carrinho para conferir os itens.');
+              }
+              await _relerAposAlteracao();
+            },
+          ),
+        ),
+      );
+    } catch (_) {
+      // Se a revisão já foi exibida, não recriar o bloqueio a cada F11.
+      try {
+        if (!isClosed) await _relerAposAlteracao();
+      } catch (erro) {
+        Get.find<AppSocketConfig>().recovery.invalidate();
+        AppSocketListenLog.error('SeparacaoController.recuperarItens', erro);
       }
     } finally {
       _processando = false;
+      if (!isClosed && scanFocusNode.canRequestFocus) {
+        scanFocusNode.requestFocus();
+      }
     }
   }
 

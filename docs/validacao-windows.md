@@ -2,7 +2,7 @@
 
 ## Preparar o ambiente
 
-Use um ambiente de homologação com servidor e coletores atualizados, V000029 aplicada e compatibilidade SQL 130 ou superior. Confirme os canais de [edição e processamento dos lotes](./contratos/consultas.md#expedição--separar). Identifique a empresa e a base atendida antes de testar gravações.
+Use um ambiente de homologação com servidor e coletores atualizados, V000030 aplicada e compatibilidade SQL 130 ou superior. Confirme os canais de [edição e processamento dos lotes](./contratos/consultas.md#expedição--separar). Identifique a empresa e a base atendida antes de testar gravações.
 
 Para o [F12 do carrinho](./contratos/salvamento-carrinho.md), dispute o salvamento com outra sessão, cancelamento e alteração de quantidade. Simule perda de resposta após a gravação e falha na transação em ambiente isolado. Confira as quantidades físicas e a preservação das faltas nas duas sessões.
 
@@ -98,13 +98,24 @@ Em homologação, use dois coletores na mesma separação. Repita para documento
 
 ## Recuperação atômica por F11
 
-- Em `AGUARDANDO`, pressione F11 duas vezes e feche com Esc. Confira uma única janela e nenhuma gravação. Repita, informe um carrinho liberado com último uso cancelado nesta separação e confirme em Recuperar. Verifique uma única mutação sem `CodCarrinhoPercurso` de destino, com origem exata. Confira a faixa `SEPARANDO`, as duas grades, o novo estágio em edição e o mesmo percurso do recibo em outra estação.
-- Repita com um percurso SE aberto compatível e verifique que ele foi reutilizado. Teste também sem saldo, com setor incompatível e com origem de outro documento. A recusa deve preservar o estado inicial, sem reservar carrinho ou criar percurso.
-- Interrompa a conexão após o envio. Confira a releitura ao reconectar, sem repetir o F11. Se outra sessão iniciou o documento durante a escolha, exija nova revisão.
-- No documento SEPARANDO com percurso SE aberto, recupere um carrinho liberado. Verifique um único `separacao.carrinho.recuperar` com abertura e grupos, sem F4 ou insert adicional.
-- No carrinho aberto, confirme o F11 com origem imediatamente anterior cancelada. Verifique `separacao.carrinho.recuperar.itens` com destino exato e atualização das grades de outra sessão.
-- Teste origem parcial, setor incompatível, saldo zero, OB fora de S/P e destino de outro operador sem permissão. Confira a recusa sem alteração parcial. Repita com histórico ambíguo recente e empate antigo irrelevante.
-- Simule perda de resposta e reconexão. Confira releitura, revisão e ausência de reenvio. Valide que QE, bipagem manual, F6 e F12 continuam independentes.
+Use duas sessões do desktop com o mesmo documento de homologação. Registre empresa, separação, etiqueta, percurso e estágio de origem. Prepare carrinhos ativos e `LIBERADO` com origens distintas para cada teste. Inclua um estágio `CANCELADA` da própria separação com leituras `CA` e outra separação cancelada pelo ERP, com auditoria `SE` e físicos `SP` ou `FN`. Confira o [contrato dos dois fluxos](./contratos/recuperar-carrinho.md).
+
+| Cenário | Resultado esperado |
+| --- | --- |
+| Em `AGUARDANDO`, pressione F11 duas vezes e desista com Esc. | Uma janela **Iniciar separação e recuperar** e nenhuma gravação. |
+| Com o estágio cancelado em percurso SE aberto, leia a etiqueta, selecione **Continuar** e confirme **1 - Sim**. Teste OB liberada e CP. | Uma mutação `separacao.carrinho.recuperar` com as duas chaves de origem e sem as de destino. O percurso é reutilizado, a origem permanece cancelada e o novo estágio abre em edição. Confira a faixa `SEPARANDO`, as grades e a lista na outra estação. |
+| Em `AGUARDANDO`, tente recuperar quando o percurso inteiro estiver cancelado e a base admitir um só percurso por documento. | `[50092]`, sem reativar o percurso nem reservar o carrinho. Teste a criação de um percurso novo somente em ambiente que admita outro percurso para o mesmo documento. |
+| Recupere na nova separação em `AGUARDANDO` com o percurso anterior cancelado. | A prévia identifica os dois documentos. Esc mantém tudo intacto. F12 confirma uma vez, com percurso da nova separação, origem preservada e recibo com `CodSepararEstoqueOrigem`. |
+| Altere o saldo em outra sessão entre a prévia e a confirmação. | O servidor recusa a versão antiga, sem gravação parcial. A próxima prévia mostra o novo saldo. |
+| Em `SEPARANDO`, recupere o carrinho pela tela inicial. | O mesmo comando leva o percurso aberto, sem estágio de destino. A abertura e a recuperação geram um único recibo, sem F4 adicional. |
+| Em edição, bipe parte do produto antes do F11. Use o [exemplo com falta ativa](./contratos/recuperar-carrinho.md#quantidade-recuperada). | `separacao.carrinho.recuperar.itens` indica o estágio aberto exato. Confira 3 unidades recuperadas em um grupo, 1 unidade a retirar, 9 físicas e 1 falta, sem criar outro estágio. |
+| Combine produtos permitidos, ausentes, com outra unidade e de outro setor. Repita sem saldo elegível. | Confira o destaque das sobras em **Retirar**. Somente os grupos permitidos com saldo entram. Sem nenhum grupo, o documento, o cadastro e os itens permanecem como estavam. |
+| Teste origem vazia, parcial, de outro documento ainda aberto ou sem auditoria, venda OB fora de S/P, destino de outro operador sem permissão e empate que torne o uso ambíguo. | Recusa sem gravação parcial. Um empate antigo que não afeta a origem nem o destino permite continuar. |
+| Inicie a separação em outra sessão durante a seleção. Depois simule uma queda após a gravação e antes da resposta, em cada fluxo. | A mudança de situação exige nova decisão. Ao reconectar, confira o estado persistido e a ausência de reenvio ou leituras duplicadas. |
+
+Simule também o encerramento do desktop antes de receber o recibo. Reabra o destino com o mesmo operador. Confira a resolução do UUID, a nova leitura das grades e a revisão antes de gravar. Teste tanto a operação aplicada quanto a tentativa impedida. Após recuperar, exclua uma leitura e confirme que outro F11 com a mesma origem não a recria.
+
+Após recuperar, confira a bipagem manual, o salvamento pelo F12 e a reabertura pelo F6 em um documento que continue `SEPARANDO`. Verifique que as faltas canceladas não foram recriadas.
 
 ## Cancelamento após reabertura pelo F6
 
@@ -129,7 +140,7 @@ Registre a revisão do servidor e do desktop. Os testes de serviço estão em [p
 
 ## Teste com os dois coletores
 
-Para validar faltas e cancelamento em duas telas, use uma base de teste com V000029 verificada e registro de falta habilitado. Abra o mesmo documento em duas sessões, uma no Windows e outra no `exp` com as correções de cancelamento e a falta habilitada em debug ou por `--dart-define=FALTA_ESTOQUE_TESTE=true`. Registre as versões dos dois aplicativos. Use o autor da falta para os testes de alteração.
+Para validar faltas e cancelamento em duas telas, use uma base de teste com V000030 verificada e registro de falta habilitado. Abra o mesmo documento em duas sessões, uma no Windows e outra no `exp` com as correções de cancelamento e a falta habilitada em debug ou por `--dart-define=FALTA_ESTOQUE_TESTE=true`. Registre as versões dos dois aplicativos. Use o autor da falta para os testes de alteração.
 
 1. Registre uma falta de 2 unidades em uma linha com saldo suficiente. No outro coletor, releia a linha e altere o total para 3. Confira uma única ocorrência de 3 e o físico inalterado.
 2. Abra a confirmação de cancelamento no Windows. Altere a falta no móvel e confirme a operação antiga. Espere a recusa por conflito, releia a linha e verifique que o carrinho continua aberto com o novo total.

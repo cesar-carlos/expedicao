@@ -46,7 +46,10 @@ class PendenciaLoteSeparacao {
     Future<void> Function() enviar,
     Future<void> Function() conferir,
   ) => arquivo.exclusivo(() async {
-    if (arquivo.temLote || arquivo.temCarrinho || !_corresponde(lote)) {
+    if (arquivo.temLote ||
+        arquivo.temCarrinho ||
+        arquivo.temRecuperacao ||
+        !_corresponde(lote)) {
       agendar();
       throw AppError('Confira a operação pendente antes de enviar outro lote.');
     }

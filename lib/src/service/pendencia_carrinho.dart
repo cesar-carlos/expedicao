@@ -61,6 +61,7 @@ class PendenciaCarrinho {
     final etapa = foto.etapa;
     if (existe ||
         ArquivoPendencia(_arquivo).temLote ||
+        ArquivoPendencia(_arquivo).temRecuperacao ||
         foto.usuario != usuario ||
         etapa.codEmpresa != documento.codEmpresa ||
         etapa.codOrigem != documento.codSepararEstoque) {
@@ -162,7 +163,7 @@ class PendenciaCarrinho {
   }
 }
 
-/// Os lotes, o salvamento e o cancelamento usam a mesma trava no Windows.
+/// F7, F8, F11, salvamento e cancelamento usam a mesma trava no Windows.
 class ArquivoPendencia {
   final File _arquivo;
   ArquivoPendencia(this._arquivo);
@@ -192,6 +193,10 @@ class ArquivoPendencia {
     );
   }
   File get lote => File('${_arquivo.path}.lote');
+  File get recuperacao => File('${_arquivo.path}.f11');
+  File get recuperacaoConfirmada => File('${recuperacao.path}.confirmado');
+  bool get temRecuperacao =>
+      recuperacao.existsSync() || recuperacaoConfirmada.existsSync();
   File get loteConfirmado => File('${lote.path}.confirmado');
   bool get temLote => lote.existsSync() || loteConfirmado.existsSync();
   bool get temCarrinho =>

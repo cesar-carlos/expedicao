@@ -1,3 +1,14 @@
+import 'package:app_expedicao/src/pages/separacao/grid_separacao/separacao_carrinho_grid_controller.dart';
+import 'package:app_expedicao/src/pages/separacao/separacao_controller.dart';
+
+import '../../app/two_collectors_recovery_test.dart' show ServerFixture;
+
+import 'package:app_expedicao/src/pages/separar/previa_recuperacao_dialog.dart';
+import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/recuperacao_carrinho_repository.dart';
+
+import 'dart:io';
+
+import 'package:app_expedicao/src/model/expedicao_separar_item_consulta_model.dart';
 import 'package:app_expedicao/src/app/app_event_state.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
@@ -13,8 +24,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_socket_recovery_test.dart' show MemorySocket;
 
+class _Local extends AppSocketConfig {
+  _Local(MemorySocket socket) : super(socketFactory: (_, _) => socket);
+  @override
+  String get servidor => 'http://teste:1200';
+}
+
 class _Itens extends GetxController implements SepararGridController {
   int recargas = 0;
+  @override
+  List<ExpedicaoSepararItemConsultaModel> get itens => [];
   @override
   void removeAllGrid() {}
   @override
@@ -51,6 +70,20 @@ class _Carrinhos extends GetxController implements SeparadoCarrinhosController {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _TelaSeparacao extends GetxController implements SepararController {
+  @override
+  final Directory diretorioPendencias;
+  _TelaSeparacao(this.diretorioPendencias);
+  int recargas = 0;
+  @override
+  Future<void> recarregarDocumento() async {
+    recargas++;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   tearDown(() => Get.reset());
 
@@ -59,9 +92,10 @@ void main() {
     (tester) async {
       Get.testMode = true;
       final socket = MemorySocket();
-      final config = AppSocketConfig(socketFactory: (_, _) => socket)
-        ..initSocket();
-      Get.put(config);
+      final config = _Local(socket)..initSocket();
+      final pasta = Directory.systemTemp.createTempSync('f11-modal-');
+      addTearDown(() => pasta.deleteSync(recursive: true));
+      Get.put<AppSocketConfig>(config);
       socket.onconnect('operador', null);
       Get.put(AppEventState());
       Get.put(
@@ -114,6 +148,7 @@ void main() {
                 'CodCarrinho': 4,
                 'CodCarrinhoPercurso': 31,
                 'ItemCarrinhoPercurso': '00001',
+                'CodSepararEstoqueOrigem': 70,
                 'CodCarrinhoPercursoOrigem': 30,
                 'ItemCarrinhoPercursoOrigem': '00009',
                 'Operacao': m['Operacao'],
@@ -146,6 +181,7 @@ void main() {
             {
               ...percurso,
               'CodCarrinhoPercurso': aberto ? 31 : 30,
+              'CodOrigem': aberto ? 71 : 70,
               'Item': aberto ? '00001' : '00009',
               'CodCarrinho': 4,
               'CodPercursoEstagio': 8,
@@ -158,6 +194,25 @@ void main() {
               'NomeCarrinho': 'Teste',
               'CodigoBarrasCarrinho': '4',
               'Ativo': 'S',
+            },
+          ],
+          'separacao.carrinho.recuperar.previa' => [
+            {
+              'VersaoPrevia': 'CD' * 32,
+              'Itens': [
+                {
+                  'CodProduto': 30932,
+                  'CodUnidadeMedida': 'UN',
+                  'QuantidadeRecuperar': '6.0000',
+                  'QuantidadeRetirar': '0.0000',
+                },
+                {
+                  'CodProduto': 87654,
+                  'CodUnidadeMedida': 'UN',
+                  'QuantidadeRecuperar': '0.0000',
+                  'QuantidadeRetirar': '1.2500',
+                },
+              ],
             },
           ],
           'separacao.carrinho.contexto' => [
@@ -173,23 +228,52 @@ void main() {
           home: const Scaffold(body: Text('Separação')),
         ),
       );
-      final controller = Get.put(SepararController());
+      final controller = Get.put(SepararController(diretorioPendencias: pasta));
       await tester.pumpAndSettle();
       expect(controller.iniciada, isFalse);
       expect(itens.recargas, 1);
       final desistir = controller.recuperarCarrinho();
       await controller.recuperarCarrinho();
       await tester.pumpAndSettle();
-      expect(find.text('Recuperar'), findsOneWidget);
+      expect(find.text('Continuar'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       await desistir;
       expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+      final cancelar = controller.recuperarCarrinho();
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '4');
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recuperar o carrinho 4?'), findsOneWidget);
+      expect(find.text('Da separação 70 para a separação 71'), findsOneWidget);
+      expect(find.text('1,25'), findsOneWidget);
+      expect(find.text('30932'), findsOneWidget);
+      expect(find.text('Retirar'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await cancelar;
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
       final recuperar = controller.recuperarCarrinho();
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '4');
-      await tester.tap(find.text('Recuperar'));
-      await tester.tap(find.text('Recuperar'));
+      await tester.tap(find.text('Continuar'));
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 - Sim'), findsOneWidget);
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+      final posicao = tester.getCenter(find.text('1 - Sim'));
+      await tester.tapAt(posicao);
+      await tester.tapAt(posicao);
+      await tester.pump();
+      // A gravação do UUID usa o sistema de arquivos real, fora do relógio do widget.
+      for (var i = 0; i < 150 && carrinhos.edicoes.isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(carrinhos.edicoes, hasLength(1));
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsNothing);
       await recuperar;
@@ -205,6 +289,262 @@ void main() {
       expect(carrinhos.recargas, 1);
       expect(carrinhos.edicoes.single.codCarrinhoPercurso, 31);
       expect(carrinhos.edicoes.single.item, '00001');
+    },
+  );
+
+  testWidgets(
+    'F11 interno permite revisar a lista, F12 confirma e sem saldo apenas fecha',
+    (tester) async {
+      Get.testMode = true;
+      final socket = MemorySocket();
+      final config = _Local(socket)..initSocket();
+      Get.put<AppSocketConfig>(config);
+      Get.put(AppEventState());
+      socket.onconnect('interna', null);
+      await tester.pumpWidget(
+        GetMaterialApp(
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: const Scaffold(body: Text('Edição')),
+        ),
+      );
+      var elegivel = true;
+      socket.respond = (body) {
+        final evento = socket.sent.last['event'] as String;
+        socket.reply(body, {
+          'Data': [
+            if (evento.endsWith('.contexto'))
+              {'CodEmpresa': 1, 'CodCarrinho': 1, 'VersaoCarrinho': 'FE' * 32}
+            else
+              {
+                'VersaoPrevia': 'AB' * 32,
+                'Itens': [
+                  for (var i = 1; i <= 35; i++)
+                    {
+                      'CodProduto': i,
+                      'CodUnidadeMedida': 'UN',
+                      'QuantidadeRecuperar': elegivel && i == 1
+                          ? '0.0001'
+                          : '0.0000',
+                      'QuantidadeRetirar': i == 35
+                          ? '99999999999999.9999'
+                          : '1.0000',
+                    },
+                ],
+              },
+          ],
+        });
+      };
+      Future<bool> mostrar() async {
+        final previa = await PreviaRecuperacao.consultar(
+          config,
+          empresa: 1,
+          documento: 188541,
+          usuario: 3,
+          carrinho: 1,
+          documentoOrigem: 188537,
+          percursoOrigem: 187072,
+          itemOrigem: '00001',
+          percurso: 187073,
+          item: '00001',
+        );
+        return PreviaRecuperacaoDialog.mostrar(Get.context!, previa, {
+          1: 'Filtro',
+        });
+      }
+
+      final confirmar = mostrar();
+      await tester.pumpAndSettle();
+      expect(find.text('Recuperar itens no carrinho 1?'), findsOneWidget);
+      expect(find.text('1  Filtro'), findsOneWidget);
+      expect(find.text('0,0001'), findsOneWidget);
+      await tester.drag(find.byType(ListView), const Offset(0, -2000));
+      await tester.pumpAndSettle();
+      expect(find.text('99999999999999,9999'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f12);
+      await tester.pumpAndSettle();
+      expect(await confirmar, isTrue);
+      elegivel = false;
+      final vazio = mostrar();
+      await tester.pumpAndSettle();
+      expect(find.text('1 - Sim'), findsNothing);
+      expect(find.text('Fechar'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f12);
+      await tester.pumpAndSettle();
+      expect(await vazio, isFalse);
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'F11 na edição recupera de SE anterior no estágio aberto e atualiza ambas as grades',
+    (tester) async {
+      Get.testMode = true;
+      final pasta = Directory.systemTemp.createTempSync('f11-edicao-');
+      addTearDown(() => pasta.deleteSync(recursive: true));
+      final socket = MemorySocket();
+      final config = _Local(socket)..initSocket();
+      Get.put<AppSocketConfig>(config);
+      Get.put(AppEventState());
+      socket.onconnect('operador', null);
+      Get.put(
+        ProcessoExecutavelModel.empty().copyWith(
+          codUsuario: 1,
+          codEmpresa: 1,
+          codOrigem: 10,
+          origem: 'SE',
+        ),
+      );
+      final tela = _TelaSeparacao(pasta);
+      Get.put<SepararController>(tela);
+      Get.put(SepararGridController());
+      Get.put<SeparadoCarrinhosController>(_Carrinhos());
+      final fixture = ServerFixture('separacao.item');
+      final etapa = {
+        ...fixture.makeRow(1, 1, 'operador'),
+        'CodOrigem': 10,
+        'Origem': 'SE',
+        'Situacao': 'SEPARANDO',
+        'DataInicio': '2026-12-15',
+        'HoraInicio': '10:00:00',
+        'CodUsuarioInicio': 1,
+        'NomeUsuarioInicio': 'Teste',
+        'CodPercursoEstagio': 8,
+        'CarrinhoAgrupador': 'N',
+        'Ativo': 'S',
+      };
+      var gravado = false;
+      socket.respond = (body) {
+        final evento = (socket.sent.last['event'] as String).split(' ').last;
+        if (evento == 'separacao.carrinho.recuperar.itens') {
+          final m = body['Mutation'].single;
+          gravado = true;
+          socket.reply(body, {
+            'Mutation': [
+              {
+                'CodEmpresa': 1,
+                'CodSepararEstoque': 10,
+                'CodCarrinho': 94,
+                'CodCarrinhoPercurso': 100,
+                'ItemCarrinhoPercurso': '00001',
+                'Situacao': 'SEPARANDO',
+                'Operacao': m['Operacao'],
+                'CodSepararEstoqueOrigem': 9,
+                'CodCarrinhoPercursoOrigem': 99,
+                'ItemCarrinhoPercursoOrigem': '00002',
+                'ItensRecuperados': 1,
+              },
+            ],
+          });
+          return;
+        }
+        final rows = switch (evento) {
+          'separar.consulta' || 'separar.select' => [
+            {
+              ...etapa,
+              'Origem': 'OB',
+              'CodOrigem': 15,
+              'CodTipoOperacaoExpedicao': 1,
+              'NomeTipoOperacaoExpedicao': 'Teste',
+              'TipoEntidade': 'C',
+              'DataEmissao': '2026-12-15',
+              'HoraEmissao': '10:00:00',
+              'CodEntidade': 1,
+              'NomeEntidade': 'Cliente',
+              'CodPrioridade': 1,
+              'NomePrioridade': 'Normal',
+            },
+          ],
+          'separacao.item.consulta' => [
+            fixture.makeRow(1, 1, 'operador'),
+            if (gravado) fixture.makeRow(2, 3, 'operador'),
+          ],
+          'carrinho.percurso.select' => [
+            {...etapa, 'Situacao': 'EM SEPARACAO'},
+          ],
+          'carrinho.select' => [
+            {
+              ...etapa,
+              'Descricao': 'Carrinho',
+              'CodigoBarras': '94',
+              'Situacao': 'EM SEPARACAO',
+            },
+          ],
+          'carrinho.percurso.estagio.select' => [
+            etapa,
+            if ((body['Where'] as List).any((w) => w['key'] == 'CodCarrinho'))
+              {
+                ...etapa,
+                'CodCarrinhoPercurso': 99,
+                'CodOrigem': 9,
+                'Item': '00002',
+                'Situacao': 'CANCELADA',
+                'HoraInicio': '09:00:00',
+              },
+          ],
+          'separacao.carrinho.contexto' => [
+            {'CodEmpresa': 1, 'CodCarrinho': 94, 'VersaoCarrinho': 'A' * 64},
+          ],
+          'separacao.carrinho.recuperar.previa' => [
+            {
+              'VersaoPrevia': 'F' * 64,
+              'Itens': [
+                {
+                  'CodProduto': 123,
+                  'CodUnidadeMedida': 'UN',
+                  'QuantidadeRecuperar': '3.0000',
+                  'QuantidadeRetirar': '2.0000',
+                },
+              ],
+            },
+          ],
+          _ => throw StateError(evento),
+        };
+        socket.reply(body, {'Data': rows});
+      };
+      await tester.pumpWidget(
+        GetMaterialApp(
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: const Scaffold(body: Text('Edição')),
+        ),
+      );
+      final controller = Get.put(
+        SeparacaoController(
+          ExpedicaoCarrinhoPercursoEstagioConsultaModel.fromJson(etapa),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final grade = Get.find<SeparacaoCarrinhoGridController>();
+      expect(grade.itens, hasLength(1));
+      final tarefa = controller.onRecuperarItens();
+      await controller.onRecuperarItens();
+      await tester.pumpAndSettle();
+      expect(find.text('Da separação 9 para a separação 10'), findsOneWidget);
+      expect(gravado, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f12);
+      await tester.pump();
+      var terminou = false;
+      tarefa.then((_) {
+        terminou = true;
+      });
+      for (var i = 0; i < 180 && !terminou; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(terminou, isTrue);
+      await tester.pumpAndSettle();
+      expect(grade.itens, hasLength(2));
+      expect(tela.recargas, 1);
+      final m = socket.sent
+          .where((e) => e.containsKey('Mutation'))
+          .single['Mutation']
+          .single;
+      expect(m['CodSepararEstoqueOrigem'], 9);
+      expect(m['CodCarrinhoPercurso'], 100);
+      expect(m['ItemCarrinhoPercurso'], '00001');
+      expect(m['ItemCarrinhoPercursoOrigem'], '00002');
+      Get.delete<SeparacaoController>();
     },
   );
 }

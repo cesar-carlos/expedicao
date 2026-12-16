@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:app_expedicao/src/service/pendencia_recuperacao.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
@@ -7,7 +10,23 @@ import 'package:app_expedicao/src/service/percurso_separacao.dart';
 
 import '../app/app_socket_recovery_test.dart' show MemorySocket;
 
+class _Local extends AppSocketConfig {
+  _Local(MemorySocket socket) : super(socketFactory: (_, _) => socket);
+  @override
+  String get servidor => 'http://teste:1200';
+}
+
 void main() {
+  late Directory pasta;
+  late Map<String, dynamic> previa;
+  late Map<String, dynamic> recibo;
+  late bool aplicada;
+  const produto = {
+    'CodProduto': 5,
+    'CodUnidadeMedida': 'UN',
+    'QuantidadeRecuperar': '3.0000',
+    'QuantidadeRetirar': '1.2500',
+  };
   const processo = PercursoSeparacao(1, 71);
   const percurso = {
     'CodEmpresa': 1,
@@ -45,13 +64,26 @@ void main() {
   late Map<String, dynamic> ajuste;
   late String erro;
   late bool perder, falharLeitura, manterAguardando;
-  List<Map<String, dynamic>> escritas() =>
-      socket.sent.where((b) => b.containsKey('Mutation')).toList();
+  List<Map<String, dynamic>> escritas() => socket.sent
+      .where(
+        (b) => b.containsKey('Mutation') && !b['event'].endsWith('.resolver'),
+      )
+      .toList();
 
   setUp(() {
     Get.testMode = true;
     socket = MemorySocket();
-    config = AppSocketConfig(socketFactory: (_, _) => socket);
+    config = _Local(socket);
+    pasta = Directory.systemTemp.createTempSync('expedicao-f11-');
+    addTearDown(() => pasta.delete(recursive: true));
+    previa = {
+      'VersaoPrevia': 'FE' * 32,
+      'Itens': [
+        produto,
+        {...produto, 'CodProduto': 6},
+      ],
+    };
+    aplicada = true;
     config.initSocket();
     Get.put(config);
     socket.onconnect('operador', null);
@@ -62,6 +94,14 @@ void main() {
     perder = falharLeitura = manterAguardando = false;
     socket.respond = (body) {
       final event = (socket.sent.last['event'] as String).split(' ').last;
+      if (event == 'separacao.carrinho.recuperar.resolver') {
+        socket.reply(body, {
+          'Mutation': [
+            {'Aplicada': aplicada, 'Recibo': aplicada ? recibo : null},
+          ],
+        });
+        return;
+      }
       if (body.containsKey('Mutation')) {
         final m = body['Mutation'].single;
         if (erro.isNotEmpty) {
@@ -72,30 +112,31 @@ void main() {
         }
         usos = [destino];
         if (!manterAguardando) situacao = 'SEPARANDO';
+        recibo = {
+          'CodSepararEstoqueOrigem': m['CodSepararEstoqueOrigem'],
+          'CodEmpresa': 1,
+          'CodSepararEstoque': 71,
+          'CodCarrinho': 4,
+          'CodCarrinhoPercurso': 31,
+          'ItemCarrinhoPercurso': '00010',
+          'Situacao': 'SEPARANDO',
+          'Operacao': m['Operacao'],
+          'CodCarrinhoPercursoOrigem': m['CodCarrinhoPercursoOrigem'],
+          'ItemCarrinhoPercursoOrigem': '00009',
+          'ItensRecuperados': 2,
+          ...ajuste,
+        };
         if (perder) {
           socket.onclose('transport close');
           return;
         }
         socket.reply(body, {
-          'Mutation': [
-            {
-              'CodEmpresa': 1,
-              'CodSepararEstoque': 71,
-              'CodCarrinho': 4,
-              'CodCarrinhoPercurso': 31,
-              'ItemCarrinhoPercurso': '00010',
-              'Situacao': 'SEPARANDO',
-              'Operacao': m['Operacao'],
-              'CodCarrinhoPercursoOrigem': m['CodCarrinhoPercursoOrigem'],
-              'ItemCarrinhoPercursoOrigem': '00009',
-              'ItensRecuperados': 2,
-              ...ajuste,
-            },
-          ],
+          'Mutation': [recibo],
         });
         return;
       }
       final rows = switch (event) {
+        'separacao.carrinho.recuperar.previa' => [previa],
         'separar.select' => [
           {
             'CodEmpresa': 1,
@@ -132,17 +173,24 @@ void main() {
     };
   });
   tearDown(() => Get.reset());
+  Future<RecuperacaoPreparada> preparar([bool interno = false]) =>
+      processo.prepararRecuperacao(
+        socket: config,
+        carrinho: 4,
+        usuario: 7,
+        diretorio: pasta,
+        destino: interno
+            ? ExpedicaoCarrinhoPercursoEstagioConsultaModel.fromJson(destino)
+            : null,
+      );
   Future<void> executar([bool interno = false]) =>
       config.mutationOperation.run(() async {
-        await processo.recuperar(
-          socket: config,
-          carrinho: 4,
-          usuario: 7,
-          destino: interno
-              ? ExpedicaoCarrinhoPercursoEstagioConsultaModel.fromJson(destino)
-              : null,
-        );
+        final p = await preparar(interno);
+        await p.confirmar(antesDeEnviar: () {}, atualizar: (_) async {});
       });
+
+  PendenciaRecuperacao registro() =>
+      PendenciaRecuperacao(config, 1, 71, 7, diretorio: pasta);
 
   for (final interno in [false, true]) {
     test(
@@ -180,6 +228,8 @@ void main() {
           'CodCarrinhoPercurso': 31,
           'CodUsuario': 7,
           'VersaoCarrinho': versao,
+          'CodSepararEstoqueOrigem': 71,
+          'VersaoPrevia': 'FE' * 32,
           'SessionId': 'operador',
           'Operacao': m['Operacao'],
           'CodCarrinhoPercursoOrigem': 31,
@@ -240,6 +290,8 @@ void main() {
   for (final campo in <Map<String, dynamic>>[
     {'Operacao': 'outra'},
     {'ItensRecuperados': 0},
+    {'ItensRecuperados': 1},
+    {'CodSepararEstoqueOrigem': 99},
     {'ItensRecuperados': 100000},
     {'ItensRecuperados': 1.5},
     {'CodCarrinhoPercursoOrigem': 32},
@@ -278,6 +330,8 @@ void main() {
         'CodCarrinho': 4,
         'CodUsuario': 7,
         'VersaoCarrinho': versao,
+        'CodSepararEstoqueOrigem': 71,
+        'VersaoPrevia': 'FE' * 32,
         'SessionId': 'operador',
         'Operacao': isA<String>().having((v) => v.length, 'tamanho', 36),
         'CodCarrinhoPercursoOrigem': 33,
@@ -386,7 +440,7 @@ void main() {
   });
   test('mudança de situação durante a seleção exige nova ação', () async {
     await expectLater(
-      processo.recuperar(
+      processo.prepararRecuperacao(
         socket: config,
         carrinho: 4,
         usuario: 7,
@@ -421,11 +475,292 @@ void main() {
       33,
     );
   });
-  test('origem de outro documento não envia mutação', () async {
-    usos = [
-      {...origem, 'CodOrigem': 72},
-    ];
+  test(
+    'origem e destino de documentos diferentes no mesmo percurso são inválidos',
+    () async {
+      usos = [
+        {...origem, 'CodOrigem': 72},
+      ];
+      await expectLater(executar(), throwsA(isA<AppError>()));
+      expect(escritas(), isEmpty);
+    },
+  );
+
+  for (final interno in [false, true]) {
+    test(
+      'outra SE cancelada usa as duas chaves e a versão da prévia interno=$interno',
+      () async {
+        usos = [
+          {...velho, 'CodOrigem': 70},
+          if (interno) destino,
+        ];
+        if (!interno) situacao = 'AGUARDANDO';
+        await executar(interno);
+        final where =
+            socket.sent.singleWhere(
+                  (e) => e['event'].endsWith('.previa'),
+                )['Where']
+                as List;
+        final chaves = {for (final e in where) e['key']: e['value']};
+        expect(chaves, {
+          'CodEmpresa': 1,
+          'CodSepararEstoque': 71,
+          'CodUsuario': 7,
+          'CodCarrinho': 4,
+          'CodSepararEstoqueOrigem': 70,
+          'CodCarrinhoPercursoOrigem': 33,
+          'ItemCarrinhoPercursoOrigem': '00009',
+          'VersaoCarrinho': versao,
+          if (interno) ...{
+            'CodCarrinhoPercurso': 31,
+            'ItemCarrinhoPercurso': '00010',
+          },
+        });
+        final m = escritas().single['Mutation'].single;
+        expect(m, {
+          ...chaves,
+          'Operacao': isA<String>(),
+          'SessionId': 'operador',
+          'VersaoPrevia': 'FE' * 32,
+        });
+        expect(registro().arquivo.temRecuperacao, isFalse);
+      },
+    );
+    test('confirmação única da prévia interno=$interno', () async {
+      usos = [
+        {...velho, 'CodOrigem': 70},
+        if (interno) destino,
+      ];
+      final p = await preparar(interno);
+      expect(escritas(), isEmpty);
+      expect(p.previa.retiradas, 2);
+      expect(p.previa.total, 2);
+      Future<void> enviar() =>
+          p.confirmar(antesDeEnviar: () {}, atualizar: (_) async {});
+      await enviar();
+      await expectLater(enviar(), throwsA(isA<AppError>()));
+      expect(escritas(), hasLength(1));
+    });
+    for (final sucesso in [true, false]) {
+      test(
+        'resolver em nova sessão sem reenvio interno=$interno aplicado=$sucesso',
+        () async {
+          usos = [
+            {...velho, 'CodOrigem': 70},
+            if (interno) destino,
+          ];
+          perder = true;
+          aplicada = sucesso;
+          await expectLater(executar(interno), throwsA(isA<AppError>()));
+          final arquivo = registro().arquivo;
+          expect(arquivo.temRecuperacao, isTrue);
+          final texto = await arquivo.recuperacao.readAsString();
+          expect(texto, isNot(contains('SessionId')));
+          expect(texto, isNot(contains('VersaoPrevia')));
+          var leituras = 0;
+          config.recovery.register(processo, () async {
+            leituras++;
+          });
+          socket.onconnect('nova', null);
+          await config.recovery.refresh();
+          expect(leituras, greaterThanOrEqualTo(2));
+          expect(arquivo.temRecuperacao, isFalse);
+          expect(escritas(), hasLength(1));
+          final resolver = socket.sent.singleWhere(
+            (e) => e['event'].endsWith('.resolver'),
+          );
+          expect(resolver['Session'], 'nova');
+          expect(resolver['Mutation'].single, {
+            'CodEmpresa': 1,
+            'CodSepararEstoque': 71,
+            'CodUsuario': 7,
+            'CodCarrinho': 4,
+            'Operacao': recibo['Operacao'],
+          });
+          await expectLater(
+            config.recovery.beforeMutation(),
+            throwsA(isA<AppError>()),
+          );
+          expect(config.recovery.blocksMutation, isFalse);
+        },
+      );
+    }
+  }
+  test('resolução após reinício confere a origem antes de liberar', () async {
+    perder = true;
     await expectLater(executar(), throwsA(isA<AppError>()));
+    final responder = socket.respond;
+    Get.delete<AppSocketConfig>();
+    socket = MemorySocket()..respond = responder;
+    config = _Local(socket)..initSocket();
+    Get.put(config);
+    socket.onconnect('apos-reinicio', null);
+    config.recovery.register(processo, () async {});
+    registro().agendar();
+    recibo['CodSepararEstoqueOrigem'] = 76;
+    await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+    expect(registro().arquivo.temRecuperacao, isTrue);
+    recibo['CodSepararEstoqueOrigem'] = 71;
+    await config.recovery.refresh();
+    expect(registro().arquivo.temRecuperacao, isFalse);
     expect(escritas(), isEmpty);
   });
+  test('confirmação recebida impede aceitar resolução negativa', () async {
+    falharLeitura = true;
+    await expectLater(executar(), throwsA(isA<AppError>()));
+    expect(registro().arquivo.recuperacaoConfirmada.existsSync(), isTrue);
+    aplicada = false;
+    config.recovery.register(processo, () async {});
+    await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+    expect(config.recovery.blocksMutation, isTrue);
+    expect(registro().arquivo.temRecuperacao, isTrue);
+  });
+  test('mudança de sessão com prévia aberta descarta confirmação', () async {
+    final p = await preparar();
+    socket.onclose('transport close');
+    socket.onconnect('outra', null);
+    await expectLater(
+      p.confirmar(antesDeEnviar: () {}, atualizar: (_) async {}),
+      throwsA(isA<AppError>()),
+    );
+    expect(escritas(), isEmpty);
+  });
+  test('somente excedentes não permite confirmar', () async {
+    previa['Itens'] = [
+      {...produto, 'QuantidadeRecuperar': '0.0000'},
+    ];
+    final p = await preparar();
+    expect(p.previa.total, 0);
+    await expectLater(
+      p.confirmar(antesDeEnviar: () {}, atualizar: (_) async {}),
+      throwsA(isA<AppError>()),
+    );
+    expect(escritas(), isEmpty);
+  });
+  for (final troca in <Map<String, dynamic>>[
+    {'VersaoPrevia': 'ab' * 32},
+    {'Itens': []},
+    {
+      'Itens': [produto, produto],
+    },
+    {
+      'Itens': [
+        {...produto, 'QuantidadeRecuperar': 3},
+      ],
+    },
+    {
+      'Itens': [
+        {...produto, 'QuantidadeRetirar': '-1.0000'},
+      ],
+    },
+    {
+      'Itens': [
+        {...produto, 'CodProduto': 0},
+      ],
+    },
+    {
+      'Itens': [
+        {...produto, 'CodUnidadeMedida': ''},
+      ],
+    },
+    {
+      'Itens': [
+        {...produto, 'QuantidadeRecuperar': '0.00001'},
+      ],
+    },
+    {'Extra': true},
+  ]) {
+    test('recusa prévia inválida $troca', () async {
+      previa.addAll(troca);
+      await expectLater(executar(), throwsA(isA<AppError>()));
+      expect(escritas(), isEmpty);
+    });
+  }
+
+  test(
+    'recibo da abertura em AGUARDANDO não pode mudar após confirmação',
+    () async {
+      situacao = 'AGUARDANDO';
+      usos = [
+        {...velho, 'CodOrigem': 70},
+      ];
+      falharLeitura = true;
+      await expectLater(executar(), throwsA(isA<AppError>()));
+      final arquivo = registro().arquivo;
+      expect(arquivo.recuperacaoConfirmada.existsSync(), isTrue);
+      recibo['CodCarrinhoPercurso'] = 99;
+      config.recovery.register(processo, () async {});
+      await expectLater(
+        config.recovery.refresh(),
+        throwsA(isA<AppError>().having((e) => e.identifier, 'código', '50092')),
+      );
+      expect(arquivo.temRecuperacao, isTrue);
+      recibo['CodCarrinhoPercurso'] = 31;
+      falharLeitura = false;
+      await config.recovery.refresh();
+      expect(arquivo.temRecuperacao, isFalse);
+    },
+  );
+
+  test(
+    'prévia de outra separação que mudou não inicia o destino nem repete',
+    () async {
+      situacao = 'AGUARDANDO';
+      usos = [
+        {...velho, 'CodOrigem': 70},
+      ];
+      final p = await preparar();
+      erro = '[50092] Previa de recuperacao alterada.';
+      await expectLater(
+        p.confirmar(
+          antesDeEnviar: () {},
+          atualizar: (_) async {
+            fail('não deve abrir');
+          },
+        ),
+        throwsA(isA<AppError>()),
+      );
+      expect(situacao, 'AGUARDANDO');
+      expect(registro().arquivo.temRecuperacao, isFalse);
+      expect(escritas(), hasLength(1));
+    },
+  );
+  test(
+    'o operador pode desistir antes do envio sem deixar pendência',
+    () async {
+      final p = await preparar();
+      await expectLater(
+        p.confirmar(
+          antesDeEnviar: () {
+            throw AppError('A tela mudou.');
+          },
+          atualizar: (_) async {},
+        ),
+        throwsA(isA<AppError>()),
+      );
+      expect(registro().arquivo.temRecuperacao, isFalse);
+      expect(escritas(), isEmpty);
+    },
+  );
+  for (final uso in [
+    {'Origem': 'CO'},
+    {'Situacao': 'SEPARADO'},
+    {'CodOrigem': 0},
+  ]) {
+    test(
+      'não busca outro uso mais antigo quando o último é inválido $uso',
+      () async {
+        usos = [
+          velho,
+          {...origem, ...uso},
+        ];
+        await expectLater(preparar(), throwsA(isA<AppError>()));
+        expect(
+          socket.sent.where((e) => e['event'].endsWith('.previa')),
+          isEmpty,
+        );
+        expect(escritas(), isEmpty);
+      },
+    );
+  }
 }

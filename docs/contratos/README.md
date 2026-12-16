@@ -19,7 +19,7 @@ Para entender o que muda na grade, consulte [F7 e F8 por setor](../separacao/f7-
 7. [Proteções do servidor](./protecoes-servidor.md) — já no ar; emergência **já neste desktop**; ainda não. Fonte: `docs/socket/protecoes-cliente.md`. Regras 26–27. Falta de estoque (28–39) **não** é proteção de lista: [feature](../feature/falta-estoque/README.md)
 8. [Chave de Item](./item-chave.md) — `itemSequenceKey` / `sameGridItem`; excluir e separar/conferir tudo
 9. [Setor de estoque](./setor-estoque.md) — bind `CodSetorEstoque` usuário × produto (conferência: `CodSetorConferencia`); só se os dois forem `> 0`; `null`/`0` libera. Vale no scan, na exclusão, no registro de falta e nos lotes F7/F8 da separação
-10. [Recuperar carrinho](./recuperar-carrinho.md) — F11 tela inicial (último estágio cancelado) vs F11 no carrinho (penúltimo)
+10. [Recuperar carrinho e itens](./recuperar-carrinho.md) — F11 da V000030 na tela inicial e em edição, prévia de outra separação cancelada, excedentes e decisão após queda
 11. [Agrupar carrinho](./agrupar-carrinho.md) — F6 destino / F7 assistente; só conferência; não move item
 12. [Modais](./modais.md) — `Navigator.pop` / `DialogCloseGuard`; `Get.back()` não fecha loading. Bloqueio de falta por ocorrência da linha: fonte `docs/socket/falta-estoque-cliente.md#bloqueio-por-ocorrência-da-linha-contrato-do-coletor` no servidor.
 13. [Erros](./erros.md) — `AppError.fromSocket` / `display`
@@ -54,7 +54,7 @@ Para entender o que muda na grade, consulte [F7 e F8 por setor](../separacao/f7-
 | `Item` `00001` vs `1` | `lib/src/app/app_helper.dart` (`itemSequenceKey`, `sameGridItem`) |
 | Conversão `Codigo` | `AppHelper.conversaoCodigo` / `sameBarCode`; `_itemUnids` no grid; atalho `X*codigo` em `AppScanQuantidade` |
 | Setor estoque / conferência | `AppHelper.setorPermitido`; usuário `codSetorEstoque` ou `codSetorConferencia` × item `codSetorEstoque`; falta: `FaltaEstoqueItemLookup` |
-| Recuperar carrinho / itens | `PercursoSeparacao.recuperar`; F11 tela vs F11 no carrinho |
+| Recuperar carrinho / itens | [PercursoSeparacao.prepararRecuperacao](../../lib/src/service/percurso_separacao.dart) valida a origem e relê o destino. [PreviaRecuperacao e TentativaRecuperacao](../../lib/src/repository/expedicao_carrinho_percurso/recuperacao_carrinho_repository.dart) consultam as versões, enviam o comando e conferem o recibo. |
 | Agrupar carrinho | `CarrinhoPercursoEstagioAgruparService`; F6 destino, F7 assistente |
 | Fechar modal | `lib/src/app/app_dialog_close.dart` — não usar `Get.back()` no loading |
 | Snackbar | `LoadingProcessDialogGenericWidget` usa `AppError.display` |
@@ -63,8 +63,8 @@ Para entender o que muda na grade, consulte [F7 e F8 por setor](../separacao/f7-
 
 | Papel | Sufixo | Canal de pedido | Resposta |
 | --- | --- | --- | --- |
-| Consulta | `*.consulta` ou `*.select` | `${socket.id} <evento>` | `Session`, `ResponseIn`, `Data` |
-| Mutação | `*.insert` / `*.update` / `*.delete` | `${socket.id} <evento>` | `Session`, `ResponseIn`, `Mutation` + broadcast `*.listen` |
+| Consulta | `*.consulta`, `*.select` ou consulta específica como `separacao.carrinho.contexto` | `${socket.id} <evento>` | `Session`, `ResponseIn`, `Data` |
+| Mutação | Comando como `separacao.carrinho.recuperar` ou `*.insert` / `*.update` / `*.delete` | `${socket.id} <evento>` | `Session`, `ResponseIn`, `Mutation` e avisos `*.listen` previstos para cada operação |
 | Escuta | `*.listen` | o coletor **não** emite; só escuta o nome do canal | payload da família daquele canal |
 
 `consulta` lê a view (joins, nomes, totais). `select` lê a tabela física. Os dois usam o mesmo envelope.

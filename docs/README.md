@@ -4,7 +4,9 @@ Para integrar o desktop à API, comece pelos [contratos](./contratos/README.md).
 
 ## Antes de atualizar os coletores
 
-**Confirme a migração V000028 na base de destino e a compatibilidade SQL 130 ou superior.** A versão do instalador e a resposta do `/health` sozinhas não comprovam que a base e os eventos estão prontos. Com a operação pausada, atualize o servidor e os dois coletores. Execute o [roteiro de F7 e F8](./validacao-windows.md#f7-e-f8-por-setor) antes de liberar o uso.
+**Confirme a migração V000030 na base de destino e a compatibilidade SQL 130 ou superior.** A V000029 permite [resolver tentativas de F7, F8, salvamento e cancelamento](./contratos/separar-conferir-tudo.md#resolução-de-uma-tentativa-na-v000029). O [F11](./contratos/recuperar-carrinho.md) exige o servidor com prévia e resolução da V000030 nos dois fluxos, inclusive ao recuperar na mesma separação.
+
+Com a operação pausada, atualize o servidor e depois os coletores. A versão do instalador e a resposta do `/health` sozinhas não comprovam que a base e os eventos estão prontos. Valide [F7 e F8](./validacao-windows.md#f7-e-f8-por-setor) e [F11 no desktop](./validacao-windows.md#recuperação-atômica-por-f11) antes de liberar o uso.
 
 O desktop consulta `separacao.carrinho.edicao` antes de preparar F7, F8, [salvamento](./contratos/salvamento-carrinho.md) ou [cancelamento](./contratos/cancelamento-carrinho.md). A [compatibilidade do F9](./feature/falta-estoque/README.md#compatibilidade-do-f9-por-base) inclui requisitos próprios de registro e correção de faltas.
 
@@ -16,6 +18,7 @@ O **F9 está habilitado no desktop** desde 1.2.10+20. Abra um carrinho em ediç�
 | --- | --- |
 | Conferir o efeito de F7 e F8 sobre as quantidades | [Regra por setor e exemplo com dois carrinhos](./separacao/f7-f8-por-setor.md) |
 | Operar o carrinho e finalizar a separação | [Separação](./separacao/separacao_estoque_documentation.md) |
+| Recuperar um carrinho cancelado ou completar os itens do carrinho aberto | [Como usar o F11](./separacao/separacao_estoque_documentation.md#recuperar-carrinho-ou-itens-pelo-f11) e [diagnóstico de recusas](./contratos/recuperar-carrinho.md#falha-e-revisão) |
 | Conferir produtos e agrupar carrinhos | [Conferência](./conferencia/README.md) e [agrupamento](./contratos/agrupar-carrinho.md) |
 | Usar `5*codigo`, converter unidades ou entender produtos repetidos | [Leitor e conversão](./contratos/conversao-unidade.md) |
 | Registrar, corrigir ou cancelar uma falta | [F9 e compatibilidade por base](./feature/falta-estoque/README.md) e [regras de negócio](./feature/falta-estoque/regras.md) |
@@ -37,5 +40,6 @@ Na pasta `D:\Developer\Node\expedicao-server\docs`, consulte:
 
 - `comunicacao.md`, `contratos/`, `socket/listen.md` e `socket/protecoes-cliente.md` para transporte e eventos.
 - `expedicao/regras.md`, `expedicao/situacoes.md` e `expedicao/erros.md` para regras e diagnóstico.
+- `socket/recuperacao-carrinho.md` e regras 43 e 44 de `expedicao/regras.md` para os dois fluxos do F11.
 - `socket/salvamento-carrinho.md` para F7, F8 e salvamento, `socket/abertura-carrinho.md` para a versão de edição e `socket/cancelamento-carrinho.md` para o cancelamento integral.
 - `socket/falta-estoque-cliente.md` para o contrato do F9 e `feature/falta-estoque/` para migrações e evidências por base.

@@ -1,3 +1,5 @@
+import 'previa_recuperacao_dialog.dart';
+import '../../service/pendencia_recuperacao.dart';
 import '../../repository/expedicao_separar/finalizacao_separacao_repository.dart';
 import '../../model/expedicao_carrinho_percurso_estagio_model.dart';
 
@@ -9,6 +11,7 @@ import 'package:app_expedicao/src/service/carrinho_recovery_validation.dart';
 import 'package:app_expedicao/src/repository/expedicao_cancelamento/cancelamento_carrinho_event_repository.dart';
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
@@ -58,6 +61,8 @@ import 'package:app_expedicao/src/app/app_setor_log.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 
 class SepararController extends GetxController {
+  final Directory? diretorioPendencias;
+  SepararController({this.diretorioPendencias});
   int? _carrinhoEmAbertura;
 
   late String _expedicaoSituacao;
@@ -220,13 +225,22 @@ class SepararController extends GetxController {
         final registro = PendenciaCarrinho(
           servidor: socket.servidor,
           documento: _separarConsulta.copyWith(),
+          diretorio: diretorioPendencias,
           usuario: _processoExecutavel.codUsuario,
         );
+        PendenciaRecuperacao(
+          socket,
+          _processoExecutavel.codEmpresa,
+          _processoExecutavel.codOrigem,
+          _processoExecutavel.codUsuario,
+          diretorio: diretorioPendencias,
+        ).agendar();
         PendenciaLoteSeparacao(
           socket,
           _processoExecutavel.codEmpresa,
           _processoExecutavel.codOrigem,
           _processoExecutavel.codUsuario,
+          diretorio: diretorioPendencias,
           revisar: revisarLote,
         ).agendar();
         if (registro.existe) {
@@ -622,56 +636,82 @@ class SepararController extends GetxController {
       title: situacao == ExpedicaoSituacaoModel.aguardando
           ? 'Iniciar separação e recuperar'
           : 'Recuperar Carrinho',
-      confirmLabel: 'Recuperar',
+      confirmLabel: 'Continuar',
     );
     if (escolhido == null || isClosed) return;
     ExpedicaoCarrinhoPercursoEstagioConsultaModel? etapa;
     try {
-      etapa =
-          await LoadingProcessDialogGenericWidget.show<
-            ExpedicaoCarrinhoPercursoEstagioConsultaModel?
-          >(
+      final usuario = _processoExecutavel.codUsuario;
+      final contexto = _contexto;
+      final preparacao =
+          await LoadingProcessDialogGenericWidget.show<RecuperacaoPreparada>(
             context: Get.context!,
-            process: () => runSocketMutation(() async {
-              if (escolhido.codEmpresa != _contexto.empresa ||
+            process: () async {
+              if (escolhido.codEmpresa != contexto.empresa ||
                   escolhido.ativo != 'S' ||
                   escolhido.situacao !=
                       ExpedicaoCarrinhoSituacaoModel.liberado) {
                 throw AppError('Selecione um carrinho ativo e liberado.');
               }
-              final destino = await _contexto.recuperar(
+              return contexto.prepararRecuperacao(
                 socket: Get.find<AppSocketConfig>(),
                 carrinho: escolhido.codCarrinho,
-                usuario: _processoExecutavel.codUsuario,
+                usuario: usuario,
                 situacaoEsperada: situacao,
-                antesDeEnviar: () {
-                  if (isClosed || _expedicaoSituacao != situacao) {
-                    throw AppError(
-                      '[50092] Confira a separação antes de recuperar o carrinho.',
-                    );
-                  }
-                  _carrinhoEmAbertura = escolhido.codCarrinho;
-                },
+                diretorio: diretorioPendencias,
               );
+            },
+          );
+      if (isClosed ||
+          !await PreviaRecuperacaoDialog.mostrar(
+            Get.context!,
+            preparacao.previa,
+            {
+              for (final i in _separarGridController.itens)
+                i.codProduto: i.nomeProduto,
+            },
+          ) ||
+          isClosed) {
+        return;
+      }
+      await LoadingProcessDialogGenericWidget.show<void>(
+        context: Get.context!,
+        process: () => runSocketMutation(
+          () => preparacao.confirmar(
+            antesDeEnviar: () {
+              if (isClosed ||
+                  _expedicaoSituacao != situacao ||
+                  _processoExecutavel.codUsuario != usuario ||
+                  _contexto.empresa != contexto.empresa ||
+                  _contexto.documento != contexto.documento) {
+                throw AppError(
+                  '[50092] Confira a separação antes de recuperar o carrinho.',
+                );
+              }
+              _carrinhoEmAbertura = escolhido.codCarrinho;
+            },
+            atualizar: (destino) async {
               await recarregarDocumento();
-              if (isClosed) return null;
-              if (_expedicaoSituacao != ExpedicaoSituacaoModel.separando ||
+              if (isClosed ||
+                  _expedicaoSituacao != ExpedicaoSituacaoModel.separando ||
                   _carrinhoPercurso?.codCarrinhoPercurso !=
                       destino.codCarrinhoPercurso) {
                 throw AppError(
                   '[50092] O percurso da separação mudou após a recuperação.',
                 );
               }
-              return _exibirCarrinho(destino);
-            }),
-          );
+              etapa = await _exibirCarrinho(destino);
+            },
+          ),
+        ),
+      );
     } catch (_) {
       await _reconciliarFalha();
       return;
     }
     if (etapa == null || isClosed) return;
     try {
-      await _separarCarrinhosController.editCart(etapa);
+      await _separarCarrinhosController.editCart(etapa!);
     } catch (erro) {
       await _reconciliarFalha();
       if (!isClosed) {

@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import '../repository/expedicao_carrinho_percurso/recuperacao_carrinho_repository.dart';
+import 'pendencia_recuperacao.dart';
 import '../model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
 import '../app/app_socket_config.dart';
 import '../repository/expedicao_carrinho_percurso/abertura_carrinho_repository.dart';
@@ -129,14 +133,17 @@ class PercursoSeparacao {
     );
   }
 
-  Future<ExpedicaoCarrinhoPercursoEstagioModel> recuperar({
+  Future<RecuperacaoPreparada> prepararRecuperacao({
     required AppSocketConfig socket,
     required int carrinho,
     required int usuario,
     ExpedicaoCarrinhoPercursoEstagioConsultaModel? destino,
     String? situacaoEsperada,
-    void Function()? antesDeEnviar,
+    Directory? diretorio,
   }) async {
+    await socket.recovery.beforeMutation();
+    final sessao = socket.sessionId;
+    final servidor = socket.servidor;
     final doc = await cabecalho(iniciar: destino == null);
     if (situacaoEsperada != null && doc.situacao != situacaoEsperada) {
       throw AppError(
@@ -167,10 +174,10 @@ class PercursoSeparacao {
     }
     final origem = usos[usos.length - posicao];
     if (origem.origem != 'SE' ||
-        origem.codOrigem != documento ||
+        origem.codOrigem <= 0 ||
         origem.situacao != 'CANCELADA') {
       throw AppError(
-        'A origem precisa ser um estágio cancelado desta separação.',
+        'O uso ${destino == null ? "mais recente" : "anterior"} do carrinho $carrinho precisa ser um estágio de separação cancelado. Encontrado ${origem.origem} ${origem.codOrigem} em ${origem.situacao}.',
       );
     }
     final atual = destino == null ? null : usos.last;
@@ -191,26 +198,44 @@ class PercursoSeparacao {
         '[50092] O destino da recuperação mudou. Confira o carrinho.',
       );
     }
-    final recibo = await AberturaCarrinhoRepository(socket).executar(
+    final previa = await PreviaRecuperacao.consultar(
+      socket,
       empresa: empresa,
       documento: documento,
       carrinho: carrinho,
-      percurso: percurso,
       usuario: usuario,
+      percurso: percurso,
       item: atual?.item.padLeft(5, '0'),
-      origem: (
-        percurso: origem.codCarrinhoPercurso,
-        item: origem.item.padLeft(5, '0'),
-      ),
-      antesDeEnviar: antesDeEnviar,
+      documentoOrigem: origem.codOrigem,
+      percursoOrigem: origem.codCarrinhoPercurso,
+      itemOrigem: origem.item.padLeft(5, '0'),
     );
-    return _relerDestino(
-      carrinho,
-      recibo.percurso,
-      recibo.item,
-      usuario,
-      atual,
-    );
+    if (socket.sessionId != sessao ||
+        servidor != socket.servidor ||
+        socket.recovery.blocksMutation) {
+      throw AppError(
+        'A conexão ou a separação mudou. Consulte novamente o carrinho.',
+      );
+    }
+    return RecuperacaoPreparada._(previa, (antesDeEnviar, atualizar) async {
+      final registro = PendenciaRecuperacao(
+        socket,
+        empresa,
+        documento,
+        usuario,
+        diretorio: diretorio,
+      );
+      await registro.executar(previa, antesDeEnviar, (recibo) async {
+        final etapa = await _relerDestino(
+          carrinho,
+          recibo.percurso,
+          recibo.item,
+          usuario,
+          atual,
+        );
+        await atualizar(etapa);
+      });
+    });
   }
 
   Future<ExpedicaoCarrinhoPercursoEstagioModel> _relerDestino(
@@ -261,4 +286,19 @@ class PercursoSeparacao {
     await cabecalho();
     await exigirAberto(etapa.codCarrinhoPercurso);
   }
+}
+
+typedef AtualizarRecuperacao = Future<void> Function(
+  ExpedicaoCarrinhoPercursoEstagioModel etapa,
+);
+
+class RecuperacaoPreparada {
+  final PreviaRecuperacao previa;
+  final Future<void> Function(void Function(), AtualizarRecuperacao) _executar;
+  RecuperacaoPreparada._(this.previa, this._executar);
+
+  Future<void> confirmar({
+    required void Function() antesDeEnviar,
+    required AtualizarRecuperacao atualizar,
+  }) => _executar(antesDeEnviar, atualizar);
 }
