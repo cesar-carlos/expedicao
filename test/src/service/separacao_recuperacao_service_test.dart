@@ -326,6 +326,19 @@ void main() {
         endsWith(' separacao.carrinho.recuperar'),
       );
     });
+    test('conflito de percurso preserva a origem sem nova abertura', () async {
+      erro = '[50092] Percurso já registrado. Revise o histórico da separação.';
+      await expectLater(
+        executar(),
+        throwsA(isA<AppError>().having((e) => e.identifier, 'código', '50092')),
+      );
+      expect(situacao, 'AGUARDANDO');
+      expect(usos.single, velho);
+      expect(
+        escritas().single['event'],
+        endsWith(' separacao.carrinho.recuperar'),
+      );
+    });
     test(
       'perda de resposta bloqueia repetição mesmo após reconectar',
       () async {

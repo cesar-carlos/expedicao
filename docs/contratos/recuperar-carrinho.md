@@ -10,6 +10,10 @@ O desktop omite a chave de destino `CodCarrinhoPercurso` no pedido. Enviar zero 
 
 Em `SEPARANDO`, os dois comandos exigem o código positivo do único percurso SE em `EM SEPARACAO`. O servidor precisa ter suporte ao F11 em `AGUARDANDO` antes de liberar o novo desktop. Uma recusa de versão antiga não autoriza iniciar a separação em chamadas separadas.
 
+### Estágio cancelado e percurso cancelado
+
+O F11 preserva o estágio cancelado e grava um novo estágio. No esquema unificado, a chave de empresa, origem e documento permite um único percurso. Nesse caso, o percurso original deve estar em `EM SEPARACAO` e pode receber o novo estágio. Se o próprio percurso estiver cancelado e a chave impedir outro percurso, o servidor recusa com `[50092]` e mantém o histórico. Confira o percurso antes de continuar. A criação de um novo percurso com histórico cancelado só é possível em bases que admitem esse histórico.
+
 | Tela | Cadastro | Origem cancelada | Comando |
 | --- | --- | --- | --- |
 | Inicial | `LIBERADO` | Último uso | `separacao.carrinho.recuperar` abre o estágio e insere os grupos na mesma transação |
