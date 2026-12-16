@@ -5,6 +5,7 @@ import '../../app/app_raw_keyboard.dart';
 import '../../repository/expedicao_carrinho_percurso/recuperacao_carrinho_repository.dart';
 import '../common/confirmation_dialog/confirmation_dialog_controller.dart';
 import '../common/form_element/button_form_element.dart';
+import 'grid/previa_recuperacao_grid.dart';
 
 class PreviaRecuperacaoDialog extends StatelessWidget {
   final PreviaRecuperacao previa;
@@ -29,9 +30,6 @@ class PreviaRecuperacaoDialog extends StatelessWidget {
     return resposta == true && previa.total > 0;
   }
 
-  static String _numero(String valor) =>
-      valor.replaceFirst(RegExp(r'\.?0+$'), '').replaceFirst('.', ',');
-
   @override
   Widget build(BuildContext context) {
     final permitido = previa.total > 0;
@@ -52,7 +50,7 @@ class PreviaRecuperacaoDialog extends StatelessWidget {
         insetPadding: const EdgeInsets.all(18),
         backgroundColor: Colors.white,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 710, maxHeight: 490),
+          constraints: const BoxConstraints(maxWidth: 1000, maxHeight: 600),
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(
@@ -84,23 +82,10 @@ class PreviaRecuperacaoDialog extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 8),
-                _linha('Produto', 'UN', 'Recuperar', 'Retirar', titulo: true),
                 Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: previa.itens.length,
-                    itemBuilder: (_, index) {
-                      final i = previa.itens[index];
-                      final nome = nomes[i.produto];
-                      return _linha(
-                        nome == null ? '${i.produto}' : '${i.produto}  $nome',
-                        i.unidade,
-                        _numero(i.recuperar),
-                        _numero(i.retirar),
-                        destaque: i.retirar != '0.0000',
-                        par: index.isEven,
-                      );
-                    },
+                  child: PreviaRecuperacaoGrid(
+                    itens: previa.itens,
+                    nomes: nomes,
                   ),
                 ),
                 if (permitido)
@@ -144,58 +129,6 @@ class PreviaRecuperacaoDialog extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _linha(
-    String produto,
-    String unidade,
-    String recuperar,
-    String retirar, {
-    bool titulo = false,
-    bool destaque = false,
-    bool par = false,
-  }) {
-    Widget celula(
-      String texto,
-      int flex, {
-      bool numero = false,
-      bool alerta = false,
-    }) => Expanded(
-      flex: flex,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 5),
-        child: Text(
-          texto,
-          textAlign: numero ? TextAlign.right : TextAlign.left,
-          style: TextStyle(
-            fontWeight: titulo || alerta ? FontWeight.w600 : FontWeight.normal,
-            color: titulo
-                ? Colors.white
-                : alerta
-                ? const Color(0xff8a4200)
-                : Colors.black87,
-          ),
-        ),
-      ),
-    );
-    return Container(
-      color: titulo
-          ? const Color(0xff296581)
-          : destaque
-          ? const Color(0xfffff3df)
-          : par
-          ? const Color(0xfff0f5f7)
-          : Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
-      child: Row(
-        children: [
-          celula(produto, 5),
-          celula(unidade, 1),
-          celula(recuperar, 2, numero: true),
-          celula(retirar, 2, numero: true, alerta: destaque),
-        ],
       ),
     );
   }

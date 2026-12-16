@@ -8,11 +8,20 @@ Use **Recuperar Carrinho** quando o último uso da etiqueta foi cancelado nesta 
 
 1. Na tela de separação, pressione **F11**. Em `AGUARDANDO`, a janela mostra **Iniciar separação e recuperar**. Em `SEPARANDO`, mostra **Recuperar Carrinho**.
 2. Leia a etiqueta do carrinho ativo e `LIBERADO`. Escolha **Continuar**. Essa ação consulta os dados sem reservar o carrinho. Não é preciso usar F4 antes.
-3. Confira as separações de origem e destino, os códigos, as unidades e as quantidades em **Recuperar** e **Retirar**. Verifique o conteúdo físico do carrinho. Se ele não corresponder à prévia, desista com **Esc** e confira a etiqueta. Sem saldo permitido, a única opção é **Fechar**.
+3. Confira as separações de origem e destino, os códigos, as unidades e as quantidades em **Recuperar** e **Retirar**. Em carrinhos grandes, use a roda do mouse ou a barra de rolagem da grade para conferir até o último produto. Passe o mouse sobre uma descrição abreviada para ler o nome completo. Verifique o conteúdo físico do carrinho. Se ele não corresponder à prévia, desista com **Esc** e confira a etiqueta. Sem saldo permitido, a única opção é **Fechar**.
 4. Confirme com **1 - Sim** ou **F12**. Aguarde o sucesso antes de retirar fisicamente as sobras indicadas. Cada estágio de origem pode ser aproveitado uma vez, inclusive quando só parte do conteúdo é aproveitável.
 5. Confira a faixa `SEPARANDO`, o novo estágio do carrinho e as quantidades recuperadas. O servidor mantém o estágio cancelado no histórico. Se recusar o pedido, desfaz também o início da separação solicitado pelo F11.
 
 **Com o carrinho já aberto em edição**, use **Recuperar itens (F11)** se o uso imediatamente anterior desse mesmo carrinho foi cancelado nesta separação ou em outra integralmente cancelada. A recuperação acrescenta ao estágio aberto apenas o que ainda cabe no pedido e no setor do operador. As bipagens existentes e as faltas ativas reduzem o saldo. Veja o [exemplo de cálculo](../contratos/recuperar-carrinho.md#quantidade-recuperada).
+
+Nos dois fluxos, a coluna **Situação** indica o que fazer com as unidades restantes de cada produto. A prévia já desconta as unidades físicas registradas no carrinho de destino.
+
+| Situação | Recuperar | Retirar | Exemplo |
+| --- | --- | --- | --- |
+| Recuperar integralmente | Maior que zero | Zero | O pedido aceita as 6 unidades restantes. |
+| Recuperar parcialmente | Maior que zero | Maior que zero | De 6 unidades, recupere 4 e retire 2 após a confirmação. |
+| Retirar integralmente | Zero | Maior que zero | O produto saiu do pedido e sobram 6 unidades. |
+| Sem ajuste | Zero | Zero | As unidades já estão contabilizadas no carrinho. |
 
 **Se a conexão cair após a confirmação**, reconecte ao mesmo servidor e aguarde a atualização das grades. Se tiver fechado o programa, reabra a separação de destino com o mesmo operador na mesma estação. Confira o carrinho, o estágio e os itens antes de qualquer nova ação. Se a operação já estiver registrada, continue a edição nesse estágio. Consulte o [diagnóstico de recusas e resposta perdida](../contratos/recuperar-carrinho.md#falha-e-revisão).
 

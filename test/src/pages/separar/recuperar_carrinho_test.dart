@@ -17,7 +17,9 @@ import 'package:app_expedicao/src/model/processo_executavel_model.dart';
 import 'package:app_expedicao/src/pages/separar/grid/separar_grid_controller.dart';
 import 'package:app_expedicao/src/pages/separar/separar_controller.dart';
 import 'package:app_expedicao/src/pages/separarado_carrinhos/separarado_carrinhos_controller.dart';
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/services.dart';
+import 'package:syncfusion_flutter_datagrid/datagrid.dart' show SfDataGrid;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -250,6 +252,13 @@ void main() {
       expect(find.text('1,25'), findsOneWidget);
       expect(find.text('30932'), findsOneWidget);
       expect(find.text('Retirar'), findsOneWidget);
+      expect(find.text('Situação').hitTestable(), findsOneWidget);
+      expect(
+        find.text('Recuperar integralmente').hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text('Retirar integralmente').hitTestable(), findsOneWidget);
+      expect(find.text('Recuperar parcialmente'), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       await cancelar;
@@ -293,7 +302,7 @@ void main() {
   );
 
   testWidgets(
-    'F11 interno permite revisar a lista, F12 confirma e sem saldo apenas fecha',
+    'F11 interno rola 500 produtos com cabeçalho e botões fixos, F12 confirma e sem saldo apenas fecha',
     (tester) async {
       Get.testMode = true;
       final socket = MemorySocket();
@@ -318,16 +327,18 @@ void main() {
               {
                 'VersaoPrevia': 'AB' * 32,
                 'Itens': [
-                  for (var i = 1; i <= 35; i++)
+                  for (var i = 1; i <= 500; i++)
                     {
                       'CodProduto': i,
                       'CodUnidadeMedida': 'UN',
-                      'QuantidadeRecuperar': elegivel && i == 1
+                      'QuantidadeRecuperar': elegivel && (i == 1 || i == 3)
                           ? '0.0001'
                           : '0.0000',
-                      'QuantidadeRetirar': i == 35
-                          ? '99999999999999.9999'
-                          : '1.0000',
+                      'QuantidadeRetirar': switch (i) {
+                        2 || 3 => '0.0000',
+                        500 => '99999999999999.9999',
+                        _ => '1.0000',
+                      },
                     },
                 ],
               },
@@ -356,10 +367,39 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Recuperar itens no carrinho 1?'), findsOneWidget);
       expect(find.text('1  Filtro'), findsOneWidget);
-      expect(find.text('0,0001'), findsOneWidget);
-      await tester.drag(find.byType(ListView), const Offset(0, -2000));
+      expect(find.text('0,0001'), findsNWidgets(2));
+      final situacao = tester.getCenter(find.text('Situação'));
+      expect(find.text('Recuperar parcialmente').hitTestable(), findsOneWidget);
+      expect(find.text('Sem ajuste').hitTestable(), findsOneWidget);
+      expect(
+        find.text('Recuperar integralmente').hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text('Retirar integralmente').hitTestable(), findsWidgets);
+      final grade = find.byType(SfDataGrid);
+      expect(tester.widget<SfDataGrid>(grade).isScrollbarAlwaysShown, isTrue);
+      final cabecalho = tester.getCenter(find.text('Produto'));
+      final sim = tester.getCenter(find.text('1 - Sim'));
+      final nao = tester.getCenter(find.text('0 - Não'));
+      final ultimo = find.text('99999999999999,9999');
+      expect(ultimo, findsNothing);
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          position: tester.getCenter(grade),
+          scrollDelta: const Offset(0, 40000),
+        ),
+      );
       await tester.pumpAndSettle();
-      expect(find.text('99999999999999,9999'), findsOneWidget);
+      expect(ultimo.hitTestable(), findsOneWidget);
+      expect(tester.getCenter(find.text('Situação')), situacao);
+      expect(find.text('Retirar integralmente').hitTestable(), findsWidgets);
+      expect(find.text('Recuperar parcialmente'), findsNothing);
+      expect(tester.getCenter(find.text('Produto')), cabecalho);
+      expect(tester.getCenter(find.text('1 - Sim')), sim);
+      expect(tester.getCenter(find.text('0 - Não')), nao);
+      await tester.tap(ultimo);
+      await tester.pumpAndSettle();
+      expect(find.text('1 - Sim'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.f12);
       await tester.pumpAndSettle();
       expect(await confirmar, isTrue);
@@ -368,11 +408,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('1 - Sim'), findsNothing);
       expect(find.text('Fechar'), findsOneWidget);
+      expect(find.text('Recuperar integralmente'), findsNothing);
+      expect(find.text('Recuperar parcialmente'), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.f12);
       await tester.pumpAndSettle();
       expect(await vazio, isFalse);
       expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
     },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 
   testWidgets(
@@ -519,6 +562,7 @@ void main() {
       await controller.onRecuperarItens();
       await tester.pumpAndSettle();
       expect(find.text('Da separação 9 para a separação 10'), findsOneWidget);
+      expect(find.text('Recuperar parcialmente').hitTestable(), findsOneWidget);
       expect(gravado, isFalse);
       await tester.sendKeyEvent(LogicalKeyboardKey.f12);
       await tester.pump();
