@@ -495,11 +495,14 @@ class SeparadoCarrinhosController extends GetxController {
     }
 
     if (isClosed) return false;
+    final resumo = resumoSalvamento(
+      itensSeparacaoCarrinho.map((registro) => registro.situacao),
+    );
     final bool? confirmation = await ConfirmationDialogView.show(
       context: Get.context!,
       message: 'Salvar o carrinho ${item.codCarrinho}?',
       detail:
-          'Percurso ${item.codCarrinhoPercurso}, estágio ${item.item}. Confirme os ${itensSeparacaoCarrinho.length} registros ativos, incluindo as faltas.',
+          '$resumo\nPercurso ${item.codCarrinhoPercurso} · Estágio ${item.item}',
     );
 
     if (confirmation != true || isClosed) return false;
@@ -562,6 +565,24 @@ class SeparadoCarrinhosController extends GetxController {
     }
 
     return true;
+  }
+
+  static String resumoSalvamento(Iterable<String> situacoes) {
+    final fisicos = situacoes
+        .where(ExpedicaoItemSituacaoModel.isFisicoAtivo)
+        .length;
+    final faltas = situacoes.where(ExpedicaoItemSituacaoModel.isQuebra).length;
+    final separacao = switch (fisicos) {
+      0 => 'Nenhum produto separado',
+      1 => '1 registro de separação',
+      _ => '$fisicos registros de separação',
+    };
+    final estoque = switch (faltas) {
+      0 => 'Nenhuma falta de estoque',
+      1 => '1 falta de estoque',
+      _ => '$faltas faltas de estoque',
+    };
+    return '$separacao\n$estoque';
   }
 
   SepararFinalizarService _finalizacao(RecuperacaoOperacaoCarrinho foto) {
