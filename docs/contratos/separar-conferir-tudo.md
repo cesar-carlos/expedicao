@@ -16,6 +16,21 @@ O recibo devolve somente a chave com o UUID e `ItensAdicionados`. Conferir sess�
 
 Em conflito, erro ou perda da resposta, consultar o estado persistido e exigir revisão. Nunca repetir automaticamente nem dividir em inserts. O bip individual continua usando `separacao.item.insert` com um SP. F12 e cancelamento usam exclusivamente os comandos integrais do carrinho. Publicar o servidor compatível com V000028 antes do desktop. O [F8](./reconferir-tudo.md) usa a mesma consulta de edição e o mesmo setor.
 
+## Recuperação do F7 e do F8
+
+Atualize primeiro o servidor com os dois canais de consulta de recibo e o limite de **8 MiB** por mensagem. Esta atualização usa as tabelas existentes da V000028. Antes de enviar, o desktop calcula os bytes UTF-8 da mensagem completa, incluindo o JSON serializado como texto e o enquadramento Socket.IO. Aplicam-se os dois limites de 8.388.608 bytes e 99.999 itens. Quando qualquer limite é ultrapassado, o aplicativo recusa o lote inteiro antes do envio. Não fracionar a transação.
+
+A [pendência de lote](../../lib/src/service/pendencia_lote_separacao.dart) usa o mesmo diretório e trava do salvamento e do cancelamento. Antes da emissão, grava servidor, ação, contagem e sete chaves, sem sessão ou itens. Uma resposta válida marca o arquivo como confirmado até a conclusão da releitura. Recusa definitiva libera o registro. Em queda, recibo inválido ou reinício, a recuperação usa a sessão atual e um novo `ResponseIn`.
+
+| Consulta | Campo de contagem obrigatório |
+| --- | --- |
+| `separacao.carrinho.separarTudo.recibo` | `ItensAdicionados` |
+| `separacao.carrinho.reconferirTudo.recibo` | `ItensRemovidos` |
+
+Enviar `Where` com sete pares `key` e `value` para `CodEmpresa`, `CodSepararEstoque`, `CodCarrinhoPercurso`, `CodCarrinho`, `ItemCarrinhoPercurso`, `CodUsuario` e `Operacao`. Conferir o UUID v4 sem distinguir maiúsculas e minúsculas. Um único recibo em `Data` deve corresponder às chaves e à contagem original. Um F8 posterior preserva o recibo do F7. A consulta não emite avisos.
+
+A primeira consulta força nova leitura das grades. A segunda confirma o resultado na mesma sessão. Conferir estágio exato, percurso, documento, leituras físicas e faltas separadamente. Um documento encerrado exige o recibo do fechamento. Divergência, erro ou ausência de recibo previamente confirmado mantêm o bloqueio. `Data=[]` antes de qualquer confirmação pode indicar uma gravação em curso. Se a ausência persistir, manter a pendência até revisão explícita do operador e consultar novamente o UUID antes de liberar. Um recibo tardio exige outra atualização. Nenhum desses caminhos reenvia o lote.
+
 <details>
 <summary>Histórico de novembro de 2026, anterior ao F7 transacional</summary>
 

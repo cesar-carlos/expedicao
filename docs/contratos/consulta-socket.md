@@ -141,7 +141,7 @@ Implementado em `lib/src/app/socket_recovery.dart`, integrado a `AppSocketConfig
 - A recuperação é compartilhada entre chamadas simultâneas. Mudanças recebidas durante a leitura invalidam o snapshot e permitem até três passagens; falha de leitura ou ausência de documento mantém o bloqueio. Nova tentativa é por ação do usuário ou reconexão, sem timer de polling.
 - Controllers fechados removem seus callbacks e não aplicam resultados tardios. Emergência pausa tráfego e reconexão automática; a recuperação só volta a consultar após a reconexão autorizada pelo usuário.
 
-A releitura mostra o estado atual. Para F7 e F8, confira os itens e os totais antes de uma nova ação. O controle do lote no desktop dura a sessão. Salvar e cancelar o carrinho de separação também usam [pendências persistidas em disco](./finalizacao-separacao.md#retomada-de-salvar-e-cancelar-após-reinício).
+A releitura mostra o estado atual. Para F7 e F8, confira os itens e os totais antes de uma nova ação. A [pendência do lote](./separar-conferir-tudo.md#recuperação-do-f7-e-do-f8) sobrevive ao reinício e usa o UUID original para consultar o recibo. Salvar e cancelar o carrinho de separação também usam [pendências persistidas em disco](./finalizacao-separacao.md#retomada-de-salvar-e-cancelar-após-reinício).
 
 ### Lotes e operações com várias gravações
 

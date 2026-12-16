@@ -151,12 +151,25 @@ class SepararFinalizarService {
           sessao: sessao,
         );
         await servico._reconciliar(
-          foto.conferir,
+          _conferenciaPendente(foto, registro.confirmado),
           confirmado: registro.confirmado,
         );
       }),
     );
   }
+
+  // Um documento encerrado exige estágio fechado, mas não prova que a
+  // tentativa local foi confirmada. Outro operador pode tê-lo encerrado.
+  static ConferirCarrinhoSeparacao _conferenciaPendente(
+    RecuperacaoOperacaoCarrinho foto,
+    bool confirmado,
+  ) =>
+      ({required bool exigirConfirmacao, required bool armazenagem}) =>
+          foto.conferir(
+            exigirConfirmacao: exigirConfirmacao,
+            armazenagem: armazenagem,
+            confirmadoLocal: confirmado,
+          );
 
   Future<void> _reconciliar(
     ConferirCarrinhoSeparacao conferir, {
@@ -248,7 +261,10 @@ class SepararFinalizarService {
         }
         await registro.exclusivo(
           () => registro.resolver(
-            (foto) => _reconciliar(foto.conferir, confirmado: confirmado),
+            (foto) => _reconciliar(
+              _conferenciaPendente(foto, confirmado),
+              confirmado: confirmado,
+            ),
             id: id,
           ),
         );

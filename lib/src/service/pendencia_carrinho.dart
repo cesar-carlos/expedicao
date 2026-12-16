@@ -30,20 +30,17 @@ class PendenciaCarrinho {
     required int usuario,
     Directory? diretorio,
   }) {
-    final raiz = diretorio?.path ?? Platform.environment['LOCALAPPDATA'];
-    if (raiz == null || raiz.isEmpty || servidor.isEmpty || usuario <= 0) {
-      throw AppError(
-        'Não foi possível identificar o local de recuperação do carrinho.',
-      );
-    }
-    final host = base64Url.encode(utf8.encode(servidor));
-    final nome =
-        '${documento.codEmpresa}-${documento.codSepararEstoque}-$usuario';
     return PendenciaCarrinho._(
       servidor,
       documento,
       usuario,
-      File('$raiz/Data7/Expedicao/pendencias/$host/$nome.json'),
+      ArquivoPendencia.base(
+        servidor,
+        documento.codEmpresa,
+        documento.codSepararEstoque,
+        usuario,
+        diretorio,
+      )._arquivo,
     );
   }
 
@@ -57,28 +54,13 @@ class PendenciaCarrinho {
     await _arquivo.rename(_confirmado.path);
   }
 
-  // O bloqueio também cobre outra instância Windows do mesmo documento.
-  Future<void> exclusivo(Future<void> Function() executar) async {
-    await _arquivo.parent.create(recursive: true);
-    final trava = await File('${_arquivo.path}.lock')
-        .open(mode: FileMode.append);
-    try {
-      try {
-        await trava.lock();
-      } on FileSystemException {
-        throw AppError(
-          'Outra janela está conferindo este carrinho. Aguarde e atualize a separação.',
-        );
-      }
-      await executar();
-    } finally {
-      await trava.close();
-    }
-  }
+  Future<void> exclusivo(Future<void> Function() executar) =>
+      ArquivoPendencia(_arquivo).exclusivo(executar);
 
   Future<String> guardar(RecuperacaoOperacaoCarrinho foto) async {
     final etapa = foto.etapa;
     if (existe ||
+        ArquivoPendencia(_arquivo).temLote ||
         foto.usuario != usuario ||
         etapa.codEmpresa != documento.codEmpresa ||
         etapa.codOrigem != documento.codSepararEstoque) {
@@ -170,5 +152,60 @@ class PendenciaCarrinho {
   /// Usado apenas sob a mesma trava da escrita, após resposta definitiva.
   Future<void> concluir() async {
     await (confirmado ? _confirmado : _arquivo).delete();
+  }
+}
+
+/// Os lotes, o salvamento e o cancelamento usam a mesma trava no Windows.
+class ArquivoPendencia {
+  final File _arquivo;
+  ArquivoPendencia(this._arquivo);
+  factory ArquivoPendencia.base(
+    String servidor,
+    int empresa,
+    int documento,
+    int usuario,
+    Directory? diretorio,
+  ) {
+    final raiz = diretorio?.path ?? Platform.environment['LOCALAPPDATA'];
+    if (raiz == null ||
+        raiz.isEmpty ||
+        servidor.isEmpty ||
+        usuario <= 0 ||
+        empresa <= 0 ||
+        documento <= 0) {
+      throw AppError(
+        'Não foi possível identificar o local de recuperação do carrinho.',
+      );
+    }
+    final host = base64Url.encode(utf8.encode(servidor));
+    return ArquivoPendencia(
+      File(
+        '$raiz/Data7/Expedicao/pendencias/$host/$empresa-$documento-$usuario.json',
+      ),
+    );
+  }
+  File get lote => File('${_arquivo.path}.lote');
+  File get loteConfirmado => File('${lote.path}.confirmado');
+  bool get temLote => lote.existsSync() || loteConfirmado.existsSync();
+  bool get temCarrinho =>
+      _arquivo.existsSync() || File('${_arquivo.path}.confirmado').existsSync();
+
+  // O bloqueio também cobre outra instância Windows do mesmo documento.
+  Future<void> exclusivo(Future<void> Function() executar) async {
+    await _arquivo.parent.create(recursive: true);
+    final trava = await File('${_arquivo.path}.lock')
+        .open(mode: FileMode.append);
+    try {
+      try {
+        await trava.lock();
+      } on FileSystemException {
+        throw AppError(
+          'Outra janela está conferindo este carrinho. Aguarde e atualize a separação.',
+        );
+      }
+      await executar();
+    } finally {
+      await trava.close();
+    }
   }
 }

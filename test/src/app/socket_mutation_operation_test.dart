@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 
 import 'package:app_expedicao/src/service/lote_separacao.dart';
@@ -14,14 +15,23 @@ import 'package:app_expedicao/src/service/conferencia_adicionar_item_service.dar
 import 'app_socket_recovery_test.dart' show MemorySocket;
 import 'two_collectors_recovery_test.dart' show ServerFixture;
 
+class _SocketLocal extends AppSocketConfig {
+  _SocketLocal(MemorySocket socket) : super(socketFactory: (_, _) => socket);
+  @override
+  String get servidor => 'http://teste:1200';
+}
+
 void main() {
+  late Directory diretorio;
   late MemorySocket socket;
   late AppSocketConfig config;
   var reloads = 0;
   setUp(() {
     Get.testMode = true;
     socket = MemorySocket();
-    config = AppSocketConfig(socketFactory: (_, _) => socket);
+    diretorio = Directory.systemTemp.createTempSync('expedicao-lote-');
+    addTearDown(() => diretorio.delete(recursive: true));
+    config = _SocketLocal(socket);
     config.initSocket();
     Get.put(config);
     Get.put(
@@ -281,6 +291,7 @@ void main() {
                   .addAll()
             : LoteSeparacao.preparar(
                 stage,
+                diretorio: diretorio,
                 reconferir: false,
                 visiveis: const [],
               ).then((lote) => lote.executar());

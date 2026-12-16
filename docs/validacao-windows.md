@@ -72,6 +72,11 @@ Abra a mesma separação no Windows e no móvel. Use o [exemplo com dois carrinh
 | A lixeira está aberta enquanto outro operador executa F8 e depois F7 | A nova leitura recebe outro número. A confirmação antiga não a exclui. |
 | O móvel acompanha outra parte da mesma separação | Os saldos são relidos e o carrinho selecionado é mantido. Se a atualização falhar, o operador recebe um aviso e pode recarregar os dados. |
 | Queda após o envio ou falha durante o lote | Em caso de queda, conferir a gravação após reconectar. Em caso de falha na transação, nenhuma parte do lote persiste. Em ambos os casos, o cliente não reenvia a mutação. |
+| Reinício após commit sem resposta | Entre com o mesmo operador e abra a mesma separação. O recibo deve ser consultado com a nova sessão. Confira também o F7 após um F8 posterior. |
+| Consulta vazia, tardia ou divergente | Sem confirmação anterior, escolha Não para manter o bloqueio. Confira o recibo tardio na releitura. Recibo incompatível ou ausência após confirmação mantêm o bloqueio. |
+| Outro operador executa F8, F7 e encerra o carrinho durante uma pendência | O histórico, o cadastro, os itens e a auditoria CP devem estar estáveis. O encerramento mantém o autor real. |
+| F6 após salvamento pendente | Somente a prova da versão salva e a validação do ciclo atual liberam uma confirmação antiga. |
+| Mensagem grande | Em ambiente isolado, testar 15 mil itens dentro do limite e uma mensagem acima de 8 MiB. A segunda deve ser recusada no desktop sem envio, fracionamento ou desconexão. |
 
 Para executar os testes automatizados do desktop relativos aos lotes e às pendências, use a raiz do projeto.
 

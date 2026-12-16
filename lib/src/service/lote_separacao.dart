@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:get/get.dart';
 
 import '../app/app_error.dart';
@@ -17,6 +19,7 @@ import 'carrinho_recovery_validation.dart';
 import 'estagios_separacao.dart';
 import 'separacao_carrinho_validacao.dart';
 import 'socket_mutation_action.dart';
+import 'pendencia_lote_separacao.dart';
 
 typedef _Leitura = ExpedicaoSeparacaoItemModel;
 typedef _Linha = Map<String, Object>;
@@ -40,6 +43,9 @@ class LoteSeparacao {
 
   static Future<LoteSeparacao> preparar(
     ExpedicaoCarrinhoPercursoEstagioConsultaModel alvo, {
+    Directory? diretorio,
+    RevisaoLote? revisar,
+    Future<void> Function()? atualizarTelas,
     required bool reconferir,
     required List<ExpedicaSeparacaoItemConsultaModel> visiveis,
   }) => runSocketMutation(() async {
@@ -216,42 +222,68 @@ class LoteSeparacao {
     conferirProcesso();
     return LoteSeparacao._(() async {
       conferirProcesso();
-      await repo.executarLote(
+      final operacao = repo.prepararLote(
         reconferir: reconferir,
         usuario: usuario,
         versao: versao,
         itens: itens,
       );
-      final depois = await leituras.select(consulta);
-      if (reconferir) {
-        _conferirFoto({
-          for (final i in antes.where(noCarrinho))
-            if (!remover.containsKey(i.item)) i.item: i,
-        }, depois.where(noCarrinho));
-      } else {
-        final esperados = {
-          for (final i in itens)
-            (i['CodProduto'], i['CodUnidadeMedida']): i['Quantidade'],
-        };
-        for (final i in depois) {
-          if (anteriores.contains(i.item) ||
-              i.sessionId != repo.sessao ||
-              !noCarrinho(i)) {
-            continue;
+      final registro = PendenciaLoteSeparacao(
+        repo.socket,
+        alvo.codEmpresa,
+        alvo.codOrigem,
+        usuario,
+        diretorio: diretorio,
+        revisar: revisar,
+      );
+      await registro.executar(
+        operacao,
+        () async {
+          conferirProcesso();
+          await operacao.enviar(repo.socket, repo.sessao, versao, itens);
+        },
+        () async {
+          final depois = await leituras.select(consulta);
+          if (repo.socket.sessionId != repo.sessao) {
+            throw AppError('A sessão mudou durante a releitura do lote.');
           }
-          if (i.codEmpresa != alvo.codEmpresa ||
-              i.codSepararEstoque != alvo.codOrigem ||
-              i.situacao != 'SP' ||
-              i.codSeparador != usuario ||
-              esperados.remove((i.codProduto, i.codUnidadeMedida)) !=
-                  i.quantidadeExata) {
-            throw AppError('[50092] Leitura divergente após separar tudo.');
+          if (reconferir) {
+            _conferirFoto({
+              for (final i in antes.where(noCarrinho))
+                if (!remover.containsKey(i.item)) i.item: i,
+            }, depois.where(noCarrinho));
+          } else {
+            final esperados = {
+              for (final i in itens)
+                (i['CodProduto'], i['CodUnidadeMedida']): i['Quantidade'],
+            };
+            for (final i in depois) {
+              if (anteriores.contains(i.item) ||
+                  i.sessionId != repo.sessao ||
+                  !noCarrinho(i)) {
+                continue;
+              }
+              if (i.codEmpresa != alvo.codEmpresa ||
+                  i.codSepararEstoque != alvo.codOrigem ||
+                  i.situacao != 'SP' ||
+                  i.codSeparador != usuario ||
+                  esperados.remove((i.codProduto, i.codUnidadeMedida)) !=
+                      i.quantidadeExata) {
+                throw AppError('[50092] Leitura divergente após separar tudo.');
+              }
+            }
+            if (esperados.isNotEmpty) {
+              throw AppError(
+                '[50092] A releitura não confirmou o lote completo.',
+              );
+            }
           }
-        }
-        if (esperados.isNotEmpty) {
-          throw AppError('[50092] A releitura não confirmou o lote completo.');
-        }
-      }
+          await atualizarTelas?.call();
+          if (repo.socket.sessionId != repo.sessao) {
+            throw AppError('A conexão mudou durante a atualização das grades.');
+          }
+        },
+      );
     });
   });
 

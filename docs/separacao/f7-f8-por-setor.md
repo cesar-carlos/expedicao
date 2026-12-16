@@ -41,7 +41,9 @@ O móvel acompanha as mudanças do desktop. Ao receber o aviso, atualiza o saldo
 | Não há leituras físicas para reconferir no seu setor | Confira o estágio aberto. Uma falta isolada não habilita o F8. Para cancelar uma falta, use a [lixeira da marca](../feature/falta-estoque/README.md). |
 | O mesmo produto aparece em mais de uma linha do pedido | Os dois lotes são bloqueados, mesmo com unidades iguais. Confira a composição do pedido antes de continuar. |
 | A grade mudou ou apareceu `[50092]` | Aguarde a releitura e confira o estágio e os itens. Uma confirmação antiga perde a validade. |
-| A conexão caiu durante a confirmação | Reconecte e confira os totais antes de decidir sobre outra ação. A operação pode ter sido concluída. O aplicativo não reenvia o lote automaticamente. |
+| A conexão caiu durante a confirmação | Reconecte e confira os totais antes de decidir sobre outra ação. A operação pode ter sido concluída. O aplicativo consulta o recibo mesmo após reiniciar e não reenvia o lote. |
+| A revisão informa que o lote continua sem recibo | Confira o carrinho, as quantidades e as faltas. Escolha **Não** para manter a pendência e consultar depois. **Sim** encerra a revisão após uma última consulta, sem repetir o comando. A ausência do recibo não garante que a gravação falhou. |
+| A mensagem excede 8 MiB | Nenhum item foi enviado. Solicite a revisão do documento ao responsável. |
 
 O F7 e o F8 desta página se aplicam à **separação**. Para concluir o carrinho, use **F12 dentro do carrinho** ou **F10 na grade de carrinhos**. O F12 da tela principal [finaliza o documento](../contratos/finalizacao-separacao.md).
 

@@ -822,6 +822,8 @@ class SeparacaoController extends GetxController {
           alvo,
           reconferir: reconferir,
           visiveis: visiveis,
+          atualizarTelas: _relerAposAlteracao,
+          revisar: Get.find<SepararController>().revisarLote,
         ),
       );
       if (isClosed || viewMode || alvo != percursoEstagioConsulta) return;
@@ -838,7 +840,6 @@ class SeparacaoController extends GetxController {
         context: Get.context!,
         process: () => runSocketMutation(() async {
           await lote.executar();
-          await _relerAposAlteracao();
           return true;
         }),
       );

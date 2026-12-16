@@ -168,9 +168,10 @@ class SepararConsultaServices {
         .toList();
   }
 
-  Future<void> validarTotaisDocumento() async {
+  Future<void> validarTotaisDocumento({bool emEdicao = false}) async {
     final pedido = await itensSaparar();
-    if (pedido.isEmpty || pedido.any((e) => !e.isCompleto)) {
+    if (pedido.isEmpty ||
+        pedido.any((e) => emEdicao ? e.excedido : !e.isCompleto)) {
       throw AppError(
         'Confira as quantidades separadas e as faltas de estoque antes de finalizar.',
       );
@@ -199,17 +200,19 @@ class SepararConsultaServices {
     }
     final ativos = await leiturasAtivas();
     for (final item in ativos) {
-      if (!const {'FN', 'QE'}.contains(item.situacao) || item.quantidade <= 0) {
+      if ((!const {'FN', 'QE'}.contains(item.situacao) &&
+              !(emEdicao && item.situacao == 'SP')) ||
+          item.quantidade <= 0) {
         throw AppError('Há leituras pendentes ou inválidas na separação.');
       }
       somar(
         item.codProduto,
         item.codUnidadeMedida,
-        item.situacao,
+        item.situacao == 'SP' ? 'FN' : item.situacao,
         -item.quantidade,
       );
     }
-    if (ativos.isEmpty || saldos.values.any((v) => v != 0)) {
+    if ((!emEdicao && ativos.isEmpty) || saldos.values.any((v) => v != 0)) {
       throw AppError(
         '[50092] As leituras físicas ou as faltas divergem do documento. Atualize a separação.',
       );

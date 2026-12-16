@@ -43,6 +43,11 @@ import 'package:app_expedicao/src/model/expedicao_separar_consulta_model.dart';
 import 'package:app_expedicao/src/service/separar_consultas_services.dart';
 import 'package:app_expedicao/src/service/separar_finalizar_service.dart';
 import 'package:app_expedicao/src/service/pendencia_carrinho.dart';
+import 'package:app_expedicao/src/service/pendencia_lote_separacao.dart';
+
+import 'package:app_expedicao/src/repository/expedicao_separacao_item/edicao_carrinho_separacao_repository.dart';
+import 'package:app_expedicao/src/service/estagios_separacao.dart';
+
 import 'package:app_expedicao/src/model/processo_executavel_model.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_model.dart';
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
@@ -135,6 +140,61 @@ class SepararController extends GetxController {
     );
   }
 
+  Future<bool> revisarLote(OperacaoLote lote, bool recebido) async {
+    final empresa = lote.chave['CodEmpresa'] as int;
+    final documento = lote.chave['CodSepararEstoque'] as int;
+    final percurso = lote.chave['CodCarrinhoPercurso'] as int;
+    final carrinho = lote.chave['CodCarrinho'] as int;
+    final etapas = await EstagiosSeparacao.consultar(empresa, documento);
+    etapas.exigir(
+      percurso,
+      lote.chave['ItemCarrinhoPercurso'] as String,
+      carrinho: carrinho,
+    );
+    final doc = await _separarConsultaServices.separar();
+    if (doc == null ||
+        doc.codEmpresa != empresa ||
+        doc.codSepararEstoque != documento ||
+        doc.origem != _separarConsulta.origem ||
+        doc.codOrigem != _separarConsulta.codOrigem) {
+      throw AppError('[50092] A separação não corresponde ao lote original.');
+    }
+    await SepararFinalizarService.validarPercurso(
+      doc,
+      doc.situacao,
+      esperado: percurso,
+    );
+    await _separarConsultaServices.validarTotaisDocumento(
+      emEdicao: doc.situacao == 'SEPARANDO',
+    );
+    if (SepararFinalizarService.fechados.contains(doc.situacao)) {
+      await SepararFinalizarService(
+        documento: doc,
+        percurso: percurso,
+        usuario: lote.chave['CodUsuario'] as int,
+        sessao: Get.find<AppSocketConfig>().sessionId ?? '',
+      ).verificarFechamento(doc.situacao);
+    }
+    if (recebido) return true;
+    if (Get.context == null || !Get.isRegistered<SepararController>()) {
+      return false;
+    }
+    final atual = Get.find<SepararController>()._processoExecutavel;
+    if (atual.codEmpresa != empresa ||
+        atual.codOrigem != documento ||
+        atual.codUsuario != lote.chave['CodUsuario']) {
+      return false;
+    }
+    return await ConfirmationDialogView.show(
+          context: Get.context!,
+          lista: true,
+          message: 'Concluiu a revisão do ${lote.acao} no carrinho $carrinho?',
+          detail:
+              'A separação $documento está sem recibo para este lote. A operação pode ter sido aplicada. Escolha Sim para encerrar a pendência sem reenviar ou Não para manter o bloqueio e consultar novamente depois.',
+        ) ==
+        true;
+  }
+
   @override
   void onReady() async {
     super.onReady();
@@ -158,6 +218,13 @@ class SepararController extends GetxController {
           documento: _separarConsulta.copyWith(),
           usuario: _processoExecutavel.codUsuario,
         );
+        PendenciaLoteSeparacao(
+          socket,
+          _processoExecutavel.codEmpresa,
+          _processoExecutavel.codOrigem,
+          _processoExecutavel.codUsuario,
+          revisar: revisarLote,
+        ).agendar();
         if (registro.existe) {
           socket.recovery.requireCheck(
             () => SepararFinalizarService.restaurar(registro),

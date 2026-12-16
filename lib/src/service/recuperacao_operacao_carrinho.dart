@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:get/get.dart';
 
 import '../app/app_socket_config.dart';
@@ -90,75 +91,138 @@ class RecuperacaoOperacaoCarrinho {
   Future<void> conferir({
     bool exigirConfirmacao = false,
     bool armazenagem = false,
+    bool? confirmadoLocal,
   }) async {
-    final auditoria = cancelamento
-        ? await CancelamentoService().selectOrigem(
-            codEmpresa: etapa.codEmpresa,
-            origem: ExpedicaoOrigemModel.carrinhoPercurso,
-            codOrigem: etapa.codCarrinhoPercurso,
-            itemOrigem: AppHelper.itemSequenceKey(etapa.item),
-          )
-        : <ExpedicaoCancelamentoModel>[];
-    final historico = await CarrinhoPercursoEstagioRepository().select(
-      QueryBuilder()
-          .equals('CodEmpresa', etapa.codEmpresa)
-          .equals('CodCarrinho', etapa.codCarrinho)
-          .allRows(orderField: 'CodCarrinhoPercurso', thenBy: ['Item']),
-    );
-    final contexto = PercursoSeparacao(etapa.codEmpresa, etapa.codOrigem);
-    // F7 ou F8 pode mudar as SP durante a queda. O servidor impede que uma
-    // tentativa com versão vencida atinja o novo conjunto. Só dar a tentativa
-    // sem recibo por superada se a versão for estável no mesmo estágio aberto.
-    if (!exigirConfirmacao &&
-        versaoEdicao != null &&
-        historico.any(
+    Future<List<ExpedicaoCancelamentoModel>> lerAuditoria() =>
+        CancelamentoService().selectOrigem(
+          codEmpresa: etapa.codEmpresa,
+          origem: ExpedicaoOrigemModel.carrinhoPercurso,
+          codOrigem: etapa.codCarrinhoPercurso,
+          itemOrigem: AppHelper.itemSequenceKey(etapa.item),
+        );
+    Future<List<ExpedicaoCarrinhoPercursoEstagioModel>> lerHistorico() =>
+        CarrinhoPercursoEstagioRepository().select(
+          QueryBuilder()
+              .equals('CodEmpresa', etapa.codEmpresa)
+              .equals('CodCarrinho', etapa.codCarrinho)
+              .allRows(orderField: 'CodCarrinhoPercurso', thenBy: ['Item']),
+        );
+    final historico = await lerHistorico();
+    final original = historico
+        .where(
           (e) =>
               e.codCarrinhoPercurso == etapa.codCarrinhoPercurso &&
-              AppHelper.sameGridItem(e.item, etapa.item) &&
-              e.situacao == 'SEPARANDO',
-        )) {
-      final edicao = EdicaoCarrinhoSeparacaoRepository.pendencia(
-        Get.find<AppSocketConfig>(),
-        etapa,
-      );
+              AppHelper.sameGridItem(e.item, etapa.item),
+        )
+        .singleOrNull;
+    if (original == null) _divergencia('Estágio original ausente ou duplicado');
+    final aberto = original.situacao == 'SEPARANDO';
+    final confirmado = confirmadoLocal ?? exigirConfirmacao;
+    final contexto = PercursoSeparacao(etapa.codEmpresa, etapa.codOrigem);
+    final edicao = versaoEdicao == null
+        ? null
+        : EdicaoCarrinhoSeparacaoRepository.pendencia(
+            Get.find<AppSocketConfig>(),
+            etapa,
+          );
+    // O F6 registra a versão exata que foi salva. A prova do ciclo anterior
+    // não substitui a conferência do vínculo, do cadastro e do ciclo atual.
+    final reaberto =
+        !cancelamento &&
+        edicao != null &&
+        await edicao.reaberto(usuario, versaoEdicao!);
+    final remoto =
+        !aberto &&
+        !confirmado &&
+        edicao != null &&
+        original.codUsuarioFinalizacao != usuario &&
+        !reaberto;
+    final conferirCP = cancelamento || remoto || reaberto;
+    final auditoria = conferirCP
+        ? await lerAuditoria()
+        : <ExpedicaoCancelamentoModel>[];
+    if (aberto && edicao != null && (!exigirConfirmacao || reaberto)) {
       final versao = await edicao.consultarVersao();
+      if (reaberto && versao == versaoEdicao) {
+        _divergencia('Ciclo de edição não avançou');
+      }
       final atuais = await consultarItens(etapa);
-      final (aberto, _) = _validar(
+      final (atual, _) = _validar(
         historico,
         atuais,
         auditoria,
         permitirMovimentoSP: versao != versaoEdicao,
+        reaberto: reaberto,
       );
-      await contexto.validarEstagio(aberto);
+      await contexto.validarEstagio(atual);
       if (await edicao.consultarVersao() != versao) {
         _divergencia('Edição instável após atualização do carrinho');
       }
       return;
     }
     final registros = await consultarItens(etapa);
-    final (atual, ultimo) = _validar(historico, registros, auditoria);
+    final (atual, ultimo) = _validar(
+      historico,
+      registros,
+      auditoria,
+      remoto: remoto,
+      reaberto: reaberto,
+    );
     if (atual.situacao == 'SEPARANDO') {
       if (exigirConfirmacao) {
         _divergencia('Estágio aberto após confirmação do servidor');
       }
       await contexto.validarEstagio(atual);
-    } else if (!identical(atual, ultimo)) {
-      final estados = switch ((ultimo.origem, ultimo.situacao)) {
-        ('SE', 'SEPARANDO') => const {'EM SEPARACAO'},
-        ('SE', 'SEPARADO') => await _cadastroSeparado(ultimo),
-        ('SE', 'CANCELADA') => const {'LIBERADO'},
-        ('CO', 'CONFERINDO') => const {'EM CONFERENCIA'},
-        ('CO', 'CONFERIDO') => const {'CONFERIDO'},
-        ('CO', 'CANCELADA') => const {'SEPARADO'},
-        _ => _divergencia('Uso posterior incompatível'),
-      };
-      await contexto.validarCarrinho(etapa.codCarrinho, estados);
-    } else {
-      await contexto.validarCarrinho(
-        etapa.codCarrinho,
-        // A trigger de armazenagem CP libera o cadastro no mesmo commit.
-        cancelamento || armazenagem ? const {'LIBERADO'} : const {'SEPARADO'},
+      return;
+    }
+    Future<void> validarCadastro() async {
+      if (!identical(atual, ultimo)) {
+        final estados = switch ((ultimo.origem, ultimo.situacao)) {
+          ('SE', 'SEPARANDO') => const {'EM SEPARACAO'},
+          ('SE', 'SEPARADO') => await _cadastroSeparado(ultimo),
+          ('SE', 'CANCELADA') => const {'LIBERADO'},
+          ('CO', 'CONFERINDO') => const {'EM CONFERENCIA'},
+          ('CO', 'CONFERIDO') => const {'CONFERIDO'},
+          ('CO', 'CANCELADA') => const {'SEPARADO'},
+          _ => _divergencia('Uso posterior incompatível'),
+        };
+        await contexto.validarCarrinho(etapa.codCarrinho, estados);
+      } else {
+        await contexto.validarCarrinho(
+          etapa.codCarrinho,
+          // A trigger de armazenagem CP libera o cadastro no mesmo commit.
+          atual.situacao == 'CANCELADA' || armazenagem
+              ? const {'LIBERADO'}
+              : const {'SEPARADO'},
+        );
+      }
+    }
+
+    await validarCadastro();
+    if (remoto || reaberto) {
+      final segunda = _indexar(await consultarItens(etapa));
+      final cp = await lerAuditoria();
+      final usos = await lerHistorico();
+      final (fim, uso) = _validar(
+        usos,
+        segunda.values.toList(),
+        cp,
+        remoto: remoto,
+        reaberto: reaberto,
       );
+      if (segunda.length != registros.length ||
+          registros.any((i) {
+            final outro = segunda[AppHelper.itemSequenceKey(i.item)];
+            return outro == null || !i.mesmaLeitura(outro);
+          }) ||
+          cp.length != auditoria.length ||
+          (cp.isNotEmpty &&
+              !mapEquals(cp.single.toJson(), auditoria.single.toJson())) ||
+          !mapEquals(atual.toJson(), fim.toJson()) ||
+          !mapEquals(ultimo.toJson(), uso.toJson())) {
+        _divergencia('Encerramento instável');
+      }
+      await validarCadastro();
     }
   }
 
@@ -203,6 +267,8 @@ class RecuperacaoOperacaoCarrinho {
     List<ExpedicaoSeparacaoItemModel> registros,
     List<ExpedicaoCancelamentoModel> auditoria, {
     bool permitirMovimentoSP = false,
+    bool remoto = false,
+    bool reaberto = false,
   }) {
     final usos = historico.toList();
     final chaves = <(int, String)>{};
@@ -229,6 +295,15 @@ class RecuperacaoOperacaoCarrinho {
     if (atual == null) _divergencia('Estágio original ausente');
     _validarCronologia(atual, usos);
     final aberto = atual.situacao == 'SEPARANDO';
+    final outroCiclo = remoto || reaberto;
+    final cancelado = atual.situacao == 'CANCELADA';
+    if (outroCiclo &&
+        !aberto &&
+        (!const {'SEPARADO', 'CANCELADA'}.contains(atual.situacao) ||
+            (atual.codUsuarioFinalizacao ?? 0) <= 0 ||
+            (remoto && atual.codUsuarioFinalizacao == usuario))) {
+      _divergencia('Encerramento remoto sem autor ou situação válida');
+    }
     if (atual.origem != 'SE' ||
         atual.codOrigem != etapa.codOrigem ||
         atual.codPercursoEstagio != etapa.codPercursoEstagio ||
@@ -240,11 +315,12 @@ class RecuperacaoOperacaoCarrinho {
                 atual.dataFinalizacao != null ||
                 atual.horaFinalizacao != null)) ||
         (!aberto &&
+            !outroCiclo &&
             (atual.situacao != (cancelamento ? 'CANCELADA' : 'SEPARADO') ||
                 atual.codUsuarioFinalizacao != usuario))) {
       _divergencia('Vínculo, situação ou autor divergente');
     }
-    if (cancelamento && !aberto) {
+    if (cancelado) {
       if (auditoria.length != 1) {
         _divergencia('Auditoria CP ausente ou duplicada');
       }
@@ -253,7 +329,11 @@ class RecuperacaoOperacaoCarrinho {
           a.origem != ExpedicaoOrigemModel.carrinhoPercurso ||
           a.codOrigem != etapa.codCarrinhoPercurso ||
           !AppHelper.sameGridItem(a.itemOrigem, etapa.item) ||
-          a.codUsuarioCancelamento != usuario ||
+          a.codUsuarioCancelamento != atual.codUsuarioFinalizacao ||
+          (outroCiclo &&
+              (a.dataCancelamento != atual.dataFinalizacao ||
+                  a.horaCancelamento.trim() !=
+                      atual.horaFinalizacao?.trim())) ||
           a.codMotivoCancelamento != 1 ||
           a.codCancelamento <= 0) {
         _divergencia('Auditoria CP divergente');
@@ -263,20 +343,48 @@ class RecuperacaoOperacaoCarrinho {
     }
 
     final persistidos = _indexar(registros);
+    if (outroCiclo) {
+      final permitidos = aberto
+          ? const {'CA', 'SP', 'QE'}
+          : cancelado
+          ? const {'CA'}
+          : const {'CA', 'FN', 'QE'};
+      if (registros.any(
+            (i) =>
+                !permitidos.contains(i.situacao) ||
+                (i.situacao != 'CA' &&
+                    (i.codProduto <= 0 ||
+                        i.codSeparador <= 0 ||
+                        i.codUnidadeMedida.trim().isEmpty ||
+                        (i.situacao != 'QE' && i.sessionId.trim().isEmpty))),
+          ) ||
+          (!aberto &&
+              !cancelado &&
+              !registros.any((i) => i.situacao != 'CA'))) {
+        _divergencia('Leituras incompatíveis com o ciclo atual');
+      }
+      if (reaberto) return (atual, usos.last);
+    }
     // O F12 confirma somente os ativos. No cancelamento a foto inclui os CA anteriores.
-    if (!cancelamento) persistidos.removeWhere((_, i) => i.situacao == 'CA');
+    if (!cancelamento && !remoto) {
+      persistidos.removeWhere((_, i) => i.situacao == 'CA');
+    }
     for (final i in itens) {
-      if (!aberto && cancelamento && i.situacao == 'QE') continue;
+      if (cancelado && i.situacao == 'QE') {
+        if (persistidos.containsKey(AppHelper.itemSequenceKey(i.item))) {
+          _divergencia('Quebra cancelada ainda presente');
+        }
+        continue;
+      }
       final encontrado = persistidos.remove(AppHelper.itemSequenceKey(i.item));
-      if (permitirMovimentoSP &&
-          aberto &&
+      if (((permitirMovimentoSP && aberto) || remoto) &&
           encontrado == null &&
           i.situacao == 'SP') {
         continue;
       }
-      final esperado = switch ((aberto, cancelamento, i.situacao)) {
+      final esperado = switch ((aberto, cancelado, i.situacao)) {
         (true, _, _) => i.situacao,
-        (_, true, _) => 'CA',
+        (_, true, _) || (_, _, 'CA') => 'CA',
         (_, _, 'QE') => 'QE',
         _ => 'FN',
       };
@@ -288,6 +396,11 @@ class RecuperacaoOperacaoCarrinho {
           _quantidade(encontrado) != _quantidade(i)) {
         _divergencia('Item ${i.item} ausente ou divergente');
       }
+    }
+    if (remoto) {
+      persistidos.removeWhere(
+        (_, i) => i.situacao == 'CA' || i.situacao == 'FN',
+      );
     }
     if (permitirMovimentoSP && aberto) {
       persistidos.removeWhere(

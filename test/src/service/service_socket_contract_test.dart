@@ -147,7 +147,7 @@ void main() {
               'NomeGrupoProduto': 'Grupo',
               'CodLocalArmazenagem': 1,
               'NomeLocaArmazenagem': 'Loja',
-              'Quantidade': '0.3',
+              'Quantidade': falha == 'lote' ? '0.4' : '0.3',
               'QuantidadeInterna': '0.3',
               'QuantidadeExterna': '0',
               'QuantidadeSeparacao': '0.1',
@@ -168,7 +168,7 @@ void main() {
                 'Quantidade': (tipo == 'FN') == (falha != 'invertidos')
                     ? '0.1'
                     : '0.2',
-                'Situacao': tipo,
+                'Situacao': falha == 'lote' && tipo == 'FN' ? 'SP' : tipo,
               },
           ],
           'separar.select' => [doc],
@@ -195,7 +195,9 @@ void main() {
               'NomeUsuarioInicio': 'Teste',
               if (falha != 'sem data') 'DataFinalizacao': '2026-11-13',
               'HoraFinalizacao': '10:01:00',
-              'Situacao': falha == 'aberto' ? 'SEPARANDO' : 'SEPARADO',
+              'Situacao': falha == 'aberto' || falha == 'lote'
+                  ? 'SEPARANDO'
+                  : 'SEPARADO',
             },
           ],
           'separacao.item.select' => [
@@ -349,6 +351,24 @@ void main() {
         });
       }
     }
+    test('Após lote, aceita SP parcial somente na edição e recusa totais divergentes', () async {
+      final consulta = SepararConsultaServices(
+        codEmpresa: 1,
+        codSepararEstoque: 71,
+      );
+      falha = 'lote';
+      await consulta.validarTotaisDocumento(emEdicao: true);
+      await expectLater(
+        consulta.validarTotaisDocumento(),
+        throwsA(isA<AppError>()),
+      );
+      falha = 'invertidos';
+      await expectLater(
+        consulta.validarTotaisDocumento(emEdicao: true),
+        throwsA(isA<AppError>()),
+      );
+      expect(escritas(), isEmpty);
+    });
     test(
       'compara físico e QE por unidade, mesmo quando o total coincide',
       () async {

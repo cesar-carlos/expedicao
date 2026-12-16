@@ -13,6 +13,8 @@ O F8 remove as leituras físicas `SP` permitidas no estágio aberto selecionado.
 
 A remoção inclui SP de outros autores quando o operador tem permissão de edição e o setor permite. Uma leitura com vínculo protegido de falta impede o lote inteiro. A [reserva dos números removidos](./item-chave.md#onde-o-sql-gera-a-sequência) protege a lixeira aberta antes do F8. Veja o [exemplo com dois carrinhos](../separacao/f7-f8-por-setor.md#exemplo-com-dois-carrinhos).
 
+Após queda ou reinício, consultar `separacao.carrinho.reconferirTudo.recibo` com o UUID da confirmação original. O [procedimento de recuperação e os limites de transporte](./separar-conferir-tudo.md#recuperação-do-f7-e-do-f8) são comuns aos dois lotes.
+
 <details>
 <summary>Histórico de novembro de 2026, anterior ao F8 transacional</summary>
 

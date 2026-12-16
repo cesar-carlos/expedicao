@@ -8,6 +8,12 @@ class SocketRecovery {
   final Map<Object, Future<void> Function()> _validators = {};
   Future<void>? _refreshing;
   int _revision = 0;
+  String? _avisoLote;
+  void registrarResultadoLote(String aviso) {
+    _avisoLote = aviso;
+    _reviewRequired = true;
+  }
+
   bool _dirty = false;
   bool _reviewRequired = false;
   int _uncertainties = 0;
@@ -15,6 +21,7 @@ class SocketRecovery {
 
   SocketRecovery({required this.canRead});
 
+  int get revision => _revision;
   bool get needsRefresh => _dirty;
   bool get isRefreshing => _refreshing != null;
   bool get blocksMutation => _dirty || isRefreshing || _reviewRequired;
@@ -125,9 +132,11 @@ class SocketRecovery {
     if (!stale) return;
     await refresh();
     _reviewRequired = false;
+    final aviso = _avisoLote;
+    _avisoLote = null;
     // Nunca aproveitar um payload calculado antes da releitura das grades.
     throw AppError(
-      'O estado gravado foi consultado e as grades foram atualizadas. '
+      '${aviso == null ? "" : "$aviso "}O estado gravado foi consultado e as grades foram atualizadas. '
       'Confira os itens e a situação antes de iniciar uma nova ação. '
       'Esta tentativa não foi enviada.',
     );

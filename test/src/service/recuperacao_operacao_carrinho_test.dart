@@ -315,7 +315,12 @@ void main() {
                 'separacao.carrinho.edicao' => [
                   {
                     for (final f in body['Where']) f['key']: f['value'],
-                    'VersaoEdicao': versao,
+                    if ((body['Where'] as List).any(
+                      (f) => f['key'] == 'VersaoAnterior',
+                    ))
+                      'Reaberto': false
+                    else
+                      'VersaoEdicao': versao,
                   },
                 ],
                 'separar.select' => [doc.toJson()],
@@ -350,7 +355,9 @@ void main() {
                 ],
                 _ => throw StateError(evento),
               };
-              if (instavel && evento == 'separacao.carrinho.edicao') {
+              if (instavel &&
+                  evento == 'separacao.carrinho.edicao' &&
+                  dados.single.containsKey('VersaoEdicao')) {
                 versao = 'C' * 64;
               }
               socket.reply(body, {'Session': body['Session'], 'Data': dados});
@@ -374,6 +381,132 @@ void main() {
           },
         );
       }
+    }
+
+    for (final fim in ['SEPARADO', 'CANCELADA', 'SEPARANDO']) {
+      test(
+        'F8 e F7 seguidos de $fim em outro coletor exigem prova estável',
+        () async {
+          final socket = MemorySocket();
+          Get.put<AppSocketConfig>(_SocketLocal(socket)..initSocket());
+          socket.onconnect('retomada', null);
+          final cancelou = fim == 'CANCELADA';
+          final reabriu = fim == 'SEPARANDO';
+          final pendente = RecuperacaoOperacaoCarrinho(
+            etapa: etapa,
+            usuario: 9,
+            versaoEdicao: 'A' * 64,
+            cancelamento: fim == 'SEPARADO',
+            confirmados: [scan, qe],
+          );
+          final registro = abrir();
+          await registro.exclusivo(() async {
+            await registro.guardar(pendente);
+            if (reabriu) await registro.marcarConfirmado();
+          });
+          final atual = reabriu
+              ? etapa
+              : salvo.copyWith(situacao: fim, codUsuarioFinalizacao: 10);
+          final novo = scan.copyWith(
+            item: '00005',
+            situacao: reabriu
+                ? 'SP'
+                : cancelou
+                ? 'CA'
+                : 'FN',
+            codSeparador: 10,
+          );
+          var modo = 'invalido';
+          var leituras = 0;
+          socket.respond = (body) {
+            final evento = (socket.sent.last['event'] as String)
+                .split(' ')
+                .last;
+            final where = {
+              for (final e in body['Where'] ?? []) e['key']: e['value'],
+            };
+            if (evento == 'separacao.carrinho.edicao' &&
+                where.containsKey('VersaoAnterior')) {
+              expect(where['CodUsuario'], 9);
+              expect(where['VersaoAnterior'], 'A' * 64);
+            }
+            if (evento == 'separacao.item.select') leituras++;
+            final dados = switch (evento) {
+              'separacao.carrinho.edicao' => [
+                {
+                  ...where,
+                  if (where.containsKey('VersaoAnterior'))
+                    'Reaberto': reabriu && modo != 'invalido'
+                  else
+                    'VersaoEdicao': 'B' * 64,
+                },
+              ],
+              'separar.select' => [doc.toJson()],
+              'carrinho.percurso.select' => [
+                {
+                  'CodEmpresa': 1,
+                  'CodCarrinhoPercurso': 31,
+                  'Origem': 'SE',
+                  'CodOrigem': 71,
+                  'Situacao': 'EM SEPARACAO',
+                  'DataInicio': '2026-11-13',
+                  'HoraInicio': '10:00:00',
+                },
+              ],
+              'separacao.finalizar.recibo' => [],
+              'expedicao.cancelamento.select' => [
+                if (cancelou)
+                  cp
+                      .copyWith(
+                        codUsuarioCancelamento: modo == 'invalido' ? 9 : 10,
+                      )
+                      .toJson(),
+              ],
+              'separacao.item.select' => [
+                if (!cancelou && modo != 'invalido') qe.toJson(),
+                {
+                  ...novo.toJson(),
+                  if (modo == 'instavel' && leituras.isEven)
+                    'SessionId': 'outra',
+                  if (modo == 'estado') 'Situacao': reabriu ? 'FN' : 'SP',
+                },
+              ],
+              'carrinho.percurso.estagio.select' => [atual.toJson()],
+              'carrinho.select' => [
+                {
+                  'CodEmpresa': 1,
+                  'CodCarrinho': 4,
+                  'Ativo': 'S',
+                  'Descricao': 'Teste',
+                  'CodigoBarras': '4',
+                  'Situacao': cancelou
+                      ? 'LIBERADO'
+                      : reabriu
+                      ? 'EM SEPARACAO'
+                      : 'SEPARADO',
+                },
+              ],
+              _ => throw StateError(evento),
+            };
+            socket.reply(body, {'Session': body['Session'], 'Data': dados});
+          };
+          Future<void> reler() => SepararFinalizarService.restaurar(abrir());
+          await expectLater(reler(), erro);
+          modo = 'estado';
+          await expectLater(reler(), erro);
+          if (!reabriu) {
+            modo = 'instavel';
+            await expectLater(pendente.conferir(), erro);
+            modo = 'ok';
+            await expectLater(pendente.conferir(exigirConfirmacao: true), erro);
+          }
+          expect(registro.existe, isTrue);
+          modo = 'ok';
+          await reler();
+          expect(registro.existe, isFalse);
+          expect(socket.sent.where((m) => m.containsKey('Mutation')), isEmpty);
+        },
+      );
     }
 
     for (final queda in [false, true]) {

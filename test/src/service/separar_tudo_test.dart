@@ -1,3 +1,8 @@
+import 'package:app_expedicao/src/repository/expedicao_separacao_item/edicao_carrinho_separacao_repository.dart';
+import 'package:app_expedicao/src/service/pendencia_lote_separacao.dart';
+
+import 'dart:io';
+
 import 'package:app_expedicao/src/service/separacao_remover_item_service.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
@@ -11,7 +16,14 @@ import 'package:get/get.dart';
 import '../app/app_socket_recovery_test.dart' show MemorySocket;
 import '../app/two_collectors_recovery_test.dart' show ServerFixture;
 
+class _SocketLocal extends AppSocketConfig {
+  _SocketLocal(MemorySocket socket) : super(socketFactory: (_, _) => socket);
+  @override
+  String get servidor => 'http://teste:1200';
+}
+
 void main() {
+  late Directory diretorio;
   TestWidgetsFlutterBinding.ensureInitialized();
   late MemorySocket socket;
   late AppSocketConfig config;
@@ -41,7 +53,9 @@ void main() {
     comandos = [];
     scans = [];
     socket = MemorySocket();
-    config = AppSocketConfig(socketFactory: (_, _) => socket);
+    diretorio = Directory.systemTemp.createTempSync('expedicao-lote-');
+    addTearDown(() => diretorio.delete(recursive: true));
+    config = _SocketLocal(socket);
     config.initSocket();
     Get.put(config);
     socket.onconnect('s', null);
@@ -187,6 +201,7 @@ void main() {
   Future<LoteSeparacao> prepararLote({bool f8 = false}) =>
       LoteSeparacao.preparar(
         alvo,
+        diretorio: diretorio,
         reconferir: f8,
         visiveis: scans
             .where((i) => i['ItemCarrinhoPercurso'] == '00001')
@@ -497,5 +512,217 @@ void main() {
       expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(1));
       if (modo != 'conflito') expect(config.recovery.blocksMutation, isTrue);
     });
+  }
+
+  test('Falha na grade após recibo do F7 conserva a confirmação até a revisão completa', () async {
+    total = 1;
+    var revisoes = 0;
+    final lote = await LoteSeparacao.preparar(
+      alvo,
+      diretorio: diretorio,
+      reconferir: false,
+      visiveis: const [],
+      atualizarTelas: () async {
+        throw AppError('Falha ao carregar a grade');
+      },
+      revisar: (lote, recebido) async {
+        expect(recebido, isTrue);
+        revisoes++;
+        return true;
+      },
+    );
+    await expectLater(lote.executar(), throwsA(isA<AppError>()));
+    final arquivo = PendenciaLoteSeparacao(
+      config,
+      1,
+      10,
+      1,
+      diretorio: diretorio,
+    ).arquivo;
+    expect(arquivo.loteConfirmado.existsSync(), isTrue);
+    config.recovery.register('grade', () async {});
+    var consultas = 0;
+    socket.respond = (body) {
+      expect(
+        socket.sent.last['event'],
+        's separacao.carrinho.separarTudo.recibo',
+      );
+      consultas++;
+      socket.reply(body, {
+        'Session': 's',
+        'Data': [
+          if (consultas > 1)
+            {
+              for (final e in body['Where']) e['key']: e['value'],
+              'ItensAdicionados': 1,
+            },
+        ],
+      });
+    };
+    await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+    expect(arquivo.temLote, isTrue);
+    await config.recovery.refresh();
+    expect(revisoes, 1);
+    expect(arquivo.temLote, isFalse);
+    expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(1));
+  });
+
+  for (final f8 in [false, true]) {
+    for (final resposta in [
+      'confirmado',
+      'vazio',
+      'tardio',
+      'divergente',
+      'confirmadoSemRecibo',
+    ]) {
+      test('Reinício F8=$f8, recibo $resposta, sem repetir comando', () async {
+        misto();
+        falha = resposta == 'confirmadoSemRecibo' ? 'ausente' : 'queda';
+        await expectLater(executar(f8: f8), throwsA(isA<AppError>()));
+        final comando = Map.of(comandos.single);
+        final total = (comando.remove('Itens') as List).length;
+        comando.remove('VersaoEdicao');
+        final nova = MemorySocket();
+        final retomada = _SocketLocal(nova)..initSocket();
+        addTearDown(retomada.onClose);
+        nova.onconnect('nova', null);
+        var autorizar = resposta != 'vazio';
+        final registro = PendenciaLoteSeparacao(
+          retomada,
+          1,
+          10,
+          1,
+          diretorio: diretorio,
+          revisar: (lote, recebido) async {
+            expect(lote.reconferir, f8);
+            expect(recebido, resposta != 'vazio');
+            return autorizar;
+          },
+        );
+        final arquivo = registro.arquivo;
+        final disco = arquivo.loteConfirmado.existsSync()
+            ? arquivo.loteConfirmado
+            : arquivo.lote;
+        expect(disco.readAsStringSync(), isNot(contains('SessionId')));
+        expect(disco.readAsStringSync(), isNot(contains('Itens')));
+        expect(
+          PendenciaLoteSeparacao(
+            retomada,
+            1,
+            10,
+            2,
+            diretorio: diretorio,
+          ).arquivo.temLote,
+          isFalse,
+        );
+        var consultas = 0;
+        var leituras = 0;
+        var modo = resposta;
+        nova.respond = (body) {
+          consultas++;
+          expect(
+            nova.sent.last['event'],
+            'nova separacao.carrinho.${f8 ? "reconferirTudo" : "separarTudo"}.recibo',
+          );
+          expect({
+            for (final e in body['Where']) e['key']: e['value'],
+          }, comando);
+          expect(body['Session'], 'nova');
+          nova.reply(body, {
+            'Session': 'nova',
+            'Data': [
+              if (modo != 'vazio' &&
+                  modo != 'confirmadoSemRecibo' &&
+                  !(modo == 'tardio' && consultas == 1))
+                {
+                  ...comando,
+                  'Operacao': comando['Operacao'].toUpperCase(),
+                  (f8 ? 'ItensRemovidos' : 'ItensAdicionados'): total,
+                  if (modo == 'divergente') 'CodUsuario': 2,
+                },
+            ],
+          });
+        };
+        retomada.recovery.register('grade', () async {
+          leituras++;
+        });
+        registro.agendar();
+        expect(retomada.recovery.blocksMutation, isTrue);
+        if (modo == 'divergente' || modo == 'confirmadoSemRecibo') {
+          await expectLater(
+            retomada.recovery.refresh(),
+            throwsA(isA<AppError>()),
+          );
+          expect(arquivo.temLote, isTrue);
+          modo = 'confirmado';
+        }
+        if (!autorizar) {
+          await expectLater(
+            retomada.recovery.refresh(),
+            throwsA(isA<AppError>()),
+          );
+          expect(arquivo.temLote, isTrue);
+          autorizar = true;
+        }
+        await retomada.recovery.refresh();
+        expect(arquivo.temLote, isFalse);
+        expect(leituras, greaterThanOrEqualTo(2));
+        expect(consultas, modo == 'tardio' ? 3 : greaterThanOrEqualTo(2));
+        await expectLater(
+          retomada.recovery.beforeMutation(),
+          throwsA(
+            isA<AppError>().having(
+              (e) => e.message,
+              'aviso',
+              contains(
+                modo == 'vazio' ? 'sem recibo' : 'confirmado pelo servidor',
+              ),
+            ),
+          ),
+        );
+        expect(retomada.recovery.blocksMutation, isFalse);
+        expect(nova.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+      });
+    }
+
+    test(
+      'Limite real do pacote F8=$f8 aceita 15 mil e bloqueia excesso antes do envio',
+      () {
+        final repo = EdicaoCarrinhoSeparacaoRepository(config, alvo);
+        final linha = <String, Object>{
+          'CodProduto': 23456,
+          'CodUnidadeMedida': 'UN',
+          'Quantidade': '1.0000',
+          if (f8) ...{
+            'Item': '00001',
+            'CodSeparador': 3,
+            'SessionId': 's' * 20,
+          },
+        };
+        OperacaoLote preparar(int n) => repo.prepararLote(
+          reconferir: f8,
+          usuario: 1,
+          versao: 'A' * 64,
+          itens: List.filled(n, linha),
+        );
+        expect(preparar(15000).total, 15000);
+        if (f8) {
+          linha['SessionId'] = 'ç' * 500;
+        } else {
+          linha['Quantidade'] = '99999999999999.9999';
+        }
+        expect(
+          () => preparar(f8 ? 8500 : 99999),
+          throwsA(
+            isA<AppError>().having(
+              (e) => e.message,
+              'limite',
+              contains('8 MiB'),
+            ),
+          ),
+        );
+        expect(socket.sent, isEmpty);
+      },
+    );
   }
 }
