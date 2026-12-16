@@ -11,7 +11,7 @@ Na revisão local posterior ao desktop 1.2.11+21, o [controle de percurso](../..
 - **F6 e Delete** atuam sobre a linha selecionada. A grade preserva empresa, documento, percurso, item do estágio e carrinho ao recarregar. Confira os identificadores na confirmação.
 - **F4** exige cadastro ativo e `LIBERADO`. O [F11 inicial](./recuperar-carrinho.md) abre e recupera em um único comando próprio.
 - **F6** exige o último estágio `SEPARADO` no percurso original aberto. O operador precisa ser o autor ou ter permissão de editar carrinho de outro usuário. O F6 não cria percurso.
-- **F12 do documento** lê o cabeçalho após solicitar o fechamento. O coletor só envia `SEPARADO` ao percurso se o cabeçalho confirmar essa situação. Se o servidor mantiver `SEPARANDO` ou tratar a falta, o coletor respeita o resultado.
+- **F12 do documento** usa [`separacao.finalizar`](./finalizacao-separacao.md). O servidor é responsável pelo fechamento do percurso e do cabeçalho.
 
 ### Contrato de abertura do desktop
 
@@ -21,6 +21,22 @@ O processo `SE` usa o número da separação inclusive em documentos de origem `
 2. Envie uma única linha em `Mutation` para `separacao.carrinho.abrir` com `CodEmpresa`, `CodSepararEstoque`, `CodCarrinho`, `CodCarrinhoPercurso`, `CodUsuario` e a versão intacta. Os códigos são inteiros positivos. Em `separacao.carrinho.reabrir`, acrescente `ItemCarrinhoPercurso` do estágio selecionado com cinco dígitos, diferente de zero.
 3. Confirme uma única linha em `Mutation` com empresa, separação, carrinho, percurso, item do estágio e `Situacao` igual a `SEPARANDO`. No F6, o item precisa coincidir com o original. Releia o estágio pela chave, confira autor, último uso, cadastro, documento e percurso. No F6, valide a passagem de `FN` para `SP` e a preservação de `QE` por item, produto e quantidade.
 4. Em recusa `[50090]` ou conflito `[50092]`, atualize a tela e confira a seleção. Uma perda de resposta ou um recibo incompatível deixa o resultado incerto e exige reconciliação. Não repita o comando automaticamente, não libere o cadastro e não complete por CRUD. O servidor precisa oferecer os novos canais. As outras sessões releem os dados após o [listen](./listen-situacao.md).
+
+### Conferência das leituras do F6
+
+O [serviço de reabertura](../../lib/src/service/carrinho_percurso_estagio_reabrir_service.dart) consulta todas as páginas de `separacao.item.select` pela empresa, separação, percurso e item do estágio. A [comparação das leituras](../../lib/src/service/separacao_reabrir_item_service.dart) inclui a chave do item, produto, unidade, quantidade decimal com quatro casas, separador, sessão, data e hora. É necessário ao menos um item ativo.
+
+| Antes | Depois | Efeito |
+| --- | --- | --- |
+| `FN` | `SP` | Físico disponível para edição |
+| `QE` | `QE` | Mantém a falta, inclusive se for a única leitura ativa |
+| `CA` | `CA` | Continua cancelado |
+
+O servidor faz a transição na mesma transação do cadastro e do estágio. O início e o autor permanecem, e os campos de finalização voltam a nulo. Nenhum total da separação deve mudar. Após a confirmação, o operador pode continuar as bipagens, salvar ou cancelar pelos comandos normais.
+
+Se a resposta se perder, a recuperação mantém em memória as leituras originais e consulta novamente o estágio. Sem recibo, aceita também a situação anterior `SEPARADO` se o fechamento e as leituras originais continuarem intactos. Com recibo, exige o estágio reaberto. Uma divergência bloqueia gravações. Após reiniciar o coletor, a entrada em uma separação em andamento confere o estado atual do servidor. A comparação com a foto anterior ao F6 só existe durante a execução do aplicativo.
+
+Em instalações antigas, um carrinho já reaberto pode estar `SEPARANDO` com leituras `FN`. A atualização não altera esses registros. Anote a empresa, a separação, o carrinho, o percurso e o estágio para verificação pelo suporte. Não repita o F6 nem altere os itens pelo CRUD.
 
 ## Antes de confirmar
 

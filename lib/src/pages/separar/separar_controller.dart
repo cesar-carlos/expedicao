@@ -170,6 +170,14 @@ class SepararController extends GetxController {
       }
       await _fillGridSepararItens();
       if (!isClosed) await _fillCarrinhoPercurso();
+      if (!isClosed && _expedicaoSituacao == 'SEPARANDO') {
+        // Uma reabertura legada com FN também deve ser detectada após reiniciar.
+        await CarrinhoRecoveryValidation.reloadAndValidate(
+          codEmpresa: _processoExecutavel.codEmpresa,
+          codDocumento: _processoExecutavel.codOrigem,
+          conferencia: false,
+        );
+      }
     } catch (error) {
       Get.find<AppSocketConfig>().recovery.invalidate();
       if (!isClosed) {

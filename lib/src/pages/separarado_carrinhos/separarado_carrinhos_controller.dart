@@ -22,7 +22,6 @@ import 'package:app_expedicao/src/model/expedicao_separacao_item_model.dart';
 import 'package:app_expedicao/src/service/recuperacao_operacao_carrinho.dart';
 import 'package:app_expedicao/src/app/app_helper.dart';
 import 'package:app_expedicao/src/repository/expedicao_separacao_item/salvar_carrinho_repository.dart';
-import 'package:app_expedicao/src/service/separacao_reabrir_item_service.dart';
 import 'package:app_expedicao/src/service/carrinho_percurso_estagio_services.dart';
 import 'package:app_expedicao/src/pages/common/message_dialog/message_dialog_view.dart';
 import 'package:app_expedicao/src/service/carrinho_percurso_estagio_reabrir_service.dart';
@@ -859,14 +858,10 @@ class SeparadoCarrinhosController extends GetxController {
         !AppHelper.sameGridItem(item.item, carrinhoPercursoEstagio.item)) {
       throw AppError('A seleção do carrinho mudou. Atualize o documento.');
     }
-    final itensSeparacaoCarrinho = await _itensNaoCanceladosDoCarrinho(item);
-
-    final foto = SeparacaoReabrirItemService(itensSeparacaoCarrinho);
     await CarrinhoPercursoEstagioReabrirService(
       carrinho: carrinhoEstagio.carrinho,
       carrinhoPercursoEstagio: carrinhoPercursoEstagio,
     ).execute();
-    foto.conferir(await _itensNaoCanceladosDoCarrinho(item));
     await _validarAberto(item, carrinhoPercursoEstagio.reabrir());
     _separadoCarrinhoGridController.updateGrid(item.reabrir());
     _separadoCarrinhoGridController.update();

@@ -1,3 +1,6 @@
+import 'package:app_expedicao/src/service/separacao_adicionar_item_service.dart';
+import 'package:app_expedicao/src/repository/expedicao_cancelamento/cancelamento_carrinho_separacao_repository.dart';
+import 'package:app_expedicao/src/model/expedicao_separacao_item_model.dart';
 import 'package:app_expedicao/src/service/separacao_reabrir_item_service.dart';
 import 'package:app_expedicao/src/repository/expedicao_separacao_item/salvar_carrinho_repository.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
@@ -67,6 +70,22 @@ void main() {
   final versao = 'AB12' * 16;
   late bool recusarEstagio;
   late bool encerrarNoF6;
+  Map<String, Object> leitura(String item, String estado, String qtd) => {
+    'CodEmpresa': 1,
+    'CodSepararEstoque': 71,
+    'CodCarrinhoPercurso': 31,
+    'ItemCarrinhoPercurso': '00001',
+    'Item': item,
+    'CodProduto': 5,
+    'CodUnidadeMedida': 'UN',
+    'Quantidade': qtd,
+    'Situacao': estado,
+    'SessionId': 'sessao',
+    'CodSeparador': 7,
+    'NomeSeparador': 'Teste',
+    'DataSeparacao': '2026-12-14',
+    'HoraSeparacao': '10:02:00',
+  };
   List<String> escritas() => socket.sent
       .where((b) => b.containsKey('Mutation'))
       .map((b) => (b['event'] as String).split(' ').last)
@@ -141,6 +160,11 @@ void main() {
       final rows = switch (event) {
         'separacao.carrinho.contexto' => [
           {'CodEmpresa': 1, 'CodCarrinho': 4, 'VersaoCarrinho': versao},
+        ],
+        'separacao.item.select' => [
+          leitura('00001', estagio == 'SEPARADO' ? 'FN' : 'SP', '7.0000'),
+          leitura('00002', 'QE', '3.0000'),
+          leitura('00003', 'CA', '1.0000'),
         ],
         'carrinho.percurso.select' => abertos,
         'separar.select' => [
@@ -487,23 +511,213 @@ void main() {
       );
     });
   }
-  test('F6 conserva QE e exige FN convertido em SP', () {
-    final qe = linha('4', 'QE', '3');
-    final foto = SeparacaoReabrirItemService([linha('3', 'FN', '7'), qe]);
-    foto.conferir([linha('3', 'SP', '7'), qe]);
+  final original = ExpedicaoCarrinhoPercursoEstagioModel.fromJson(etapa);
+  final fn = ExpedicaoSeparacaoItemModel.fromJson(
+    leitura('3', 'FN', '99999999999999.0001'),
+  );
+  final sp = fn.copyWith(situacao: 'SP');
+  final qe = ExpedicaoSeparacaoItemModel.fromJson(leitura('4', 'QE', '3'));
+  final ca = ExpedicaoSeparacaoItemModel.fromJson(leitura('5', 'CA', '1'));
+  final foto = SeparacaoReabrirItemService(original, [fn, qe, ca]);
+  test('F6 aceita conversão exata FN para SP e preserva QE e CA', () {
+    foto.conferir([ca, sp, qe]);
+    SeparacaoReabrirItemService(original, [qe, ca]).conferir([qe, ca]);
     expect(
-      () => foto.conferir([linha('3', 'FN', '7'), qe]),
+      () => SeparacaoReabrirItemService(original, [ca]),
       throwsA(isA<AppError>()),
     );
     expect(
-      () => foto.conferir([linha('3', 'SP', '7')]),
+      () => SeparacaoReabrirItemService(original, [sp]),
       throwsA(isA<AppError>()),
     );
-    expect(
-      () => foto.conferir([linha('3', 'SP', '7'), linha('4', 'QE', '3.0001')]),
-      throwsA(isA<AppError>()),
+    final outraQtd = ExpedicaoSeparacaoItemModel.fromJson(
+      leitura('3', 'SP', '99999999999999.0002'),
     );
+    for (final itens in [
+      [fn, qe, ca],
+      [sp, ca],
+      [sp, qe],
+      [sp, qe, ca, ca],
+      [outraQtd, qe, ca],
+      [sp, qe.copyWith(quantidade: 3.0001), ca],
+      [sp.copyWith(codSeparador: 9), qe, ca],
+      [sp.copyWith(codUnidadeMedida: 'CX'), qe, ca],
+      [sp, qe, ca.copyWith(sessionId: 'outra')],
+      [sp.copyWith(itemCarrinhoPercurso: '00002'), qe, ca],
+      [sp.copyWith(codSepararEstoque: 72), qe, ca],
+    ]) {
+      expect(() => foto.conferir(itens), throwsA(isA<AppError>()));
+    }
   });
+  test('F6 recusa sobra de fechamento ou início alterado', () {
+    final ativo = original.reabrir();
+    for (final invalido in [
+      ativo.copyWith(codUsuarioFinalizacao: 7),
+      ativo.copyWith(horaInicio: '11:00:00'),
+      ativo.copyWith(dataFinalizacao: DateTime(2026)),
+    ]) {
+      expect(() => foto.conferirEstagio(invalido), throwsA(isA<AppError>()));
+    }
+  });
+  test(
+    'F6 duplo clique e novo F12 usam apenas os comandos transacionais',
+    () async {
+      final operacao = reabrir();
+      await expectLater(reabrir(), throwsA(isA<AppError>()));
+      await operacao;
+      socket.respond = (body) => socket.reply(body, {
+        'Mutation': [
+          {...chave, 'Situacao': 'SEPARADO'},
+        ],
+      });
+      await salvar([linha('1', 'SP', '7'), linha('2', 'QE', '3')]);
+      expect(escritas(), [
+        'separacao.carrinho.reabrir',
+        'separacao.carrinho.salvar',
+      ]);
+    },
+  );
+  test('F6 com cancelamento sem CRUD complementar', () async {
+    final responder = socket.respond!;
+    socket.respond = (body) {
+      if (socket.sent.last['event'].endsWith(' separacao.item.select')) {
+        socket.reply(body, {
+          'Data': [
+            leitura('00001', estagio == 'SEPARADO' ? 'FN' : 'SP', '7.0000'),
+          ],
+        });
+      } else {
+        responder(body);
+      }
+    };
+    await reabrir();
+    socket.respond = (body) => socket.reply(body, {
+      'Mutation': [
+        {...chave, 'Situacao': 'CANCELADA'},
+      ],
+    });
+    await CancelamentoCarrinhoSeparacaoRepository().cancelar(
+      etapa: aberta,
+      usuario: 7,
+      faltas: [],
+    );
+    expect(escritas(), [
+      'separacao.carrinho.reabrir',
+      'separacao.carrinho.cancelar',
+    ]);
+  });
+  test('F6 com recibo e releitura incompleta exige conferir novamente o estágio aberto', () async {
+    config.recovery.register('grade', () async {});
+    final responder = socket.respond!;
+    socket.respond = (body) {
+      if (estagio == 'SEPARANDO' &&
+          socket.sent.last['event'].endsWith(' separacao.item.select')) {
+        socket.reply(body, {
+          'Data': [leitura('00001', 'SP', '7.0000')],
+        });
+      } else {
+        responder(body);
+      }
+    };
+    await expectLater(reabrir(), throwsA(isA<AppError>()));
+    await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+    socket.respond = responder;
+    await config.recovery.refresh();
+    expect(config.recovery.needsRefresh, isFalse);
+    expect(escritas(), ['separacao.carrinho.reabrir']);
+  });
+  test('F6 permite nova bipagem SP no estágio reaberto', () async {
+    await reabrir();
+    final nova = leitura('00004', 'SP', '1.0000');
+    socket.respond = (body) {
+      final evento = socket.sent.last['event'] as String;
+      if (evento.endsWith(' separacao.item.insert')) {
+        expect(body['Mutation'], containsPair('Situacao', 'SP'));
+        expect(body['Mutation'], containsPair('ItemCarrinhoPercurso', '00001'));
+        socket.reply(body, {
+          'Mutation': [nova],
+        });
+      } else {
+        expect(evento, endsWith(' separacao.item.consulta'));
+        socket.reply(body, {
+          'Data': [nova],
+        });
+      }
+    };
+    final lida = await SeparacaoAdicionarItemService(
+      percursoEstagioConsulta: aberta,
+    ).add(codProduto: 5, codUnidadeMedida: 'UN', quantidade: 1);
+    expect(lida?.situacao, 'SP');
+    expect(escritas(), ['separacao.carrinho.reabrir', 'separacao.item.insert']);
+  });
+
+  test(
+    'releitura remota impede estágio aberto com resíduos de fechamento',
+    () async {
+      socket.respond = (body) => socket.reply(body, {
+        'Data': [
+          {...etapa, 'Situacao': 'SEPARANDO', 'CodUsuarioFinalizacao': 7},
+        ],
+      });
+      await expectLater(
+        CarrinhoRecoveryValidation.reloadAndValidate(
+          codEmpresa: 1,
+          codDocumento: 71,
+          conferencia: false,
+        ),
+        throwsA(
+          isA<AppError>().having(
+            (e) => e.toString(),
+            'causa',
+            contains('dados de finalização'),
+          ),
+        ),
+      );
+      expect(escritas(), isEmpty);
+    },
+  );
+
+  for (final gravou in [true, false]) {
+    test(
+      'F6 sem resposta confere estágio e leituras, sem replay, commit=$gravou',
+      () async {
+        config.recovery.register('grade', () async {});
+        final responder = socket.respond!;
+        var divergente = gravou;
+        socket.respond = (body) {
+          if (body.containsKey('Mutation')) {
+            if (gravou) {
+              cadastro = 'EM SEPARACAO';
+              estagio = 'SEPARANDO';
+            }
+            socket.onclose('transport close');
+          } else if (divergente &&
+              estagio == 'SEPARANDO' &&
+              socket.sent.last['event'].endsWith(' separacao.item.select')) {
+            socket.reply(body, {
+              'Data': [leitura('00001', 'SP', '7.0000')],
+            });
+          } else {
+            responder(body);
+          }
+        };
+        await expectLater(reabrir(), throwsA(isA<AppError>()));
+        socket.onconnect('nova', null);
+        if (gravou) {
+          await expectLater(
+            config.recovery.refresh(),
+            throwsA(isA<AppError>()),
+          );
+          expect(config.recovery.blocksMutation, isTrue);
+          divergente = false;
+        }
+        await config.recovery.refresh();
+        expect(config.recovery.needsRefresh, isFalse);
+        await expectLater(reabrir(), throwsA(isA<AppError>()));
+        expect(escritas(), ['separacao.carrinho.reabrir']);
+      },
+    );
+  }
   final fisico = linha('3', 'SP', '7.0000');
   test('F12 envia um único conjunto completo e preserva FN e QE', () async {
     socket.respond = (body) => socket.reply(body, {

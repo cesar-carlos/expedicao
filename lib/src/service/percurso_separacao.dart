@@ -102,6 +102,7 @@ class PercursoSeparacao {
     required int usuario,
     ExpedicaoCarrinhoPercursoEstagioModel? original,
     void Function()? antesDeEnviar,
+    void Function()? aoConfirmar,
   }) async {
     await cabecalho();
     await exigirAberto(percurso);
@@ -118,6 +119,7 @@ class PercursoSeparacao {
       item: original?.item.padLeft(5, '0'),
       antesDeEnviar: antesDeEnviar,
     );
+    aoConfirmar?.call();
     return _relerDestino(carrinho, percurso, item, usuario, original);
   }
 

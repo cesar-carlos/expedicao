@@ -1,15 +1,15 @@
-import '../app/app_socket_config.dart';
-import 'percurso_separacao.dart';
-import '../app/app_error.dart';
-import '../model/processo_executavel_model.dart';
-
 import 'package:get/get.dart';
 
-import 'socket_mutation_action.dart';
+import '../app/app_error.dart';
+import '../app/app_socket_config.dart';
+import '../model/expedicao_carrinho_model.dart';
+import '../model/expedicao_carrinho_percurso_estagio_model.dart';
+import '../model/processo_executavel_model.dart';
 import 'carrinho_recovery_validation.dart';
-
-import 'package:app_expedicao/src/model/expedicao_carrinho_model.dart';
-import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_model.dart';
+import 'percurso_separacao.dart';
+import 'recuperacao_operacao_carrinho.dart';
+import 'separacao_reabrir_item_service.dart';
+import 'socket_mutation_action.dart';
 
 class CarrinhoPercursoEstagioReabrirService {
   final ExpedicaoCarrinhoPercursoEstagioModel carrinhoPercursoEstagio;
@@ -41,12 +41,44 @@ class CarrinhoPercursoEstagioReabrirService {
           carrinho.codCarrinho != etapa.codCarrinho) {
         throw AppError('O estágio selecionado não pertence à separação atual.');
       }
-      await contexto.abrirCarrinho(
-        socket: Get.find<AppSocketConfig>(),
-        carrinho: etapa.codCarrinho,
-        percurso: etapa.codCarrinhoPercurso,
-        usuario: processo.codUsuario,
-        original: etapa,
+      final socket = Get.find<AppSocketConfig>();
+      final sessao = socket.sessionId;
+      final foto = SeparacaoReabrirItemService(
+        etapa,
+        await RecuperacaoOperacaoCarrinho.consultarItens(etapa),
+      );
+      var confirmado = false;
+      await socket.recovery.monitorMutation(
+        () async {
+          final aberta = await contexto.abrirCarrinho(
+            socket: socket,
+            aoConfirmar: () => confirmado = true,
+            antesDeEnviar: () {
+              if (sessao == null || sessao != socket.sessionId) {
+                throw AppError(
+                  'Sessão alterada. Confira o carrinho antes de reabrir.',
+                );
+              }
+            },
+            carrinho: etapa.codCarrinho,
+            percurso: etapa.codCarrinhoPercurso,
+            usuario: processo.codUsuario,
+            original: etapa,
+          );
+          foto.conferirEstagio(aberta);
+          foto.conferir(
+            await RecuperacaoOperacaoCarrinho.consultarItens(etapa),
+          );
+        },
+        reconcile: () => foto.reconciliar(confirmado: confirmado),
+        onRejected: () async {
+          // O recibo chegou, mas uma das releituras posteriores falhou.
+          if (confirmado) {
+            socket.recovery.requireCheck(
+              () => foto.reconciliar(confirmado: true),
+            );
+          }
+        },
       );
     });
   }

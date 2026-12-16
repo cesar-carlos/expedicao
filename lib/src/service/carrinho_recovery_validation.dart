@@ -82,6 +82,19 @@ class CarrinhoRecoveryValidation {
           .equals('CodOrigem', codDocumento)
           .allRows(orderField: 'CodCarrinhoPercurso', thenBy: ['Item']),
     );
+    if (!conferencia) {
+      for (final stage in stages) {
+        if (stage.situacao == 'SEPARANDO' &&
+            (stage.dataFinalizacao != null ||
+                stage.horaFinalizacao != null ||
+                stage.codUsuarioFinalizacao != null ||
+                stage.nomeUsuarioFinalizacao != null)) {
+          throw AppError(
+            '[50092] Carrinho ${stage.codCarrinho} aberto com dados de finalização. Confira a reabertura no servidor.',
+          );
+        }
+      }
+    }
     final query = QueryBuilder()
         .equals('CodEmpresa', codEmpresa)
         .equals(conferencia ? 'CodConferir' : 'CodSepararEstoque', codDocumento)
@@ -549,6 +562,15 @@ class CarrinhoRecoveryValidation {
           [];
       final active = states.where((state) => state != 'CA').toList();
       final opened = _isOpen(stage.situacao);
+      if (!conferencia &&
+          stage.situacao == 'SEPARANDO' &&
+          active.contains('FN')) {
+        throw AppError(
+          'O carrinho está aberto com leituras ainda finalizadas (FN). '
+          'Percurso ${stage.percurso}, estágio ${stage.item}. '
+          'Gravações bloqueadas. Não repita o F6. Solicite a verificação da reabertura no servidor.',
+        );
+      }
       final inconsistent =
           (stage.situacao == 'CANCELADA' && active.isNotEmpty) ||
           (opened && active.contains('FN')) ||
