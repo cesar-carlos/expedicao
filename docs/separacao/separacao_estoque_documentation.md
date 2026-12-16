@@ -23,9 +23,15 @@ Nos dois fluxos, a coluna **Situação** indica o que fazer com as unidades rest
 | Retirar integralmente | Zero | Maior que zero | O produto saiu do pedido e sobram 6 unidades. |
 | Sem ajuste | Zero | Zero | As unidades já estão contabilizadas no carrinho. |
 
-**Após a confirmação do servidor**, confira a grade **Recuperação confirmada**. A coluna **Recuperado** mostra o que entrou no sistema. Retire fisicamente apenas as sobras de **Retirar** que ainda estiverem no carrinho. Escolha **Conferi e retirei as sobras** ou, se não houver sobras, **Conferi os produtos**. Também é possível confirmar com F12. **Revisar depois** ou Esc mantém a pendência. Para retomá-la, pressione F11 antes de iniciar outra operação.
+**Após a confirmação do servidor**, confira a etiqueta e a grade **Recuperação confirmada**. **Recuperado** mostra o que entrou na separação. **Sobra** mostra o excedente previsto. **Retirado** mostra o total já registrado. **Pendente** indica a diferença.
 
-**Se a conexão cair**, reabra a separação de destino com o mesmo operador. A estação original pode resolver uma tentativa sem resposta. Recuperações já gravadas e ainda sem revisão também aparecem em outra estação do mesmo servidor. Confira a etiqueta, o percurso e o estágio. Se o carrinho mudou, a coluna **Sobra** é histórica. Verifique o conteúdo atual e evite repetir retiradas. Se a recuperação não foi aplicada, não retire produtos por essa tentativa. Consulte o [diagnóstico de recusas e resposta perdida](../contratos/recuperar-carrinho.md#falha-e-revisão).
+1. Confira o conteúdo físico antes de retirar qualquer produto. Na linha da sobra, escolha **Registrar** e informe o **total já retirado**, incluindo o que registrou antes.
+2. Se a sobra era de 4 unidades e você retirou 2, registre 2. Quando retirar as outras 2, informe 4. O sistema aceita até quatro casas decimais.
+3. Confira o retorno de cada registro. Quando todas as retiradas estiverem concluídas, use **Conferi e retirei as sobras** ou F12. Sem sobras, use **Conferi os produtos**. **Revisar depois** ou Esc libera a estação e conserva a pendência. Retome com F11.
+
+**Se a conexão cair**, reabra a separação de destino com o mesmo operador. A estação original pode resolver uma tentativa sem resposta. Recuperações já gravadas e ainda sem revisão também aparecem em outra estação do mesmo servidor. Confira a etiqueta, o percurso e o estágio. Aguarde a liberação da outra estação ou o vencimento da reserva de até dois minutos. Uma retirada física que você não chegou a registrar pode faltar no total. Conte os produtos antes de continuar. Se o carrinho mudou, a coluna **Sobra** é histórica. Verifique o conteúdo atual e evite repetir retiradas. Se a recuperação não foi aplicada, não retire produtos por essa tentativa. Consulte o [diagnóstico de recusas e resposta perdida](../contratos/recuperar-carrinho.md#falha-e-revisão).
+
+**Supervisão F11** permite que um supervisor autorizado escolha uma revisão pendente da separação. Se houver sobras e o histórico mudou, confira fisicamente o carrinho antes de confirmar. Não use o plano antigo para repetir retiradas.
 
 ## Reabrir ou cancelar um carrinho
 

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show mapEquals;
 
+import '../../model/retirada_recuperacao.dart';
 import '../../app/app_error.dart';
 import '../../app/app_socket_config.dart';
 import 'recuperacao_carrinho_repository.dart';
@@ -10,11 +11,58 @@ Never _invalida() => throw AppError(
   '[50092] A revisão do F11 diverge da recuperação confirmada. Confira o histórico do carrinho.',
 );
 
+String _versao(Object? valor) =>
+    valor is String && RegExp(r'^[A-F0-9]{64}$').hasMatch(valor)
+    ? valor
+    : _invalida();
+
+Map<ItemRecuperacao, String> _retiradas(
+  PlanoRecuperacao plano,
+  dynamic linhas,
+) {
+  final sobras = {
+    for (final item in plano.keys)
+      if (item.retirar != '0.0000') (item.produto, item.unidade): item,
+  };
+  if (linhas is! List || linhas.length != sobras.length) _invalida();
+  final resultado = <ItemRecuperacao, String>{};
+  for (final linha in linhas) {
+    if (linha is! Map ||
+        linha.length != 3 ||
+        linha['CodProduto'] is! int ||
+        linha['CodUnidadeMedida'] is! String) {
+      _invalida();
+    }
+    final item = sobras.remove((
+      linha['CodProduto'],
+      linha['CodUnidadeMedida'],
+    ));
+    final total = linha['QuantidadeRetirada'];
+    if (item == null ||
+        total is! String ||
+        RetiradaRecuperacao.ler(item.retirar, total) == null) {
+      _invalida();
+    }
+    resultado[item] = total;
+  }
+  return Map.unmodifiable(resultado);
+}
+
 class RevisaoRecuperacao {
   final TentativaRecuperacao tentativa;
   final DestinoRecuperado? destino;
   final PlanoRecuperacao itens;
   final bool revisada, alterada;
+  final String versao;
+  final bool emUso, minhaSessao;
+  final Map<ItemRecuperacao, String> retiradas;
+  bool get completa =>
+      alterada || retiradas.entries.every((e) => e.key.retirar == e.value);
+  RetiradaRecuperacao? progresso(ItemRecuperacao item) {
+    final total = retiradas[item];
+    return total == null ? null : RetiradaRecuperacao.ler(item.retirar, total);
+  }
+
   String get operacao => (tentativa.chave['Operacao'] as String).toLowerCase();
 
   RevisaoRecuperacao._(
@@ -23,13 +71,27 @@ class RevisaoRecuperacao {
     this.itens,
     this.revisada,
     this.alterada,
+    this.versao,
+    this.emUso,
+    this.minhaSessao,
+    this.retiradas,
   );
 
   // Decisão negativa ou operação antiga sem plano auditado.
   RevisaoRecuperacao.semPlano(
     TentativaRecuperacao tentativa,
     DestinoRecuperado? destino,
-  ) : this._(tentativa, destino, const {}, false, true);
+  ) : this._(
+        tentativa,
+        destino,
+        const {},
+        false,
+        true,
+        '',
+        false,
+        false,
+        const {},
+      );
 
   void conferir(PlanoRecuperacao plano, {required bool comIdentidade}) {
     if (comIdentidade
@@ -48,8 +110,11 @@ class RevisaoRecuperacaoRepository {
     this.socket,
     this.empresa,
     this.documento,
-    this.usuario,
-  );
+    this.usuario, {
+    this.supervisao = false,
+  });
+
+  final bool supervisao;
 
   Map<String, Object> _chave(String? operacao) => {
     'CodEmpresa': empresa,
@@ -67,6 +132,7 @@ class RevisaoRecuperacaoRepository {
       eventSuffix: '$_evento.revisao',
       payload: {
         'Where': [
+          if (supervisao) {'key': 'Supervisao', 'value': 'S'},
           for (final e in _chave(
             tentativa?.chave['Operacao'] as String?,
           ).entries)
@@ -86,7 +152,11 @@ class RevisaoRecuperacaoRepository {
     final lista = <RevisaoRecuperacao>[];
     for (final linha in dados) {
       if (linha is! Map ||
-          linha.length != 4 ||
+          linha.length != 8 ||
+          linha['EmUso'] is! bool ||
+          linha['MinhaSessao'] is! bool ||
+          (linha['MinhaSessao'] == true && linha['EmUso'] != true) ||
+          (linha['EmUso'] == true && linha['Revisada'] == true) ||
           linha['Revisada'] is! bool ||
           linha['Alterada'] is! bool ||
           (tentativa == null && linha['Revisada'] == true)) {
@@ -116,6 +186,10 @@ class RevisaoRecuperacaoRepository {
         itens,
         linha['Revisada'],
         linha['Alterada'],
+        _versao(linha['VersaoRevisao']),
+        linha['EmUso'],
+        linha['MinhaSessao'],
+        _retiradas(itens, linha['Retiradas']),
       );
       if (total != id.total ||
           !vistos.add(revisao.operacao) ||
@@ -142,7 +216,35 @@ class RevisaoRecuperacaoRepository {
     return dados.single;
   }
 
+  Future<RevisaoRecuperacao> reservar(RevisaoRecuperacao revisao) =>
+      _alterar('reservar', revisao);
+  Future<void> liberar(RevisaoRecuperacao revisao) async {
+    await _alterar('liberar', revisao);
+  }
+
+  Future<RevisaoRecuperacao> progresso(
+    RevisaoRecuperacao revisao,
+    ItemRecuperacao item,
+    String total,
+  ) {
+    if (revisao.alterada ||
+        revisao.progresso(item)?.normalizarTotal(total) != total) {
+      _invalida();
+    }
+    return _alterar('progresso', revisao, item: item, total: total);
+  }
+
   Future<void> registrarCiencia(RevisaoRecuperacao revisao) async {
+    if (!revisao.completa) _invalida();
+    await _alterar('revisar', revisao);
+  }
+
+  Future<RevisaoRecuperacao> _alterar(
+    String acao,
+    RevisaoRecuperacao revisao, {
+    ItemRecuperacao? item,
+    String? total,
+  }) async {
     final chave = _chave(revisao.operacao);
     if (revisao.itens.isEmpty ||
         revisao.revisada ||
@@ -150,17 +252,33 @@ class RevisaoRecuperacaoRepository {
             .every((e) => revisao.tentativa.chave[e.key] == e.value)) {
       _invalida();
     }
+    if (revisao.emUso && !revisao.minhaSessao) {
+      throw AppError(
+        'A revisão deste carrinho está aberta em outra estação. Aguarde a liberação antes de retirar produtos.',
+      );
+    }
+    if (acao != 'reservar' && !revisao.minhaSessao) _invalida();
     final sessao = socket.sessionId;
     final servidor = socket.servidor;
+    if (sessao == null) _invalida();
     final resposta = await socket.request(
-      eventSuffix: '$_evento.revisar',
+      eventSuffix: '$_evento.$acao',
       payload: {
-        'Mutation': [chave],
+        'Mutation': [
+          {
+            ...chave,
+            'VersaoRevisao': _versao(revisao.versao),
+            if (item != null) ...{
+              'CodProduto': item.produto,
+              'CodUnidadeMedida': item.unidade,
+              'QuantidadeRetirada': total,
+            },
+          },
+        ],
       },
     );
     final dados = resposta['Mutation'];
-    if (sessao == null ||
-        sessao != socket.sessionId ||
+    if (sessao != socket.sessionId ||
         servidor != socket.servidor ||
         dados is! List ||
         dados.length != 1 ||
@@ -169,12 +287,31 @@ class RevisaoRecuperacaoRepository {
     }
     final linha = dados.single as Map;
     if (linha.length != 5 ||
-        linha['Revisada'] != true ||
         linha['Operacao'] is! String ||
         linha['Operacao'].toLowerCase() != revisao.operacao ||
         !_chave(null).entries
             .every((e) => linha[e.key] is int && linha[e.key] == e.value)) {
       _invalida();
     }
+    if (acao == 'revisar') {
+      if (linha['Revisada'] != true) _invalida();
+      return revisao;
+    }
+    final versao = _versao(linha['VersaoRevisao']);
+    if (versao == revisao.versao) _invalida();
+    final reservada = acao != 'liberar';
+    return RevisaoRecuperacao._(
+      revisao.tentativa,
+      revisao.destino,
+      revisao.itens,
+      false,
+      revisao.alterada,
+      versao,
+      reservada,
+      reservada,
+      item == null
+          ? revisao.retiradas
+          : Map.unmodifiable({...revisao.retiradas, item: total!}),
+    );
   }
 }

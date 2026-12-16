@@ -97,6 +97,15 @@ class SepararPage extends StatelessWidget {
                       ),
 
                       ButtonHeadForm(
+                        title: 'Supervisão F11',
+                        onPressed: controller.supervisionarRecuperacoes,
+                        icon: const Icon(
+                          BootstrapIcons.clipboard_check,
+                          color: Colors.white,
+                          size: 33,
+                        ),
+                      ),
+                      ButtonHeadForm(
                         title: 'Configuração',
                         onPressed: controller.configuracao,
                         icon: const Icon(

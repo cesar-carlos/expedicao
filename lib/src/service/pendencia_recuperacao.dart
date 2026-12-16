@@ -8,8 +8,11 @@ import '../repository/expedicao_carrinho_percurso/carrinho_percurso_estagio_repo
 import '../repository/expedicao_carrinho_percurso/recuperacao_carrinho_repository.dart';
 import '../repository/expedicao_carrinho_percurso/revisao_recuperacao_repository.dart';
 import 'pendencia_carrinho.dart';
+import 'sessao_revisao_recuperacao.dart';
 
-typedef RevisarRecuperacao = Future<bool> Function(RevisaoRecuperacao revisao);
+typedef RevisarRecuperacao = Future<bool> Function(
+  SessaoRevisaoRecuperacao sessao,
+);
 
 class PendenciaRecuperacao {
   final AppSocketConfig socket;
@@ -108,41 +111,58 @@ class PendenciaRecuperacao {
     'Revisão do F11 pendente. Confira o carrinho antes de continuar.',
   );
 
-  Future<bool> _revisar(RevisaoRecuperacao resultado) async {
+  Future<void> supervisionar(
+    Future<RevisaoRecuperacao?> Function(List<RevisaoRecuperacao>) escolher,
+  ) async {
+    final repo = RevisaoRecuperacaoRepository(
+      socket,
+      empresa,
+      documento,
+      usuario,
+      supervisao: true,
+    );
+    final sessao = socket.sessionId;
+    final revisao = socket.recovery.revision;
+    final lista = await repo.pendentes();
+    if (lista.isEmpty) {
+      throw AppError('Não há revisões pendentes nesta separação.');
+    }
+    final escolha = await escolher(lista);
+    if (escolha == null) return;
+    await arquivo.exclusivo(() async {
+      if (arquivo.temRecuperacao ||
+          arquivo.temCarrinho ||
+          arquivo.temLote ||
+          sessao == null ||
+          socket.sessionId != sessao ||
+          socket.recovery.revision != revisao ||
+          socket.servidor != servidor) {
+        throw AppError('Atualize a separação antes de assumir a revisão.');
+      }
+      final atual = await repo.consultar(escolha.tentativa, escolha.destino!);
+      atual.conferir(escolha.itens, comIdentidade: true);
+      if (atual.revisada) throw AppError('Esta revisão já foi concluída.');
+      await _revisar(atual, repositorio: repo);
+    });
+  }
+
+  Future<bool> _revisar(
+    RevisaoRecuperacao resultado, {
+    RevisaoRecuperacaoRepository? repositorio,
+  }) async {
     if (!_corresponde(resultado.tentativa)) {
       throw AppError('Confira o operador e a separação do F11.');
     }
     if (resultado.revisada) return true;
-    final sessao = socket.sessionId;
-    final revisao = socket.recovery.revision;
-    void validar() {
-      if (sessao == null ||
-          sessao != socket.sessionId ||
-          socket.servidor != servidor ||
-          revisao != socket.recovery.revision) {
-        throw AppError(
-          'Os dados mudaram durante a revisão do F11. Confira o carrinho novamente.',
-        );
-      }
-    }
-
-    if (!await revisar(resultado)) return false;
-    validar();
-    if (resultado.itens.isEmpty) return true;
-    final atual = await _historico.consultar(
-      resultado.tentativa,
-      resultado.destino!,
+    final sessao = SessaoRevisaoRecuperacao(
+      repositorio ?? _historico,
+      resultado,
     );
-    atual.conferir(resultado.itens, comIdentidade: true);
-    validar();
-    if (atual.alterada != resultado.alterada) {
-      throw AppError(
-        'O carrinho mudou durante a revisão. Confira o histórico antes de continuar.',
-      );
+    try {
+      return await sessao.executar(revisar);
+    } finally {
+      sessao.dispose();
     }
-    if (!atual.revisada) await _historico.registrarCiencia(atual);
-    validar();
-    return true;
   }
 
   Future<bool> executar(

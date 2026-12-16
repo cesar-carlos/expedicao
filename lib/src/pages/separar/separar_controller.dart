@@ -1,3 +1,4 @@
+import 'supervisao_recuperacao_dialog.dart';
 import 'previa_recuperacao_dialog.dart';
 import 'revisao_recuperacao_dialog.dart';
 import '../../service/pendencia_recuperacao.dart';
@@ -606,6 +607,38 @@ class SepararController extends GetxController {
 
   Future<void> btnExcluirCarrinho() async {
     await _separarCarrinhosController.removeCartFromShortcut();
+  }
+
+  Future<void> supervisionarRecuperacoes() async {
+    if (_abrindoCarrinho ||
+        _finalizando ||
+        _separarCarrinhosController.processando) {
+      return;
+    }
+    _abrindoCarrinho = true;
+    try {
+      if (await RevisaoRecuperacaoDialog.tratarPendencia() || isClosed) return;
+      final pendencias = PendenciaRecuperacao(
+        Get.find<AppSocketConfig>(),
+        _contexto.empresa,
+        _contexto.documento,
+        _processoExecutavel.codUsuario,
+        diretorio: diretorioPendencias,
+        revisar: RevisaoRecuperacaoDialog.mostrar,
+      );
+      await runSocketMutation(
+        () => pendencias.supervisionar((lista) async {
+          if (isClosed) return null;
+          return SupervisaoRecuperacaoDialog.escolher(lista);
+        }),
+      );
+    } catch (erro) {
+      if (!isClosed) {
+        await MessageDialogView.showError(context: Get.context!, error: erro);
+      }
+    } finally {
+      _abrindoCarrinho = false;
+    }
   }
 
   Future<void> recuperarCarrinho() async {

@@ -2,7 +2,7 @@
 
 Aplicativo Flutter para Windows usado na separação e na conferência de estoque por carrinho. O coletor consulta documentos, registra bipagens e acompanha mudanças de situação via Socket.IO. A configuração da API usa `GET /health` para testar a conexão.
 
-**Esta revisão exige a V000031 na base atendida e o servidor com prévia, resolução e revisão do F11.** Para distribuir, pause a operação, atualize o servidor e depois os dois coletores. Siga o [roteiro de validação no Windows](./docs/validacao-windows.md) antes de liberar a separação.
+**Esta revisão exige a V000032 na base atendida e o servidor com reserva e progresso por produto nos dois fluxos do F11.** Para distribuir, pause a operação, atualize o servidor e depois os dois coletores. Siga o [roteiro de validação no Windows](./docs/validacao-windows.md) antes de liberar a separação.
 
 Para recuperar um carrinho cancelado, use [F11 na tela de separação](./docs/separacao/separacao_estoque_documentation.md#recuperar-carrinho-ou-itens-pelo-f11). A origem pode ser da própria separação ou de outra integralmente cancelada. Confira os itens a recuperar e os excedentes na prévia. Em `AGUARDANDO`, a confirmação inicia a separação e recupera os itens com saldo na mesma operação. Após a confirmação do servidor, confira as sobras e registre a revisão. Para editar um carrinho salvo, use F6.
 

@@ -1,3 +1,9 @@
+import 'package:app_expedicao/src/pages/separar/supervisao_recuperacao_dialog.dart';
+import 'package:app_expedicao/src/app/app_error.dart';
+import 'package:app_expedicao/src/service/sessao_revisao_recuperacao.dart';
+
+import '../../service/reserva_f11_fake.dart';
+
 import 'package:app_expedicao/src/pages/separar/revisao_recuperacao_dialog.dart';
 import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/revisao_recuperacao_repository.dart';
 import 'package:app_expedicao/src/pages/separacao/grid_separacao/separacao_carrinho_grid_controller.dart';
@@ -89,6 +95,7 @@ class _TelaSeparacao extends GetxController implements SepararController {
 }
 
 class _Revisao {
+  final reserva = ReservaF11Fake();
   Map? recibo;
   List<Map<String, dynamic>> itens = [];
   bool revisada = false;
@@ -106,16 +113,22 @@ class _Revisao {
               'Itens': itens,
               'Revisada': revisada,
               'Alterada': false,
+              ...reserva.campos(itens, socket.id, revisada),
             },
         ],
       });
       return true;
     }
+    if (reserva.responder(socket, body, evento)) return true;
     if (evento.endsWith('.revisar')) {
       revisada = true;
       socket.reply(body, {
         'Mutation': [
-          {...body['Mutation'].single as Map, 'Revisada': true},
+          {
+            ...(Map.of(body['Mutation'].single as Map)
+              ..remove('VersaoRevisao')),
+            'Revisada': true,
+          },
         ],
       });
       return true;
@@ -129,7 +142,8 @@ class _Revisao {
     required bool interno,
   }) async {
     final botao = find.text('Conferi e retirei as sobras');
-    for (var i = 0; i < 180 && botao.evaluate().isEmpty; i++) {
+    final registrar = find.text('Registrar');
+    for (var i = 0; i < 180 && registrar.evaluate().isEmpty; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 5)),
       );
@@ -138,19 +152,54 @@ class _Revisao {
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.textContaining('Recuperação confirmada'), findsOneWidget);
     expect(find.text('Recuperado'), findsOneWidget);
-    expect(find.text('Retirar'), findsOneWidget);
+    expect(find.text('Pendente'), findsOneWidget);
+    expect(find.text('Retirado'), findsOneWidget);
     expect(
       find
           .text(interno ? 'Recuperado parcialmente' : 'Sobra integral')
           .hitTestable(),
       findsOneWidget,
     );
-    expect(find.text(interno ? '2' : '1,25'), findsOneWidget);
+    expect(find.text(interno ? '2' : '1,25'), findsWidgets);
     await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump(const Duration(milliseconds: 300));
+    expect(botao, findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f12);
+    expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(2));
+    await tester.pump(const Duration(seconds: 41));
+    expect(
+      socket.sent.where((e) => e['event'].endsWith('.reservar')),
+      hasLength(2),
+    );
+    await tester.tap(registrar);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 360));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).last, '100');
+    await tester.sendKeyEvent(LogicalKeyboardKey.f12);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 360));
+    await tester.pump();
+    expect(find.textContaining('Informe mais de'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, '1');
+    await tester.tap(find.text('Registrar total'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 360));
+    await tester.pump();
+    expect(botao, findsNothing);
+    expect(find.text(interno ? '1' : '0,25'), findsWidgets);
+    await tester.tap(registrar);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 360));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).last, interno ? '2' : '1,25');
+    await tester.sendKeyEvent(LogicalKeyboardKey.f12);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 360));
+    await tester.pump();
+    expect(find.text('Concluída'), findsOneWidget);
     expect(botao.hitTestable(), findsOneWidget);
-    expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(1));
     if (interno) {
       await tester.sendKeyEvent(LogicalKeyboardKey.f12);
     } else {
@@ -165,8 +214,105 @@ void main() {
   tearDown(() => Get.reset());
 
   testWidgets(
+    'supervisor escolhe somente a revisão disponível e a queda interrompe a retirada',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 720));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      Get.testMode = true;
+      final socket = MemorySocket();
+      final config = _Local(socket)..initSocket();
+      Get.put<AppSocketConfig>(config);
+      Get.put(AppEventState());
+      Get.put(
+        ProcessoExecutavelModel.empty().copyWith(
+          codUsuario: 7,
+          codEmpresa: 1,
+          codOrigem: 71,
+          origem: 'SE',
+        ),
+      );
+      Get.put<SepararGridController>(_Itens());
+      socket.onconnect('supervisor', null);
+      await tester.pumpWidget(
+        GetMaterialApp(
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: const Scaffold(body: Text('Separação')),
+        ),
+      );
+      final apoio = _Revisao()
+        ..recibo = {
+          'CodEmpresa': 1,
+          'CodSepararEstoque': 71,
+          'CodCarrinho': 4,
+          'CodCarrinhoPercurso': 31,
+          'ItemCarrinhoPercurso': '00001',
+          'CodSepararEstoqueOrigem': 70,
+          'CodCarrinhoPercursoOrigem': 30,
+          'ItemCarrinhoPercursoOrigem': '00009',
+          'Operacao': '02e0fb08-69b7-4886-a08a-4ff5f52edac3',
+          'Situacao': 'SEPARANDO',
+          'ItensRecuperados': 1,
+        }
+        ..itens = [
+          for (int i = 1; i <= 500; i++)
+            {
+              'CodProduto': i,
+              'CodUnidadeMedida': 'UN',
+              'Item': i == 1 ? '00001' : null,
+              'QuantidadeRecuperar': i == 1 ? '2.0000' : '0.0000',
+              'QuantidadeRetirar': '4.0000',
+            },
+        ];
+      socket.respond = (body) =>
+          apoio.responder(socket, body, socket.sent.last['event']);
+      final repo = RevisaoRecuperacaoRepository(
+        config,
+        1,
+        71,
+        7,
+        supervisao: true,
+      );
+      apoio.reserva.dona = 'outra';
+      final ocupada = (await repo.pendentes()).single;
+      apoio.reserva.dona = null;
+      final livre = (await repo.pendentes()).single;
+      final escolha = SupervisaoRecuperacaoDialog.escolher([ocupada, livre]);
+      await tester.pumpAndSettle();
+      expect(find.text('Em outra estação'), findsOneWidget);
+      await tester.tap(find.text('Revisar'));
+      await tester.pumpAndSettle();
+      expect(await escolha, same(livre));
+      final sessao = SessaoRevisaoRecuperacao(repo, livre);
+      addTearDown(sessao.dispose);
+      final terminou = expectLater(
+        sessao.executar(RevisaoRecuperacaoDialog.mostrar),
+        throwsA(isA<AppError>()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Supervisão · Carrinho'), findsOneWidget);
+      await tester.tap(find.text('Registrar').hitTestable().first);
+      await tester.pumpAndSettle();
+      expect(find.text('Registrar total'), findsOneWidget);
+      socket.onclose('transport close');
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('Registrar total'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Fechar'), findsOneWidget);
+      expect(find.text('Registrar'), findsNothing);
+      await tester.tap(find.text('Fechar'));
+      await tester.pumpAndSettle();
+      await terminou;
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(1));
+    },
+  );
+
+  testWidgets(
     'revisão do F11 distingue histórico, ausência de sobras e adiamento',
     (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 720));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       Get.testMode = true;
       final socket = MemorySocket();
       final config = _Local(socket)..initSocket();
@@ -194,6 +340,17 @@ void main() {
           {
             'Revisada': false,
             'Alterada': alterada,
+            'VersaoRevisao': 'F' * 64,
+            'EmUso': true,
+            'MinhaSessao': true,
+            'Retiradas': [
+              if (alterada)
+                {
+                  'CodProduto': 5,
+                  'CodUnidadeMedida': 'UN',
+                  'QuantidadeRetirada': '0.0000',
+                },
+            ],
             'Recibo': {
               'CodEmpresa': 1,
               'CodSepararEstoque': 71,
@@ -220,14 +377,20 @@ void main() {
         ],
       });
       final repositorio = RevisaoRecuperacaoRepository(config, 1, 71, 7);
-      Future<bool> mostrar() async => RevisaoRecuperacaoDialog.mostrar(
-        (await repositorio.pendentes()).single,
-      );
+      Future<bool> mostrar() async {
+        final sessao = SessaoRevisaoRecuperacao(
+          repositorio,
+          (await repositorio.pendentes()).single,
+        );
+        addTearDown(sessao.dispose);
+        return RevisaoRecuperacaoDialog.mostrar(sessao);
+      }
+
       final adiar = mostrar();
       await tester.pumpAndSettle();
       expect(find.text('Sobra'), findsOneWidget);
       expect(find.text('Retirar'), findsNothing);
-      expect(find.text('Conferi o histórico'), findsOneWidget);
+      expect(find.text('Conferi o carrinho e o histórico'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(await adiar, isFalse);
@@ -245,6 +408,8 @@ void main() {
   testWidgets(
     'F11 em AGUARDANDO permite desistir, inicia uma vez e abre o destino confirmado',
     (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 720));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       Get.testMode = true;
       final socket = MemorySocket();
       final config = _Local(socket)..initSocket();
@@ -461,7 +626,7 @@ void main() {
       expect(find.byType(Dialog), findsNothing);
       await recuperar;
       expect(revisao.revisada, isTrue);
-      expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(2));
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(6));
       final pedido = socket.sent.where((e) => e.containsKey('Mutation')).first;
       expect(
         pedido['Mutation'].single.containsKey('CodCarrinhoPercurso'),
@@ -480,6 +645,8 @@ void main() {
   testWidgets(
     'F11 interno rola 500 produtos com cabeçalho e botões fixos, F12 confirma e sem saldo apenas fecha',
     (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 720));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       Get.testMode = true;
       final socket = MemorySocket();
       final config = _Local(socket)..initSocket();
@@ -597,6 +764,8 @@ void main() {
   testWidgets(
     'F11 na edição recupera de SE anterior no estágio aberto e atualiza ambas as grades',
     (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 720));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       Get.testMode = true;
       final pasta = Directory.systemTemp.createTempSync('f11-edicao-');
       addTearDown(() => pasta.deleteSync(recursive: true));
@@ -768,7 +937,7 @@ void main() {
       expect(grade.itens, hasLength(2));
       expect(tela.recargas, 1);
       expect(revisao.revisada, isTrue);
-      expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(2));
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(6));
       final m = socket.sent
           .where((e) => e.containsKey('Mutation'))
           .first['Mutation']

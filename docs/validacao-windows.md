@@ -2,7 +2,7 @@
 
 ## Preparar o ambiente
 
-Use um ambiente de homologação com servidor e coletores atualizados, V000031 aplicada e compatibilidade SQL 130 ou superior. Confirme os canais de [edição e processamento dos lotes](./contratos/consultas.md#expedição--separar). Identifique a empresa e a base atendida antes de testar gravações.
+Use um ambiente de homologação com servidor e coletores atualizados, V000032 aplicada e compatibilidade SQL 130 ou superior. Confirme os canais de [edição e processamento dos lotes](./contratos/consultas.md#expedição--separar). Identifique a empresa e a base atendida antes de testar gravações.
 
 Para o [F12 do carrinho](./contratos/salvamento-carrinho.md), dispute o salvamento com outra sessão, cancelamento e alteração de quantidade. Simule perda de resposta após a gravação e falha na transação em ambiente isolado. Confira as quantidades físicas e a preservação das faltas nas duas sessões.
 
@@ -115,12 +115,15 @@ Use duas sessões do desktop com o mesmo documento de homologação. Registre em
 | Teste origem vazia, parcial, de outro documento ainda aberto ou sem auditoria, venda OB fora de S/P, destino de outro operador sem permissão e empate que torne o uso ambíguo. | Recusa sem gravação parcial. Um empate antigo que não afeta a origem nem o destino permite continuar. |
 | Inicie a separação em outra sessão durante a seleção. Depois simule uma queda após a gravação e antes da resposta, em cada fluxo. | A mudança de situação exige nova decisão. Ao reconectar, confira o estado persistido e a ausência de reenvio ou leituras duplicadas. |
 
-Nos dois fluxos, teste a revisão da V000031 com o mesmo operador em duas estações.
+Nos dois fluxos, teste a revisão da V000032 com o mesmo operador em duas estações.
 
 - Confira o plano completo após o sucesso. Um código de barras seguido de Enter não pode confirmar a retirada. Use Esc e reabra pelo F11. A revisão deve reaparecer antes de qualquer nova gravação.
 - Adie e reinicie o aplicativo. Confira o mesmo UUID, destino, produtos, unidades, quantidades e itens gerados. Confirme em outra estação. Na original, verifique que não se pede a mesma retirada outra vez ao consultar o recibo revisado.
 - Interrompa a conexão antes e depois da gravação da ciência. Se o servidor a registrou, a pendência deve desaparecer após consulta. Se não a registrou, o operador deve revisar de novo, sem repetir retiradas já feitas.
-- Altere ou retire uma leitura depois da recuperação. A revisão deve indicar que o plano é histórico e evitar uma nova baixa. Se o histórico original divergir da prévia, o desktop mantém o bloqueio.
+- Com a primeira estação reservada, verifique a recusa da segunda inclusive com o mesmo usuário. Aguarde uma renovação, depois adie e assuma na segunda. Interrompa também uma sessão e confira a retomada após o vencimento de 120 segundos.
+- Registre 2 de 4 unidades. Simule queda após gravar e antes de receber a resposta. Confira 2 já retiradas e 2 pendentes ao retomar. Registre 4 como total final. Verifique a recusa de 2 novamente, redução, excesso, versão antiga e ciência incompleta.
+- Enquanto houver revisão de sobras pendente, tente editar, salvar, cancelar e finalizar a separação em outra estação. Verifique que o bloqueio desaparece após a ciência.
+- Em cenário histórico com o carrinho já alterado, use **Supervisão F11**. Verifique a recusa de um usuário sem as permissões e a ciência de um supervisor pela própria sessão, sem novo progresso. Se o histórico original divergir da prévia, o desktop mantém o bloqueio.
 
 Simule também o encerramento do desktop antes de receber o recibo. Reabra o destino com o mesmo operador. Confira a resolução do UUID, a nova leitura das grades e a revisão antes de gravar. Teste tanto a operação aplicada quanto a tentativa impedida. Após recuperar, exclua uma leitura e confirme que outro F11 com a mesma origem não a recria.
 
@@ -149,7 +152,7 @@ Registre a revisão do servidor e do desktop. Os testes de serviço estão em [p
 
 ## Teste com os dois coletores
 
-Para validar faltas e cancelamento em duas telas, use uma base de teste com V000031 verificada e registro de falta habilitado. Abra o mesmo documento em duas sessões, uma no Windows e outra no `exp` com as correções de cancelamento e a falta habilitada em debug ou por `--dart-define=FALTA_ESTOQUE_TESTE=true`. Registre as versões dos dois aplicativos. Use o autor da falta para os testes de alteração.
+Para validar faltas e cancelamento em duas telas, use uma base de teste com V000032 verificada e registro de falta habilitado. Abra o mesmo documento em duas sessões, uma no Windows e outra no `exp` com as correções de cancelamento e a falta habilitada em debug ou por `--dart-define=FALTA_ESTOQUE_TESTE=true`. Registre as versões dos dois aplicativos. Use o autor da falta para os testes de alteração.
 
 1. Registre uma falta de 2 unidades em uma linha com saldo suficiente. No outro coletor, releia a linha e altere o total para 3. Confira uma única ocorrência de 3 e o físico inalterado.
 2. Abra a confirmação de cancelamento no Windows. Altere a falta no móvel e confirme a operação antiga. Espere a recusa por conflito, releia a linha e verifique que o carrinho continua aberto com o novo total.

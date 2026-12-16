@@ -1,3 +1,7 @@
+import 'package:app_expedicao/src/service/sessao_revisao_recuperacao.dart';
+
+import 'reserva_f11_fake.dart';
+
 import 'dart:convert';
 
 import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/revisao_recuperacao_repository.dart';
@@ -31,8 +35,20 @@ void main() {
   void Function()? aoRevisar;
   late Map<String, dynamic> ajusteRevisao, ajusteCiencia;
   late List<Map<String, dynamic>> historico;
-  Future<bool> revisar(RevisaoRecuperacao revisao) async {
+  late ReservaF11Fake reserva;
+  Future<void> Function(SessaoRevisaoRecuperacao)? registrar;
+  Future<bool> revisar(SessaoRevisaoRecuperacao sessao) async {
+    final revisao = sessao.atual;
     vistas.add(revisao);
+    if (registrar != null) {
+      await registrar!(sessao);
+    } else if (aceitar && !revisao.alterada) {
+      for (final item in revisao.retiradas.keys) {
+        if (!revisao.progresso(item)!.concluida) {
+          await sessao.registrar(item, item.retirar);
+        }
+      }
+    }
     aoRevisar?.call();
     return aceitar;
   }
@@ -87,11 +103,16 @@ void main() {
         (b) =>
             b.containsKey('Mutation') &&
             !b['event'].endsWith('.resolver') &&
-            !b['event'].endsWith('.revisar'),
+            !b['event'].endsWith('.revisar') &&
+            !b['event'].endsWith('.reservar') &&
+            !b['event'].endsWith('.liberar') &&
+            !b['event'].endsWith('.progresso'),
       )
       .toList();
 
   setUp(() {
+    reserva = ReservaF11Fake();
+    registrar = null;
     Get.testMode = true;
     socket = MemorySocket();
     config = _Local(socket);
@@ -142,12 +163,14 @@ void main() {
                 'Itens': historico,
                 'Revisada': revisada,
                 'Alterada': alterada,
+                ...reserva.campos(historico, socket.id, revisada),
                 ...ajusteRevisao,
               },
           ],
         });
         return;
       }
+      if (reserva.responder(socket, body, event)) return;
       if (event == 'separacao.carrinho.recuperar.revisar') {
         revisada = true;
         if (perderCiencia) {
@@ -157,7 +180,8 @@ void main() {
         socket.reply(body, {
           'Mutation': [
             {
-              ...body['Mutation'].single as Map,
+              ...(Map.of(body['Mutation'].single as Map)
+                ..remove('VersaoRevisao')),
               'Revisada': true,
               ...ajusteCiencia,
             },
@@ -312,6 +336,7 @@ void main() {
           'CodSepararEstoque': 71,
           'CodUsuario': 7,
           'Operacao': m['Operacao'],
+          'VersaoRevisao': reserva.versao,
         });
         expect(vistas.single.itens.values, ['00003', '00004']);
       },
@@ -388,6 +413,184 @@ void main() {
         expect(escritas(), hasLength(1));
       },
     );
+  }
+
+  for (final interno in [false, true]) {
+    test(
+      'progresso perdido é consultado e não repetido interno=$interno',
+      () async {
+        if (interno) usos.add(destino);
+        reserva.perderProgresso = true;
+        registrar = (sessao) async {
+          final item = sessao.atual.itens.keys.first;
+          await sessao.registrar(item, '0.9375');
+          expect(sessao.falha, isNotNull);
+          expect(sessao.atual.progresso(item)!.retirada, '0.0000');
+        };
+        await expectLater(executar(interno), throwsA(isA<AppError>()));
+        expect(ciencias(), isEmpty);
+        expect(registro().arquivo.temRecuperacao, isTrue);
+        config.recovery.register(processo, () async {});
+        reserva.perderProgresso = false;
+        registrar = null;
+        socket.onconnect('outra', null);
+        await config.recovery.refresh();
+        expect(
+          vistas.last.progresso(vistas.last.itens.keys.first)!.pendente,
+          '0.3125',
+        );
+        final envios = socket.sent.where(
+          (e) => e['event'].endsWith('.progresso'),
+        );
+        expect(envios.map((e) => e['Mutation'].single['QuantidadeRetirada']), [
+          '0.9375',
+          '1.2500',
+          '1.2500',
+        ]);
+        expect(ciencias(), hasLength(1));
+        expect(escritas(), hasLength(1));
+        expect(registro().arquivo.temRecuperacao, isFalse);
+      },
+    );
+
+    test(
+      'não registra ciência parcial nem permite duplo avanço interno=$interno',
+      () async {
+        if (interno) usos.add(destino);
+        registrar = (sessao) async {
+          final item = sessao.atual.itens.keys.first;
+          await Future.wait([
+            sessao.registrar(item, '1.0000'),
+            sessao.registrar(item, '1.0000'),
+          ]);
+        };
+        await expectLater(executar(interno), throwsA(isA<AppError>()));
+        expect(ciencias(), isEmpty);
+        expect(
+          socket.sent.where((e) => e['event'].endsWith('.progresso')),
+          hasLength(1),
+        );
+        expect(registro().arquivo.temRecuperacao, isTrue);
+      },
+    );
+
+    test(
+      'mudança de versão sem mudar Alterada exige nova revisão interno=$interno',
+      () async {
+        if (interno) usos.add(destino);
+        aoRevisar = () {
+          reserva.sequencia++;
+        };
+        await expectLater(executar(interno), throwsA(isA<AppError>()));
+        expect(ciencias(), isEmpty);
+        expect(registro().arquivo.temRecuperacao, isTrue);
+      },
+    );
+  }
+
+  test('reserva anterior ou concorrente impede mostrar retiradas', () async {
+    reserva.dona = 'outra';
+    await expectLater(executar(), throwsA(isA<AppError>()));
+    expect(vistas, isEmpty);
+    expect(socket.sent.where((e) => e['event'].endsWith('.reservar')), isEmpty);
+    config.recovery.register(processo, () async {});
+    reserva.dona = null;
+    reserva.rejeitarReserva = true;
+    await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+    expect(vistas, isEmpty);
+    expect(ciencias(), isEmpty);
+    expect(escritas(), hasLength(1));
+  });
+
+  test('adiamento libera a sessão sem apagar o progresso', () async {
+    aceitar = false;
+    registrar = (sessao) async {
+      await sessao.registrar(sessao.atual.itens.keys.first, '0.0001');
+    };
+    await executar();
+    expect(reserva.dona, isNull);
+    expect(socket.sent.last['event'], endsWith('.liberar'));
+    expect(ciencias(), isEmpty);
+    expect(registro().arquivo.temRecuperacao, isTrue);
+    registrar = null;
+    aceitar = true;
+    config.recovery.register(processo, () async {});
+    await config.recovery.refresh();
+    expect(vistas.last.retiradas.values.first, '0.0001');
+    expect(ciencias(), hasLength(1));
+  });
+
+  test(
+    'supervisão assume com usuário próprio e consulta por operação',
+    () async {
+      aceitar = false;
+      await executar();
+      final controle = registro();
+      config.recovery.register(processo, () async {});
+      aceitar = true;
+      await config.recovery.refresh();
+      await expectLater(
+        config.recovery.beforeMutation(),
+        throwsA(isA<AppError>()),
+      );
+      revisada = false;
+      alterada = true;
+      final supervisor = PendenciaRecuperacao(
+        config,
+        1,
+        71,
+        8,
+        revisar: revisar,
+        diretorio: pasta,
+      );
+      final inicio = socket.sent.length;
+      await supervisor.supervisionar((lista) async => lista.single);
+      final comandos = socket.sent.skip(inicio);
+      for (final consulta in comandos.where((e) => e.containsKey('Where'))) {
+        expect(
+          consulta['Where'],
+          contains(equals({'key': 'Supervisao', 'value': 'S'})),
+        );
+      }
+      expect(comandos.where((e) => e['event'].endsWith('.progresso')), isEmpty);
+      expect(ciencias().last['Mutation'].single['CodUsuario'], 8);
+      expect(controle.arquivo.temRecuperacao, isFalse);
+    },
+  );
+
+  for (final alteracao in [
+    {'VersaoRevisao': 'a' * 64},
+    {'EmUso': false, 'MinhaSessao': true},
+    {'Retiradas': []},
+    for (final qtd in ['1.2501', '0', '-1.0000', '0.00001'])
+      {
+        'Retiradas': [
+          for (final codigo in [5, 6])
+            {
+              'CodProduto': codigo,
+              'CodUnidadeMedida': 'UN',
+              'QuantidadeRetirada': qtd,
+            },
+        ],
+      },
+    {
+      'Retiradas': [
+        for (final codigo in [5, 5])
+          {
+            'CodProduto': codigo,
+            'CodUnidadeMedida': 'UN',
+            'QuantidadeRetirada': '0.0000',
+          },
+      ],
+    },
+  ]) {
+    test('recusa revisão incompleta ou inválida $alteracao', () async {
+      ajusteRevisao.addAll(alteracao);
+      await expectLater(executar(), throwsA(isA<AppError>()));
+      expect(vistas, isEmpty);
+      expect(ciencias(), isEmpty);
+      expect(registro().arquivo.temRecuperacao, isTrue);
+    });
   }
 
   test(
@@ -523,6 +726,7 @@ void main() {
     expect(registro().arquivo.temRecuperacao, isTrue);
     aoRevisar = null;
     config.recovery.register(processo, () async {});
+    reserva.dona = null;
     socket.onconnect('reconectado', null);
     await config.recovery.refresh();
     expect(ciencias().single['Session'], 'reconectado');

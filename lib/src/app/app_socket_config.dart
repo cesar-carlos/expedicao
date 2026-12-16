@@ -212,6 +212,9 @@ class AppSocketConfig extends GetxController {
     'separacao.carrinho.cancelar.resolver',
     'separacao.carrinho.recuperar.resolver',
     'separacao.carrinho.recuperar.revisar',
+    'separacao.carrinho.recuperar.reservar',
+    'separacao.carrinho.recuperar.progresso',
+    'separacao.carrinho.recuperar.liberar',
   };
 
   Future<Map<String, dynamic>> request({

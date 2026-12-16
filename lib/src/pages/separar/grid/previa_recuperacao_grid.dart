@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:syncfusion_flutter_core/theme.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 
+import '../../../model/retirada_recuperacao.dart';
+import '../../../service/sessao_revisao_recuperacao.dart';
+import '../retirada_recuperacao_dialog.dart';
 import '../../../repository/expedicao_carrinho_percurso/recuperacao_carrinho_repository.dart';
 
 class PreviaRecuperacaoGrid extends StatefulWidget {
@@ -12,8 +15,10 @@ class PreviaRecuperacaoGrid extends StatefulWidget {
     required this.nomes,
     this.confirmada = false,
     this.historico = false,
+    this.sessao,
   });
 
+  final SessaoRevisaoRecuperacao? sessao;
   final List<ItemRecuperacao> itens;
   final bool confirmada, historico;
   final Map<int, String> nomes;
@@ -28,6 +33,7 @@ class _PreviaRecuperacaoGridState extends State<PreviaRecuperacaoGrid> {
     widget.itens,
     widget.nomes,
     widget.confirmada,
+    widget.sessao,
   );
   static const _alturaCabecalho = 36.0;
   static const _alturaLinha = 46.0;
@@ -40,6 +46,7 @@ class _PreviaRecuperacaoGridState extends State<PreviaRecuperacaoGrid> {
 
   @override
   Widget build(BuildContext context) {
+    final progresso = widget.sessao?.atual.retiradas.isNotEmpty ?? false;
     return SizedBox(
       height: _alturaCabecalho + _alturaLinha * widget.itens.length,
       child: SfDataGridTheme(
@@ -53,10 +60,17 @@ class _PreviaRecuperacaoGridState extends State<PreviaRecuperacaoGrid> {
           columnWidthMode: ColumnWidthMode.fill,
           columns: [
             _coluna('Produto'),
-            _coluna('UN', largura: 74),
-            _coluna('Recuperar', largura: 122, numero: true),
-            _coluna('Retirar', largura: 122, numero: true),
+            _coluna('UN', largura: progresso ? 58 : 74),
+            _coluna('Recuperar', largura: progresso ? 108 : 122, numero: true),
+            _coluna('Retirar', largura: progresso ? 84 : 122, numero: true),
+            if (progresso) ...[
+              _coluna('Retirado', largura: 98, numero: true),
+              if (!widget.historico)
+                _coluna('Pendente', largura: 100, numero: true),
+            ],
             _coluna('Situação', largura: 224),
+            if (progresso && !widget.historico)
+              _coluna('Retirada', largura: 110),
           ],
         ),
       ),
@@ -77,7 +91,7 @@ class _PreviaRecuperacaoGridState extends State<PreviaRecuperacaoGrid> {
       child: Text(
         switch (nome) {
           'Recuperar' when widget.confirmada => 'Recuperado',
-          'Retirar' when widget.historico => 'Sobra',
+          'Retirar' when widget.confirmada => 'Sobra',
           _ => nome,
         },
         style: const TextStyle(
@@ -132,10 +146,12 @@ enum _Situacao {
 
 class _FontePrevia extends DataGridSource {
   final bool confirmada;
+  final SessaoRevisaoRecuperacao? sessao;
   _FontePrevia(
     List<ItemRecuperacao> itens,
     Map<int, String> nomes,
     this.confirmada,
+    this.sessao,
   ) : rows = [
         for (final item in itens)
           DataGridRow(
@@ -152,10 +168,28 @@ class _FontePrevia extends DataGridSource {
                 value: item.recuperar,
               ),
               DataGridCell<String>(columnName: 'Retirar', value: item.retirar),
+              if (sessao != null && sessao.atual.retiradas.isNotEmpty) ...[
+                DataGridCell<ItemRecuperacao>(
+                  columnName: 'Retirado',
+                  value: item,
+                ),
+                if (!sessao.atual.alterada)
+                  DataGridCell<ItemRecuperacao>(
+                    columnName: 'Pendente',
+                    value: item,
+                  ),
+              ],
               DataGridCell<_Situacao>(
                 columnName: 'Situação',
                 value: _Situacao.doItem(item),
               ),
+              if (sessao != null &&
+                  sessao.atual.retiradas.isNotEmpty &&
+                  !sessao.atual.alterada)
+                DataGridCell<ItemRecuperacao>(
+                  columnName: 'Retirada',
+                  value: item,
+                ),
             ],
           ),
       ];
@@ -163,22 +197,87 @@ class _FontePrevia extends DataGridSource {
   @override
   final List<DataGridRow> rows;
 
-  static String _numero(String valor) =>
-      valor.replaceFirst(RegExp(r'\.?0+$'), '').replaceFirst('.', ',');
+  static final _numero = RetiradaRecuperacao.exibir;
 
   @override
   DataGridRowAdapter buildRow(DataGridRow row) {
     final dados = row.getCells();
-    final situacao = dados.last.value as _Situacao;
+    final situacao =
+        dados.firstWhere((c) => c.columnName == 'Situação').value as _Situacao;
     return DataGridRowAdapter(
       color: situacao.fundo,
       cells: [
         for (final celula in dados)
           if (celula.columnName == 'Situação')
             _situacao(situacao)
+          else if (celula.value is ItemRecuperacao)
+            _progresso(
+              celula.columnName,
+              celula.value as ItemRecuperacao,
+              dados.first.value as String,
+            )
           else
             _celula(celula, situacao),
       ],
+    );
+  }
+
+  Widget _progresso(String coluna, ItemRecuperacao item, String produto) {
+    final controle = sessao!;
+    if (!controle.atual.retiradas.containsKey(item)) {
+      return const SizedBox.shrink();
+    }
+    return ListenableBuilder(
+      listenable: controle,
+      builder: (context, _) {
+        final valor = controle.atual.progresso(item)!;
+        if (controle.falha != null) return const Center(child: Text('—'));
+        if (coluna == 'Retirada') {
+          if (valor.concluida) {
+            return const Center(
+              child: Text(
+                'Concluída',
+                style: TextStyle(color: Color(0xff196638)),
+              ),
+            );
+          }
+          return Center(
+            child: TextButton(
+              onPressed: controle.ocupada
+                  ? null
+                  : () async {
+                      final total = await RetiradaRecuperacaoDialog.mostrar(
+                        context,
+                        controle,
+                        item,
+                        produto,
+                      );
+                      if (total != null && controle.falha == null) {
+                        await controle.registrar(item, total);
+                      }
+                    },
+              child: const Text('Registrar'),
+            ),
+          );
+        }
+        final numero = coluna == 'Retirado' ? valor.retirada : valor.pendente;
+        return Container(
+          alignment: Alignment.centerRight,
+          padding: const EdgeInsets.only(right: 16),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              _numero(numero),
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: valor.concluida
+                    ? const Color(0xff196638)
+                    : const Color(0xff8a4200),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
