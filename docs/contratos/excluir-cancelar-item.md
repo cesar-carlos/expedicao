@@ -1,5 +1,13 @@
 # Exclusão e cancelamento individual de itens
 
+## Separação com V000028
+
+A lixeira de uma SP relê a linha por empresa, documento e item. Exige uma única leitura no mesmo carrinho e estágio, com setor permitido, produto, unidade, autor, sessão, data, hora e quantidade exata da seleção. Após excluir, o desktop relê as grades e os totais do servidor. Se a leitura tiver sido removida pelo [F8](./reconferir-tudo.md), o desktop recusa a seleção vencida.
+
+A V28 reserva os números removidos pelo F8 e pela lixeira de SP a partir da migração. Uma nova bipagem, F7, F11 ou registro de falta usa um número acima dos reservados no documento.
+
+## Histórico da revisão anterior
+
 Revisão estática em 2026-11-13. Sem execução de app, API, SQL ou testes reais. Os achados abaixo não foram corrigidos nesta revisão; as propostas exigem implementação e validação próprias.
 
 Atualização de 15/12/2026. Os serviços de cancelamento individual citados na revisão histórica foram removidos. Consulte os contratos atuais de cancelamento integral da [separação](./cancelamento-carrinho.md) e da [conferência](./cancelamento-conferencia.md).

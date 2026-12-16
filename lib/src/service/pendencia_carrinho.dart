@@ -95,6 +95,7 @@ class PendenciaCarrinho {
       'Origem': documento.origem,
       'CodOrigem': documento.codOrigem,
       'Cancelar': foto.cancelamento,
+      if (foto.versaoEdicao != null) 'VersaoEdicao': foto.versaoEdicao,
       'Estagio': etapa.toJson()..remove('NomeUsuarioInicio'),
       'Itens': [
         for (final i in foto.itens)
@@ -147,6 +148,7 @@ class PendenciaCarrinho {
       etapa: etapa,
       usuario: usuario,
       cancelamento: dados['Cancelar'],
+      versaoEdicao: dados['VersaoEdicao'],
       confirmados: [
         for (final i in dados['Itens'] as List)
           ExpedicaoSeparacaoItemModel.fromJson({

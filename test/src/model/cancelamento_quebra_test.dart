@@ -64,7 +64,8 @@ class _Socket extends AppSocketConfig {
   String get sessionId => 'local';
   @override
   void listen(String event, void Function(dynamic data) handler) {
-    if (event == 'separacao.carrinho.separarTudo.listen' ||
+    if (event == 'separacao.carrinho.reconferirTudo.listen' ||
+        event == 'separacao.carrinho.separarTudo.listen' ||
         event == 'separacao.carrinho.recuperar.listen' ||
         event == 'separacao.carrinho.recuperar.itens.listen' ||
         event == 'separacao.carrinho.abrir.listen' ||
@@ -160,9 +161,20 @@ void main() {
         });
       }
     }
-    for(final session in ['local','lote']){
+    for (final session in ['local', 'lote']) {
       socket.aberturas['separacao.carrinho.separarTudo.listen']!({
-        'Session':session,'Mutation':[{'CodEmpresa':1,'CodSepararEstoque':10,'ItensAdicionados':2}]
+        'Session': session,
+        'Mutation': [
+          {'CodEmpresa': 1, 'CodSepararEstoque': 10, 'ItensAdicionados': 2},
+        ],
+      });
+    }
+    for (final session in ['local', 'limpeza']) {
+      socket.aberturas['separacao.carrinho.reconferirTudo.listen']!({
+        'Session': session,
+        'Mutation': [
+          {'CodEmpresa': 1, 'CodSepararEstoque': 10, 'ItensRemovidos': 2},
+        ],
       });
     }
     repo.removeListener(listener);
@@ -175,28 +187,26 @@ void main() {
       'recuperar',
       'recuperar.itens',
       'lote',
+      'limpeza',
     ]);
   });
-  test(
-    'repositório envia uma QE por chamada com sua versão e rejeita lote legado',
-    () async {
-      final socket = _Socket();
-      Get.put<AppSocketConfig>(socket);
-      addTearDown(() => Get.reset());
-      final repo = SeparacaoItemRepository();
-      final faltas = [criar(1), criar(2)];
-      final marcas = faltas.map((q) => q.marca).toList();
-      expect(() => repo.deleteAll(marcas), throwsA(isA<AppError>()));
-      expect(() => repo.delete(marcas.first), throwsA(isA<AppError>()));
-      for (final falta in faltas) {
-        await repo.cancelarQuebra(falta);
-      }
-      expect(socket.recebidos.map((e) => e['VersaoQuebra']), [
-        '0x0000000000000A41',
-        '0x0000000000000A42',
-      ]);
-    },
-  );
+  test('repositório envia uma QE por chamada com sua versão e rejeita a exclusão sem versão', () async {
+    final socket = _Socket();
+    Get.put<AppSocketConfig>(socket);
+    addTearDown(() => Get.reset());
+    final repo = SeparacaoItemRepository();
+    final faltas = [criar(1), criar(2)];
+    final marcas = faltas.map((q) => q.marca).toList();
+    expect(socket.recebidos, isEmpty);
+    expect(() => repo.delete(marcas.first), throwsA(isA<AppError>()));
+    for (final falta in faltas) {
+      await repo.cancelarQuebra(falta);
+    }
+    expect(socket.recebidos.map((e) => e['VersaoQuebra']), [
+      '0x0000000000000A41',
+      '0x0000000000000A42',
+    ]);
+  });
   group('Cancelamento de falta', () {
     test(
       'envia item da marca e versão original, mostra item solicitado e total',
@@ -264,8 +274,12 @@ void main() {
       socket = _SocketCarrinho();
       repo = CancelamentoCarrinhoSeparacaoRepository(socket: socket);
     });
-    Future<void> cancelar(List<CancelamentoQuebra> faltas) =>
-        repo.cancelar(etapa: etapa, usuario: 8, faltas: faltas);
+    Future<void> cancelar(List<CancelamentoQuebra> faltas) => repo.cancelar(
+      etapa: etapa,
+      usuario: 8,
+      versaoEdicao: 'A' * 64,
+      faltas: faltas,
+    );
 
     test('envia uma só operação com as versões das duas marcas', () async {
       await cancelar([criar(1), criar(2)]);
@@ -276,6 +290,7 @@ void main() {
         'CodCarrinhoPercurso': 20,
         'ItemCarrinhoPercurso': '00002',
         'CodUsuario': 8,
+        'VersaoEdicao': 'A' * 64,
         'Quebras': [
           {
             'ItemMarca': '00001',

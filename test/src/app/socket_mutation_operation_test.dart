@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:app_expedicao/src/service/lote_separacao.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
@@ -221,7 +223,17 @@ void main() {
         var gravou = false;
         socket.respond = (body) {
           final event = socket.sent.last['event'] as String;
-          if (event.endsWith('carrinho.percurso.estagio.select')) {
+          if (event.endsWith('separacao.carrinho.edicao')) {
+            socket.reply(body, {
+              'Session': 'operation-test',
+              'Data': [
+                {
+                  for (final e in body['Where']) e['key']: e['value'],
+                  'VersaoEdicao': 'F' * 64,
+                },
+              ],
+            });
+          } else if (event.endsWith('carrinho.percurso.estagio.select')) {
             socket.reply(body, {
               'Data': [stage.toJson()],
             });
@@ -230,6 +242,7 @@ void main() {
               body['Mutation'].single as Map,
             );
             expect(recibo.remove('Itens'), hasLength(2));
+            expect(recibo.remove('VersaoEdicao'), 'F' * 64);
             gravou = true;
             socket.reply(body, {
               'Session': 'operation-test',
@@ -266,8 +279,11 @@ void main() {
         final action = conferencia
             ? ConferenciaAdicionarItemService(percursoEstagioConsulta: stage)
                   .addAll()
-            : SeparacaoAdicionarItemService(percursoEstagioConsulta: stage)
-                  .addAll();
+            : LoteSeparacao.preparar(
+                stage,
+                reconferir: false,
+                visiveis: const [],
+              ).then((lote) => lote.executar());
         await expectLater(action, throwsA(isA<AppError>()));
         expect(
           socket.sent.where((e) => e.containsKey('Mutation')),

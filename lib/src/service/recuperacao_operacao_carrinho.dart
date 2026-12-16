@@ -1,3 +1,7 @@
+import 'package:get/get.dart';
+
+import '../app/app_socket_config.dart';
+import '../repository/expedicao_separacao_item/edicao_carrinho_separacao_repository.dart';
 import '../app/app_error.dart';
 import '../app/app_helper.dart';
 import '../model/expedicao_cancelamento_model.dart';
@@ -17,16 +21,20 @@ import 'percurso_separacao.dart';
 class RecuperacaoOperacaoCarrinho {
   final ExpedicaoCarrinhoPercursoEstagioModel etapa;
   final int usuario;
+  final String? versaoEdicao;
   final bool cancelamento;
   final List<ExpedicaoSeparacaoItemModel> itens;
 
   RecuperacaoOperacaoCarrinho({
     required this.etapa,
     required this.usuario,
+    this.versaoEdicao,
     required this.cancelamento,
     required Iterable<ExpedicaoSeparacaoItemModel> confirmados,
   }) : itens = List.unmodifiable(confirmados) {
-    if (etapa.origem != 'SE' ||
+    if ((versaoEdicao != null &&
+            !RegExp(r'^[0-9A-F]{64}$').hasMatch(versaoEdicao!)) ||
+        etapa.origem != 'SE' ||
         etapa.situacao != 'SEPARANDO' ||
         usuario <= 0 ||
         (!cancelamento && itens.isEmpty)) {
@@ -83,7 +91,6 @@ class RecuperacaoOperacaoCarrinho {
     bool exigirConfirmacao = false,
     bool armazenagem = false,
   }) async {
-    final registros = await consultarItens(etapa);
     final auditoria = cancelamento
         ? await CancelamentoService().selectOrigem(
             codEmpresa: etapa.codEmpresa,
@@ -98,8 +105,38 @@ class RecuperacaoOperacaoCarrinho {
           .equals('CodCarrinho', etapa.codCarrinho)
           .allRows(orderField: 'CodCarrinhoPercurso', thenBy: ['Item']),
     );
-    final (atual, ultimo) = _validar(historico, registros, auditoria);
     final contexto = PercursoSeparacao(etapa.codEmpresa, etapa.codOrigem);
+    // F7 ou F8 pode mudar as SP durante a queda. O servidor impede que uma
+    // tentativa com versão vencida atinja o novo conjunto. Só dar a tentativa
+    // sem recibo por superada se a versão for estável no mesmo estágio aberto.
+    if (!exigirConfirmacao &&
+        versaoEdicao != null &&
+        historico.any(
+          (e) =>
+              e.codCarrinhoPercurso == etapa.codCarrinhoPercurso &&
+              AppHelper.sameGridItem(e.item, etapa.item) &&
+              e.situacao == 'SEPARANDO',
+        )) {
+      final edicao = EdicaoCarrinhoSeparacaoRepository.pendencia(
+        Get.find<AppSocketConfig>(),
+        etapa,
+      );
+      final versao = await edicao.consultarVersao();
+      final atuais = await consultarItens(etapa);
+      final (aberto, _) = _validar(
+        historico,
+        atuais,
+        auditoria,
+        permitirMovimentoSP: versao != versaoEdicao,
+      );
+      await contexto.validarEstagio(aberto);
+      if (await edicao.consultarVersao() != versao) {
+        _divergencia('Edição instável após atualização do carrinho');
+      }
+      return;
+    }
+    final registros = await consultarItens(etapa);
+    final (atual, ultimo) = _validar(historico, registros, auditoria);
     if (atual.situacao == 'SEPARANDO') {
       if (exigirConfirmacao) {
         _divergencia('Estágio aberto após confirmação do servidor');
@@ -164,8 +201,9 @@ class RecuperacaoOperacaoCarrinho {
   _validar(
     List<ExpedicaoCarrinhoPercursoEstagioModel> historico,
     List<ExpedicaoSeparacaoItemModel> registros,
-    List<ExpedicaoCancelamentoModel> auditoria,
-  ) {
+    List<ExpedicaoCancelamentoModel> auditoria, {
+    bool permitirMovimentoSP = false,
+  }) {
     final usos = historico.toList();
     final chaves = <(int, String)>{};
     for (final uso in usos) {
@@ -230,6 +268,12 @@ class RecuperacaoOperacaoCarrinho {
     for (final i in itens) {
       if (!aberto && cancelamento && i.situacao == 'QE') continue;
       final encontrado = persistidos.remove(AppHelper.itemSequenceKey(i.item));
+      if (permitirMovimentoSP &&
+          aberto &&
+          encontrado == null &&
+          i.situacao == 'SP') {
+        continue;
+      }
       final esperado = switch ((aberto, cancelamento, i.situacao)) {
         (true, _, _) => i.situacao,
         (_, true, _) => 'CA',
@@ -244,6 +288,16 @@ class RecuperacaoOperacaoCarrinho {
           _quantidade(encontrado) != _quantidade(i)) {
         _divergencia('Item ${i.item} ausente ou divergente');
       }
+    }
+    if (permitirMovimentoSP && aberto) {
+      persistidos.removeWhere(
+        (_, i) =>
+            i.situacao == 'SP' &&
+            i.codProduto > 0 &&
+            i.codSeparador > 0 &&
+            i.sessionId.trim().isNotEmpty &&
+            i.codUnidadeMedida.trim().isNotEmpty,
+      );
     }
     if (persistidos.isNotEmpty) _divergencia('Itens inesperados');
     return (atual, usos.last);

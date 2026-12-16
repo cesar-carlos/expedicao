@@ -22,6 +22,7 @@ class SalvarCarrinhoRepository {
   Future<void> salvar({
     required ExpedicaoCarrinhoPercursoEstagioConsultaModel etapa,
     required int usuario,
+    required String versaoEdicao,
     required List<ExpedicaSeparacaoItemConsultaModel> confirmados,
   }) async {
     if (etapa.origem != 'SE' ||
@@ -35,6 +36,11 @@ class SalvarCarrinhoRepository {
         ].any((id) => id <= 0)) {
       throw AppError(
         'Confira o operador e o estágio da separação antes de salvar.',
+      );
+    }
+    if (!RegExp(r'^[0-9A-F]{64}$').hasMatch(versaoEdicao)) {
+      throw AppError(
+        '[50092] Versão da confirmação inválida. Confira o carrinho.',
       );
     }
     final chave = {
@@ -83,7 +89,12 @@ class SalvarCarrinhoRepository {
       await socket.mutateMapped<bool>(
         eventSuffix: 'separacao.carrinho.salvar',
         mutation: [
-          {...chave, 'CodUsuario': usuario, 'Itens': itens},
+          {
+            ...chave,
+            'CodUsuario': usuario,
+            'VersaoEdicao': versaoEdicao,
+            'Itens': itens,
+          },
         ],
         fromJson: (json) {
           if (json['Situacao'] != 'SEPARADO' ||

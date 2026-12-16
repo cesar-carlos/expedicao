@@ -1,3 +1,5 @@
+import 'falta_estoque_quantidade.dart';
+
 import 'package:app_expedicao/src/app/app_helper.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_item_consulta_model.dart';
 
@@ -117,6 +119,27 @@ class ExpedicaoSeparacaoItemModel {
       rethrow;
     }
   }
+
+  String get quantidadeExata =>
+      FaltaEstoqueQuantidade.quantidadeItem(quantidadeOriginal, quantidade);
+
+  bool mesmaLeitura(ExpedicaoSeparacaoItemModel outra) =>
+      codEmpresa == outra.codEmpresa &&
+      codSepararEstoque == outra.codSepararEstoque &&
+      AppHelper.sameGridItem(item, outra.item) &&
+      codCarrinhoPercurso == outra.codCarrinhoPercurso &&
+      AppHelper.sameGridItem(
+        itemCarrinhoPercurso,
+        outra.itemCarrinhoPercurso,
+      ) &&
+      situacao == outra.situacao &&
+      codProduto == outra.codProduto &&
+      codUnidadeMedida == outra.codUnidadeMedida &&
+      codSeparador == outra.codSeparador &&
+      sessionId == outra.sessionId &&
+      dataSeparacao == outra.dataSeparacao &&
+      horaSeparacao == outra.horaSeparacao &&
+      quantidadeExata == outra.quantidadeExata;
 
   Map<String, dynamic> toJson() {
     return {

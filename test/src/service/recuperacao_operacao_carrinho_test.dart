@@ -284,6 +284,98 @@ void main() {
       },
     );
 
+    for (final cancelar in [false, true]) {
+      for (final f8 in [false, true]) {
+        test(
+          'Pendência sem resposta, cancelar=$cancelar, F8=$f8 só aceita SP em nova edição estável',
+          () async {
+            final socket = MemorySocket();
+            Get.put<AppSocketConfig>(_SocketLocal(socket)..initSocket());
+            socket.onconnect('retomada', null);
+            final registro = abrir();
+            await registro.exclusivo(() async {
+              await registro.guardar(
+                RecuperacaoOperacaoCarrinho(
+                  etapa: etapa,
+                  usuario: 9,
+                  cancelamento: cancelar,
+                  versaoEdicao: 'A' * 64,
+                  confirmados: [scan, qe],
+                ),
+              );
+            });
+            var versao = 'A' * 64;
+            var instavel = false;
+            var alterouQE = false;
+            socket.respond = (body) {
+              final evento = (socket.sent.last['event'] as String)
+                  .split(' ')
+                  .last;
+              final dados = switch (evento) {
+                'separacao.carrinho.edicao' => [
+                  {
+                    for (final f in body['Where']) f['key']: f['value'],
+                    'VersaoEdicao': versao,
+                  },
+                ],
+                'separar.select' => [doc.toJson()],
+                'carrinho.percurso.select' => [
+                  {
+                    'CodEmpresa': 1,
+                    'CodCarrinhoPercurso': 31,
+                    'Origem': 'SE',
+                    'CodOrigem': 71,
+                    'Situacao': 'EM SEPARACAO',
+                    'DataInicio': '2026-11-13',
+                    'HoraInicio': '10:00:00',
+                  },
+                ],
+                'separacao.finalizar.recibo' => [],
+                'expedicao.cancelamento.select' => [],
+                'separacao.item.select' => [
+                  if (!f8) scan.toJson(),
+                  if (!f8) scan.copyWith(item: '00005').toJson(),
+                  if (!alterouQE) qe.toJson(),
+                ],
+                'carrinho.percurso.estagio.select' => [etapa.toJson()],
+                'carrinho.select' => [
+                  {
+                    'CodEmpresa': 1,
+                    'CodCarrinho': 4,
+                    'Ativo': 'S',
+                    'Descricao': 'Teste',
+                    'CodigoBarras': '4',
+                    'Situacao': 'EM SEPARACAO',
+                  },
+                ],
+                _ => throw StateError(evento),
+              };
+              if (instavel && evento == 'separacao.carrinho.edicao') {
+                versao = 'C' * 64;
+              }
+              socket.reply(body, {'Session': body['Session'], 'Data': dados});
+            };
+            Future<void> reler() => SepararFinalizarService.restaurar(abrir());
+            await expectLater(reler(), erro);
+            versao = 'B' * 64;
+            instavel = true;
+            await expectLater(reler(), erro);
+            instavel = false;
+            alterouQE = true;
+            await expectLater(reler(), erro);
+            expect(registro.existe, isTrue);
+            alterouQE = false;
+            await reler();
+            expect(registro.existe, isFalse);
+            expect(
+              socket.sent.where((e) => e.containsKey('Mutation')),
+              isEmpty,
+            );
+          },
+        );
+      }
+    }
+
     for (final queda in [false, true]) {
       test(
         'resposta positiva mantém pendência se a foto divergir ou a conexão cair, queda=$queda',

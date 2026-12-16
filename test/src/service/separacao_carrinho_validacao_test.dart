@@ -17,31 +17,41 @@ void main() {
       );
     }
 
+    SeparacaoQuantidadeLote lote({
+      int produto = 1,
+      String unidade = 'UN',
+      double quantidade = 1,
+    }) => (
+      codProduto: produto,
+      codUnidadeMedida: unidade,
+      quantidade: quantidade.toStringAsFixed(4),
+    );
+
     test('F7 abate QE uma vez e mantém unidades independentes', () {
       final saldo = SeparacaoCarrinhoValidacao.pendentesParaSepararTudo(
         pedido: [
-          item(quantidade: 5),
-          item(quantidade: 5),
-          item(unidade: 'CX', quantidade: 3),
+          lote(quantidade: 5),
+          lote(quantidade: 5),
+          lote(unidade: 'CX', quantidade: 3),
         ],
         ativos: [
-          item(quantidade: 2),
-          item(unidade: 'CX'),
+          lote(quantidade: 2),
+          lote(unidade: 'CX'),
         ],
       );
-      expect(saldo, [item(quantidade: 8), item(unidade: 'CX', quantidade: 2)]);
+      expect(saldo, [lote(quantidade: 8), lote(unidade: 'CX', quantidade: 2)]);
     });
     test('F7 não reinsere saldo coberto por físico e falta', () {
       expect(
         SeparacaoCarrinhoValidacao.pendentesParaSepararTudo(
-          pedido: [item(quantidade: 0.3), item(produto: 2, quantidade: 2.0001)],
+          pedido: [lote(quantidade: 0.3), lote(produto: 2, quantidade: 2.0001)],
           ativos: [
-            item(quantidade: 0.1),
-            item(quantidade: 0.2),
-            item(produto: 2, quantidade: 2),
+            lote(quantidade: 0.1),
+            lote(quantidade: 0.2),
+            lote(produto: 2, quantidade: 2),
           ],
         ),
-        [item(produto: 2, quantidade: 0.0001)],
+        [lote(produto: 2, quantidade: 0.0001)],
       );
     });
     test('F12 soma leituras fracionadas na mesma escala do F7', () {

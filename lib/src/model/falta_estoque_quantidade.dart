@@ -53,12 +53,12 @@ abstract final class FaltaEstoqueQuantidade {
 
   /// Sugestão: demanda − físico, se positivo.
   static String? restante(String demanda, String fisico) {
-    final d = _paraEscala4Int(demanda);
-    final f = _paraEscala4Int(fisico);
+    final d = paraEscala4Int(demanda);
+    final f = paraEscala4Int(fisico);
     if (d == null || f == null) return null;
     final resto = d - f;
     if (resto <= 0) return null;
-    return _deEscala4Int(resto);
+    return deEscala4Int(resto);
   }
 
   /// `falta <= demanda` e `físico + falta <= demanda`.
@@ -67,9 +67,9 @@ abstract final class FaltaEstoqueQuantidade {
     required String fisico,
     required String falta,
   }) {
-    final d = _paraEscala4Int(demanda);
-    final f = _paraEscala4Int(fisico);
-    final q = _paraEscala4Int(falta);
+    final d = paraEscala4Int(demanda);
+    final f = paraEscala4Int(fisico);
+    final q = paraEscala4Int(falta);
     if (d == null || f == null || q == null) return false;
     if (q > d) return false;
     if (f + q > d) return false;
@@ -119,14 +119,14 @@ abstract final class FaltaEstoqueQuantidade {
     return resultado;
   }
 
-  static int? _paraEscala4Int(String contrato) {
+  static int? paraEscala4Int(String contrato) {
     final n = _escala4(contrato);
     if (n.isEmpty) return null;
     final partes = n.split('.');
     return int.parse(partes[0]) * 10000 + int.parse(partes[1]);
   }
 
-  static String _deEscala4Int(int valor) {
+  static String deEscala4Int(int valor) {
     final inteira = valor ~/ 10000;
     final frac = (valor % 10000).toString().padLeft(4, '0');
     return '$inteira.$frac';

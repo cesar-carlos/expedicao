@@ -20,7 +20,7 @@ O servidor emite `*.listen` para **todos** os sockets, inclusive quem gravou. De
 
 Não “consertar” duplicata só com `alreadyInGrid` no listen de insert e deixar `allEvent: true`: o listen pode chegar antes do `addCart` local.
 
-F7 usa `separacao.carrinho.separarTudo.listen` com `allEvent: false`. O recibo traz `ItensAdicionados`, sem situação. Reler documento e carrinho, sem somar localmente nem esperar eventos de item. Conferir tudo mantém `sameGridItem`.
+F7 e F8 usam `separacao.carrinho.separarTudo.listen` e `separacao.carrinho.reconferirTudo.listen` com `allEvent: false`. Os recibos trazem `ItensAdicionados` ou `ItensRemovidos`, sem situação. Reler documento e carrinho na mesma empresa e separação mesmo quando a mudança ocorrer em outro setor ou carrinho. A origem relê após a resposta. Conferir tudo mantém `sameGridItem`.
 
 ## Grade e situação
 

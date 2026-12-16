@@ -12,6 +12,7 @@ class ExpedicaoSepararItemModel {
   final int codProduto;
   final String codUnidadeMedida;
   final double quantidade;
+  final String? quantidadeOriginal;
   final double quantidadeInterna;
   final double quantidadeExterna;
   final double quantidadeSeparacao;
@@ -28,6 +29,7 @@ class ExpedicaoSepararItemModel {
     required this.codProduto,
     required this.codUnidadeMedida,
     required this.quantidade,
+    this.quantidadeOriginal,
     required this.quantidadeInterna,
     required this.quantidadeExterna,
     required this.quantidadeSeparacao,
@@ -61,6 +63,7 @@ class ExpedicaoSepararItemModel {
       codProduto: codProduto ?? this.codProduto,
       codUnidadeMedida: codUnidadeMedida ?? this.codUnidadeMedida,
       quantidade: quantidade ?? this.quantidade,
+      quantidadeOriginal: quantidade == null ? quantidadeOriginal : null,
       quantidadeInterna: quantidadeInterna ?? this.quantidadeInterna,
       quantidadeExterna: quantidadeExterna ?? this.quantidadeExterna,
       quantidadeSeparacao: quantidadeSeparacao ?? this.quantidadeSeparacao,
@@ -81,6 +84,7 @@ class ExpedicaoSepararItemModel {
         codProduto: json['CodProduto'],
         codUnidadeMedida: json['CodUnidadeMedida'],
         quantidade: AppHelper.stringToDouble(json['Quantidade']),
+        quantidadeOriginal: json['Quantidade']?.toString(),
         quantidadeInterna: AppHelper.stringToDouble(json['QuantidadeInterna']),
         quantidadeExterna: AppHelper.stringToDouble(json['QuantidadeExterna']),
         quantidadeSeparacao:

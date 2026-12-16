@@ -7,6 +7,7 @@ class CancelamentoCarrinhoEventRepository extends SocketEventRepository {
   CancelamentoCarrinhoEventRepository._() {
     bind('separacao.carrinho.cancelar.listen', Event.update);
     bind('separacao.carrinho.separarTudo.listen', Event.update);
+    bind('separacao.carrinho.reconferirTudo.listen', Event.update);
     bind('separacao.carrinho.salvar.listen', Event.update);
     bind('separacao.carrinho.recuperar.listen', Event.update);
     bind('separacao.carrinho.recuperar.itens.listen', Event.update);

@@ -478,8 +478,12 @@ void main() {
     'Quantidade': quantidade,
   });
   Future<void> salvar(List<ExpedicaSeparacaoItemConsultaModel> itens) =>
-      SalvarCarrinhoRepository(config)
-          .salvar(etapa: aberta, usuario: 7, confirmados: itens);
+      SalvarCarrinhoRepository(config).salvar(
+        etapa: aberta,
+        usuario: 7,
+        versaoEdicao: 'B' * 64,
+        confirmados: itens,
+      );
   for (final f6 in [false, true]) {
     test('contexto e comando exatos, F6=$f6', () async {
       if (f6) {
@@ -599,6 +603,7 @@ void main() {
     await CancelamentoCarrinhoSeparacaoRepository().cancelar(
       etapa: aberta,
       usuario: 7,
+      versaoEdicao: 'B' * 64,
       faltas: [],
     );
     expect(escritas(), [
@@ -736,6 +741,7 @@ void main() {
       {
         ...chave,
         'CodUsuario': 7,
+        'VersaoEdicao': 'B' * 64,
         'Itens': [
           {
             'Item': '00003',

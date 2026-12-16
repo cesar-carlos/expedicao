@@ -41,21 +41,6 @@ class SeparacaoItemRepository {
     );
   }
 
-  Future<List<ExpedicaoSeparacaoItemModel>> deleteAll(
-    List<ExpedicaoSeparacaoItemModel> entity,
-  ) {
-    if (entity.any((e) => ExpedicaoItemSituacaoModel.isQuebra(e.situacao))) {
-      throw AppError(
-        'Cancele cada falta separadamente antes de excluir os itens.',
-      );
-    }
-    return _socket.mutateMapped(
-      eventSuffix: 'separacao.item.delete',
-      mutation: entity.map((el) => el.toJson()).toList(),
-      fromJson: ExpedicaoSeparacaoItemModel.fromJson,
-    );
-  }
-
   Future<void> cancelarQuebra(CancelamentoQuebra quebra) async {
     final resposta = await _socket.mutateMapped(
       eventSuffix: 'separacao.item.delete',

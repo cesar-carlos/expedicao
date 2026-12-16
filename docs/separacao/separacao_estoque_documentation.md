@@ -368,8 +368,8 @@ abstract class ExpedicaoItemSituacaoModel {
 
 ### **4. Operações em Lote**
 
-- **Separar Tudo (F7)**: Separa todos os itens pendentes automaticamente (**não** filtra setor)
-- **Reconferir Tudo (F8)**: Remove os scans físicos do carrinho e preserva as marcas de falta (`QE`)
+- [**Separar tudo (F7)**](../contratos/separar-conferir-tudo.md) inclui no carrinho os saldos pendentes permitidos pelo setor do operador.
+- [**Reconferir tudo (F8)**](../contratos/reconferir-tudo.md) remove em uma transação as leituras físicas permitidas do carrinho. Mantém as faltas (`QE`), as leituras dos outros setores e dos outros carrinhos.
 - **Registrar falta (F9)**: O F9 sugere o saldo restante da linha pedida. Se ela já possui ocorrência ativa, a V15 abre **Alterar falta de estoque** com o total atual. Confirmar substitui esse total e preserva a marca `QE`. A lixeira da linha `QE` (`separacao.item.delete`) cancela a ocorrência só com o carrinho ainda `SEPARANDO`; reconferir tudo **não** apaga a marca. [Falta de estoque](../feature/falta-estoque/README.md)
 - **Recuperar Itens (F11)**: Recupera itens de carrinhos cancelados
 
@@ -406,7 +406,7 @@ Contrato: [setor-estoque.md](../contratos/setor-estoque.md).
 - Conferência usa a mesma regra com `codSetorConferencia` no usuário e `codSetorEstoque` no item
 - Libera se o usuário **ou** o item estiver sem setor (`null` ou `0`; só `> 0` conta)
 - Vale no scan, na exclusão do item no carrinho e no **Registrar falta** (`AppHelper.setorPermitido`: usuário × produto, só se os dois forem `> 0`)
-- *Separar tudo* / *Conferir tudo* **não** filtram setor hoje
+- F7 e F8 respeitam a mesma regra de setor na separação. As grades continuam mostrando todos os itens.
 
 ### **4. Controle de Sessão**
 

@@ -1,6 +1,6 @@
 # Salvamento do carrinho de separação
 
-O F12 dentro do carrinho e a ação de salvar na lista usam `separacao.carrinho.salvar`. O F12 da tela principal finaliza o documento separadamente. Esta revisão exige o servidor com o evento e os arquivos `carrinho.salvar.validar.sql` e `carrinho.salvar.concluir.sql`, posteriores à distribuição 1.1.40. Não há nova migração para esse evento.
+O F12 dentro do carrinho e a ação de salvar na lista usam `separacao.carrinho.salvar`. O F12 da tela principal finaliza o documento separadamente. Esta revisão exige o servidor com o evento e os arquivos `carrinho.salvar.validar.sql` e `carrinho.salvar.concluir.sql`, posteriores à distribuição 1.1.40. Para a proteção contra edições simultâneas com F7 e F8, use o servidor com V000028.
 
 ## Como identificar o último uso
 
@@ -11,7 +11,7 @@ Quando a identidade do último estágio diverge, o coletor repete a consulta uma
 ## Confirmação e gravação
 
 1. Confira carrinho, percurso, estágio e número de registros. A consulta percorre todas as páginas. A permissão de salvar em nome de outro operador é `SalvaCarrinhoOutroUsuario`.
-2. O [repositório](../../lib/src/repository/expedicao_separacao_item/salvar_carrinho_repository.dart) envia uma mutação com empresa, separação, carrinho, percurso, item do estágio, usuário do processo e `Itens`. Cada registro contém o item do scan ou da marca em cinco dígitos, produto, situação original e quantidade positiva em texto com quatro casas. Inclua `SP`, `FN` e `QE`. Exclua `CA`.
+2. O [repositório](../../lib/src/repository/expedicao_separacao_item/salvar_carrinho_repository.dart) envia uma mutação com empresa, separação, carrinho, percurso, item do estágio, usuário do processo, `VersaoEdicao` e `Itens`. O desktop consulta `separacao.carrinho.edicao` antes de montar a lista. Se o F7 ou o F8 modificar o estágio após essa consulta, a versão vence. Consulte a [recuperação após queda](./finalizacao-separacao.md#pendência-durante-f7-ou-f8-de-outra-sessão). Cada registro contém o item do scan ou da marca em cinco dígitos, produto, situação original e quantidade positiva em texto com quatro casas. Inclua `SP`, `FN` e `QE`. Exclua `CA`.
 3. O servidor compara o conjunto confirmado com os dados persistidos. Na mesma transação converte os físicos `SP` em `FN`, preserva as faltas, recalcula o físico e finaliza o cadastro e o estágio.
 4. O recibo deve corresponder à chave original e informar estágio `SEPARADO`. A sessão de origem relê o documento, os totais e os carrinhos. As demais sessões recebem [o aviso de salvamento](./listen-situacao.md). A situação do estágio sozinha não comprova o fechamento do documento.
 

@@ -16,7 +16,7 @@ Fonte no servidor: `D:\Developer\Node\expedicao-server\docs\contratos`. Comunica
 6. [Listen da situação](./listen-situacao.md) — inventário de todos os `*.listen`; insert/quantidade `allEvent: false`; faixa `allEvent: true`
 7. [Proteções do servidor](./protecoes-servidor.md) — já no ar; emergência **já neste desktop**; ainda não. Fonte: `docs/socket/protecoes-cliente.md`. Regras 26–27. Falta de estoque (28–39) **não** é proteção de lista: [feature](../feature/falta-estoque/README.md)
 8. [Chave de Item](./item-chave.md) — `itemSequenceKey` / `sameGridItem`; excluir e separar/conferir tudo
-9. [Setor de estoque](./setor-estoque.md) — bind `CodSetorEstoque` usuário × produto (conferência: `CodSetorConferencia`); só se os dois forem `> 0`; `null`/`0` libera. Vale no scan, excluir e registrar falta
+9. [Setor de estoque](./setor-estoque.md) — bind `CodSetorEstoque` usuário × produto (conferência: `CodSetorConferencia`); só se os dois forem `> 0`; `null`/`0` libera. Vale no scan, na exclusão, no registro de falta e nos lotes F7/F8 da separação
 10. [Recuperar carrinho](./recuperar-carrinho.md) — F11 tela inicial (último estágio cancelado) vs F11 no carrinho (penúltimo)
 11. [Agrupar carrinho](./agrupar-carrinho.md) — F6 destino / F7 assistente; só conferência; não move item
 12. [Modais](./modais.md) — `Navigator.pop` / `DialogCloseGuard`; `Get.back()` não fecha loading. Bloqueio de falta por ocorrência da linha: fonte `docs/socket/falta-estoque-cliente.md#bloqueio-por-ocorrência-da-linha-contrato-do-coletor` no servidor.
@@ -24,8 +24,8 @@ Fonte no servidor: `D:\Developer\Node\expedicao-server\docs\contratos`. Comunica
 14. [Consulta HTTP](./consulta-http.md) — `Page`, `Offset`, `Limit`
 15. [Concorrência e idempotência](./concorrencia-idempotencia.md) — dois coletores, autocommit, riscos de duplicação e contrato ainda necessário
 16. [Item e totais sob concorrência](./item-totais-concorrencia.md) — contador monotônico, recomposição transacional, versões e ajustes propostos no desktop
-17. [Separar tudo / conferir tudo](./separar-conferir-tudo.md) — abatimento repetido, unidades, escopo de carrinho e distribuição visual
-18. [Reconferir tudo](./reconferir-tudo.md) — exclusão física, limpeza parcial, totais restantes e concorrência
+17. [Separar tudo / conferir tudo](./separar-conferir-tudo.md) — F7 por setor, versão de edição e saldo por produto e unidade
+18. [Reconferir tudo](./reconferir-tudo.md) — F8 transacional por setor na separação, preservação de faltas e releitura
 19. [Excluir/cancelar item](./excluir-cancelar-item.md) — saldo individual, seleção antiga, unidades e erro após commit
 20. [Erros após gravação](./erros-pos-gravacao.md) — commit sem resposta de sucesso, lacuna em erro de negócio individual e política proposta
 21. [Recuperação de grades e totais](./recuperacao-grades-totais.md) — limites da validação estrutural e liberação com agregado persistido inconsistente

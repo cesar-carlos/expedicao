@@ -1,6 +1,6 @@
 ---
 description: Setor — estoque na separação, conferência no conferir
-globs: "**/{separacao_controller.dart,conferencia_controller.dart,separar_grid_controller.dart,conferir_grid_controller.dart,*adicionar*service.dart,processo_executavel_model.dart,app_helper.dart,falta_estoque_item_lookup.dart}"
+globs: "**/{separacao_controller.dart,conferencia_controller.dart,separar_grid_controller.dart,conferir_grid_controller.dart,*adicionar*service.dart,lote_separacao.dart,processo_executavel_model.dart,app_helper.dart,falta_estoque_item_lookup.dart}"
 alwaysApply: false
 ---
 
@@ -25,5 +25,6 @@ Setor válido é **maior que zero**. `null` e `0` são indefinido (`setorDefinid
 - Vale no scan, no excluir e no **Registrar falta** (`FaltaEstoqueItemLookup`: `CodSetorEstoque` do usuário × do produto). Na conferência o item do carrinho não tem setor: buscar o produto na lista a conferir.
 - TESTE: as validações de setor de conferência (scan, excluir, ícone `ban`) estão comentadas. A separação continua filtrando. Só descomentar se for pedido explicitamente.
 - A grade mostra todos os itens. Não filtrar `separar.consulta` / `conferir.item.consulta` com o setor do usuário.
-- F7 envia todos os saldos. O servidor recusa o lote integral se houver saldo de setor incompatível. Conferir tudo mantém o comportamento anterior.
+- F7 e F8 da separação usam `LoteSeparacao`. Calcular os saldos do F7 só dos produtos permitidos, descontando SP/FN/QE de todo o documento. O F8 remove só as SP permitidas do estágio atual. Preservar QE, CA, outros setores e outros estágios.
+- Consultar `separacao.carrinho.edicao` antes da foto e enviar `VersaoEdicao` em ambos os comandos. Operador e setor vêm do processo, mesmo após a identificação administrativa. O servidor valida o conjunto completo. Nunca enviar lotes via CRUD. Conferência mantém o comportamento anterior.
 - Não filtrar com `LIKE` em `CodSetoresEstoque`.

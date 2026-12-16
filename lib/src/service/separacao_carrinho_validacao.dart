@@ -7,18 +7,28 @@ typedef SeparacaoQuantidadeItem = ({
   double quantidade,
 });
 
+/// Valores do Socket em decimal(18,4), inclusive acima da precisão de double.
+typedef SeparacaoQuantidadeLote = ({
+  int codProduto,
+  String codUnidadeMedida,
+  String quantidade,
+});
+
 abstract class SeparacaoCarrinhoValidacao {
   /// O SP não identifica a linha pedida. Abate cada scan e QE uma vez
   /// no grupo correspondente, mesmo com várias linhas do mesmo produto.
-  static List<SeparacaoQuantidadeItem> pendentesParaSepararTudo({
-    required Iterable<SeparacaoQuantidadeItem> pedido,
-    required Iterable<SeparacaoQuantidadeItem> ativos,
+  static List<SeparacaoQuantidadeLote> pendentesParaSepararTudo({
+    required Iterable<SeparacaoQuantidadeLote> pedido,
+    required Iterable<SeparacaoQuantidadeLote> ativos,
   }) {
     final saldo = <(int, String), int>{};
-    void somar(SeparacaoQuantidadeItem item, int sinal) {
+    void somar(SeparacaoQuantidadeLote item, int sinal) {
       final chave = (item.codProduto, item.codUnidadeMedida);
-      saldo[chave] =
-          (saldo[chave] ?? 0) + sinal * (item.quantidade * 10000).round();
+      final valor = FaltaEstoqueQuantidade.paraEscala4Int(item.quantidade);
+      if (valor == null) {
+        throw const FormatException('Quantidade inválida no lote.');
+      }
+      saldo[chave] = (saldo[chave] ?? 0) + sinal * valor;
     }
 
     for (final item in pedido) {
@@ -33,7 +43,7 @@ abstract class SeparacaoCarrinhoValidacao {
           (
             codProduto: entry.key.$1,
             codUnidadeMedida: entry.key.$2,
-            quantidade: entry.value / 10000,
+            quantidade: FaltaEstoqueQuantidade.deEscala4Int(entry.value),
           ),
     ];
   }

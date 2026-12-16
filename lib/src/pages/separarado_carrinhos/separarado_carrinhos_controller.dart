@@ -1,3 +1,5 @@
+import '../../repository/expedicao_separacao_item/edicao_carrinho_separacao_repository.dart';
+
 import 'package:app_expedicao/src/service/percurso_separacao.dart';
 import 'package:app_expedicao/src/service/separar_finalizar_service.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
@@ -185,7 +187,12 @@ class SeparadoCarrinhosController extends GetxController {
             throw AppError('[50092] Estágio original não encontrado.');
           }
           await _validarAberto(item, original.estagio);
+          final versao = await EdicaoCarrinhoSeparacaoRepository(
+            Get.find<AppSocketConfig>(),
+            item,
+          ).consultarVersao();
           final foto = RecuperacaoOperacaoCarrinho(
+            versaoEdicao: versao,
             etapa: original.estagio,
             usuario: _processoExecutavel.codUsuario,
             cancelamento: true,
@@ -245,6 +252,7 @@ class SeparadoCarrinhosController extends GetxController {
               enviar: () => CancelamentoCarrinhoSeparacaoRepository().cancelar(
                 etapa: item,
                 usuario: preparo.foto.usuario,
+                versaoEdicao: preparo.foto.versaoEdicao!,
                 faltas: faltas,
               ),
               foto: preparo.foto,
@@ -460,6 +468,10 @@ class SeparadoCarrinhosController extends GetxController {
       return false;
     }
 
+    final versao = await EdicaoCarrinhoSeparacaoRepository(
+      Get.find<AppSocketConfig>(),
+      item,
+    ).consultarVersao();
     final itensSeparacaoCarrinho = await _itensNaoCanceladosDoCarrinho(item);
     if (itensSeparacaoCarrinho.isEmpty) {
       await MessageDialogView.show(
@@ -497,7 +509,8 @@ class SeparadoCarrinhosController extends GetxController {
             process: () async {
               try {
                 return await runSocketMutation(
-                  () => _persistirSaveCart(item, itensSeparacaoCarrinho),
+                  () =>
+                      _persistirSaveCart(item, itensSeparacaoCarrinho, versao),
                 );
               } catch (err) {
                 return _SaveCartResultado.fromError(err);
@@ -565,6 +578,7 @@ class SeparadoCarrinhosController extends GetxController {
   Future<_SaveCartResultado> _persistirSaveCart(
     ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
     List<ExpedicaSeparacaoItemConsultaModel> confirmados,
+    String versao,
   ) async {
     final carrinhoEstagio = await _carregarCarrinhoEstagio(item);
     if (carrinhoEstagio == null) {
@@ -625,11 +639,16 @@ class SeparadoCarrinhosController extends GetxController {
       etapa: carrinhoPercursoEstagio,
       usuario: _processoExecutavel.codUsuario,
       cancelamento: false,
+      versaoEdicao: versao,
       confirmados: confirmados.map(ExpedicaoSeparacaoItemModel.fromConsulta),
     );
     await _finalizacao(foto).acompanharFoto(
-      enviar: () => SalvarCarrinhoRepository(socket)
-          .salvar(etapa: item, usuario: foto.usuario, confirmados: confirmados),
+      enviar: () => SalvarCarrinhoRepository(socket).salvar(
+        etapa: item,
+        usuario: foto.usuario,
+        versaoEdicao: versao,
+        confirmados: confirmados,
+      ),
       foto: foto,
     );
 

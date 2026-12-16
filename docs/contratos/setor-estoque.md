@@ -60,11 +60,12 @@ Eventos do servidor que este coletor **não** emite: `separar.usuario.setor.cons
 | Excluir na conferência | `ConferenciaController._onRemoveItemConferenciaGrid` | *Não é possivel remover!* / *O produto não esta no seu setor conferência!* — **TESTE: comentada. Só descomentar se for pedido explicitamente.** |
 | Ícone da grade a conferir | `ConferirGridController.iconIndicator` | Ícone `ban` vermelho (não impede sozinho) — **TESTE: comentada. Só descomentar se for pedido explicitamente.** |
 
-A lista da tela mostra **todos** os itens. O recorte é na hora de bipar / excluir / registrar falta.
+A lista da tela mostra **todos** os itens. A separação aplica a regra ao bipar, excluir, registrar falta e preparar os lotes do F7 e do F8.
 
-## O que não aplica
+## Lotes e consultas
 
-- **Separar tudo** envia o conjunto integral de saldos. O servidor recusa saldo de setor incompatível. **Conferir tudo** mantém o fluxo anterior.
+- [Separar tudo](./separar-conferir-tudo.md) inclui todos os saldos positivos permitidos. [Reconferir tudo](./reconferir-tudo.md) remove as leituras físicas permitidas do estágio atual. Se houver setores diferentes, as demais linhas permanecem na grade. A identificação administrativa mantém o setor do operador do processo.
+- **Conferir tudo** na conferência mantém o fluxo anterior.
 - `SepararGridController.getItensSort` / `itensSortSetor` usa `setorPermitido`. **Ninguém chama.** A tela mostra todos os itens.
 - `separar.consulta`, `separar.item.consulta` e `conferir.item.consulta` **não** mandam o setor do usuário no `WHERE`. A grade vem completa.
 
@@ -95,7 +96,8 @@ Páginas: [Separação](../separacao/separacao_estoque_documentation.md). Confer
 5. Conferência, códigos diferentes e `> 0`: bipar recusa. Excluir recusa. Ícone `ban`.
 6. Conferência, usuário **sem** setor (`null` ou `0`): bipar qualquer setor.
 7. Item **sem** setor (`null` ou `0`), usuário setorizado (os dois fluxos): bipar e operar. Registrar falta também não recorta.
-8. No F7, validar que saldo de outro setor bloqueia todo o lote quando operador e produto possuem setores positivos diferentes.
+8. Com dois setores no mesmo documento, usar F7 e conferir que só as pendências permitidas foram separadas. Repetir sem setor no usuário e verificar todos os saldos.
+9. Misturar leituras de dois setores, produto sem setor e falta no mesmo carrinho. Após F8, confirmar que as SP de outro setor e as QE permaneceram. As leituras nos demais carrinhos continuam no total. Verificar também a atualização na outra sessão.
 
 ## Diagnóstico no desktop
 

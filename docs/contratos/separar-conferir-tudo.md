@@ -1,20 +1,22 @@
 # Separar tudo e conferir tudo: saldo, linhas e unidades
 
-## F7 da separação em 15/12/2026
+## F7 da separação por setor
 
-A identificação do operador inicia uma única confirmação. O desktop bloqueia outro F7 desde a abertura do diálogo. Lê todas as páginas de pedido, leituras e estágios SE, em blocos de 500, e verifica o último uso do carrinho por data e hora. O item numérico só desempata no mesmo percurso.
+O desktop bloqueia novos lotes antes da primeira consulta. `LoteSeparacao` consulta `separacao.carrinho.edicao` com `Where` em lista de `key` e `value` para empresa, separação, carrinho, percurso e item do estágio. Confere a chave e conserva `VersaoEdicao` (64 hexadecimais maiúsculos). Carrega todas as páginas de pedido, leituras e estágios SE. Verifica o último uso por data e hora, com desempate por item numérico apenas no mesmo percurso.
+
+O [setor do processo](./setor-estoque.md) continua valendo após a identificação administrativa. O desktop considera o produto se um dos setores for nulo ou zero ou se os códigos positivos coincidirem. O servidor consulta o operador por empresa em `CaixaOperador` e compara o conjunto completo de saldos permitidos dentro da transação. As grades continuam completas. Sem saldo elegível, o desktop avisa e encerra sem enviar a mutação.
 
 O pedido exige uma única linha por produto, mesmo que a unidade se repita. O saldo em quatro casas desconta SP, FN e QE uma vez. CA e leituras de estágios CANCELADA ficam fora. Vínculo desconhecido, duplicidade ou divergência de unidade interrompe a operação. O servidor confere o conjunto completo, o operador e o setor sob transação.
 
-`separacao.carrinho.separarTudo` recebe `Session`, `ResponseIn` e `Mutation` com um único objeto. A chave contém `CodEmpresa`, `CodSepararEstoque`, `CodCarrinhoPercurso`, `CodCarrinho`, `ItemCarrinhoPercurso` de cinco dígitos, `CodUsuario` e `Operacao` UUID v4. `Itens` contém todos os saldos positivos com `CodProduto`, `CodUnidadeMedida` e `Quantidade` decimal em texto. A sessão do envelope identifica os novos SP. O estágio segue aberto.
+`separacao.carrinho.separarTudo` recebe `Session`, `ResponseIn` e `Mutation` com um único objeto. A chave contém `CodEmpresa`, `CodSepararEstoque`, `CodCarrinhoPercurso`, `CodCarrinho`, `ItemCarrinhoPercurso` de cinco dígitos, `CodUsuario` e `Operacao` UUID v4. O comando inclui `VersaoEdicao`. `Itens` contém todos os saldos positivos permitidos com `CodProduto`, `CodUnidadeMedida` e `Quantidade` decimal em texto. A sessão do envelope identifica os novos SP. O estágio segue aberto.
 
-O recibo devolve a chave e substitui `Itens` por `ItensAdicionados`. Conferir sessão, identidade e contagem. Reler os novos SP do estágio e conferir operador, sessão, produto, unidade e quantidade. Atualizar as grades do documento e do carrinho. O aviso `separacao.carrinho.separarTudo.listen` solicita releitura nas demais sessões sem depender de `Situacao` ou de eventos individuais.
+O recibo devolve somente a chave com o UUID e `ItensAdicionados`. Conferir sessão, identidade e contagem. Reler os novos SP do estágio e conferir operador, sessão, produto, unidade e quantidade. Atualizar as grades do documento e do carrinho. O aviso `separacao.carrinho.separarTudo.listen` solicita releitura nas demais sessões sem depender de `Situacao` ou de eventos individuais.
 
-Em conflito, erro ou perda da resposta, consultar o estado persistido e exigir revisão. Nunca repetir automaticamente nem dividir em inserts. O bip individual continua usando `separacao.item.insert` com um SP. F12 e cancelamento usam exclusivamente os comandos integrais do carrinho. Publicar o servidor compatível antes do desktop.
+Em conflito, erro ou perda da resposta, consultar o estado persistido e exigir revisão. Nunca repetir automaticamente nem dividir em inserts. O bip individual continua usando `separacao.item.insert` com um SP. F12 e cancelamento usam exclusivamente os comandos integrais do carrinho. Publicar o servidor compatível com V000028 antes do desktop. O [F8](./reconferir-tudo.md) usa a mesma consulta de edição e o mesmo setor.
 
 ## Histórico da revisão de 13/11/2026
 
-O levantamento abaixo descreve o comportamento anterior. Os achados sobre abatimento repetido, mistura de unidades e atualização local da primeira linha foram corrigidos no F7 da separação. A conferência mantém o fluxo anterior.
+O levantamento abaixo é histórico. Em dezembro, o F7 da separação passou a aplicar a regra de setor, validar as unidades e abater cada leitura apenas uma vez. A conferência mantém o fluxo anterior.
 
 ## Caminho analisado em novembro
 

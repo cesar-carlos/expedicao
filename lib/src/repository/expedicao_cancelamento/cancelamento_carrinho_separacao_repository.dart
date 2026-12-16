@@ -17,8 +17,14 @@ class CancelamentoCarrinhoSeparacaoRepository {
   Future<void> cancelar({
     required ExpedicaoCarrinhoPercursoEstagioConsultaModel etapa,
     required int usuario,
+    required String versaoEdicao,
     required List<CancelamentoQuebra> faltas,
   }) async {
+    if (!RegExp(r'^[0-9A-F]{64}$').hasMatch(versaoEdicao)) {
+      throw AppError(
+        '[50092] Versão da confirmação inválida. Confira o carrinho.',
+      );
+    }
     final chave = {
       'CodEmpresa': etapa.codEmpresa,
       'CodSepararEstoque': etapa.codOrigem,
@@ -51,7 +57,12 @@ class CancelamentoCarrinhoSeparacaoRepository {
     try {
       await _socket.mutateMapped(
         eventSuffix: 'separacao.carrinho.cancelar',
-        mutation: {...chave, 'CodUsuario': usuario, 'Quebras': quebras},
+        mutation: {
+          ...chave,
+          'CodUsuario': usuario,
+          'VersaoEdicao': versaoEdicao,
+          'Quebras': quebras,
+        },
         fromJson: (json) {
           if (json['Situacao'] != ExpedicaoSituacaoModel.cancelada ||
               chave.entries.any((e) => json[e.key] != e.value)) {

@@ -1,4 +1,19 @@
-# Reconferir tudo: exclusão, saldos e falhas parciais
+# Reconferir tudo na separação
+
+## F8 por setor com V000028
+
+O F8 remove as leituras físicas `SP` permitidas no estágio aberto selecionado. O estágio continua aberto para novas bipagens ou [F7](./separar-conferir-tudo.md). Preserva `QE`, `CA`, leituras de outros setores positivos e demais estágios. O total do documento continua incluindo o físico dos demais carrinhos.
+
+1. O desktop bloqueia duplo clique e captura a grade visível. Consulta `separacao.carrinho.edicao` pelas mesmas cinco chaves do F7 antes de ler todas as páginas de itens, leituras e estágios.
+2. Confere o último uso do carrinho e o [setor do operador do processo](./setor-estoque.md). Códigos positivos diferentes excluem a linha do lote. Nulo ou zero de qualquer lado permite a linha. Sem SP elegível, avisa e encerra.
+3. Confere a seleção com as SP exibidas, incluindo item, operador original, sessão, quantidade, data e hora. A identificação administrativa confirma o lote uma única vez. Se a sessão, o operador ou o setor mudar, exige nova revisão.
+4. Envia `separacao.carrinho.reconferirTudo` com `Session = socket.id`, `ResponseIn` e `Mutation` contendo um objeto. Usa `CodEmpresa`, `CodSepararEstoque`, `CodCarrinho`, `CodCarrinhoPercurso`, `ItemCarrinhoPercurso` com cinco dígitos, `CodUsuario`, `Operacao` UUID v4, `VersaoEdicao` e `Itens`. Cada leitura contém `Item` com cinco dígitos, `CodProduto`, `CodUnidadeMedida`, `Quantidade` textual com quatro casas, `CodSeparador` e `SessionId` originais.
+5. O servidor valida setor, versão e conjunto integral, exclui e recalcula os totais na mesma transação. A resposta e o aviso `separacao.carrinho.reconferirTudo.listen` trazem as chaves, o operador, o UUID e `ItensRemovidos`. A origem confere a contagem e as leituras preservadas. Os dois coletores releem as grades do documento, inclusive em outro setor ou carrinho.
+6. Em conflito, queda ou recibo divergente, reler o estado gravado e exigir revisão. Sem reenvio automático. A lixeira individual continua em `separacao.item.delete`. Nunca usá-la para executar o F8.
+
+## Histórico da revisão de novembro
+
+O texto a seguir descreve o fluxo anterior da separação e os riscos levantados na conferência. O F8 da separação foi substituído pelo comando acima. A conferência permanece fora desta alteração.
 
 Revisão estática em 2026-11-13. Sem executar app, API, SQL, migração ou testes reais. Achados e propostas abaixo não representam correções implementadas.
 

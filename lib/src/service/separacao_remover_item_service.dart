@@ -1,3 +1,7 @@
+import 'package:get/get.dart';
+
+import '../model/expedicao_separacao_item_consulta_model.dart';
+import '../repository/expedicao_separacao_item/separacao_item_consulta_repository.dart';
 import '../model/cancelamento_quebra.dart';
 import '../model/processo_executavel_model.dart';
 import 'separacao_falta_estoque_service.dart';
@@ -5,91 +9,49 @@ import 'separar_consultas_services.dart';
 import 'socket_mutation_action.dart';
 
 import 'package:app_expedicao/src/model/expedicao_separacao_item_model.dart';
-import 'package:app_expedicao/src/repository/expedicao_separacao_item/separacao_item_consulta_repository.dart';
 import 'package:app_expedicao/src/repository/expedicao_separacao_item/separacao_item_repository.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
-import 'package:app_expedicao/src/model/expedicao_item_situacao_model.dart';
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
 import 'package:app_expedicao/src/app/app_helper.dart';
 
 class SeparacaoRemoverItemService {
   final ExpedicaoCarrinhoPercursoEstagioConsultaModel percursoEstagioConsulta;
-  final separacaoItemConsultaRepository = SeparacaoItemConsultaRepository();
   final separacaoItemRepository = SeparacaoItemRepository();
 
   SeparacaoRemoverItemService({required this.percursoEstagioConsulta});
 
-  Future<void> remove({required String item}) async {
-    return runSocketMutation(() async {
-      try {
-        final itemKey = AppHelper.itemSequenceKey(item);
-        final queryBuilder = QueryBuilder()
-            .equals('CodEmpresa', percursoEstagioConsulta.codEmpresa)
-            .equals('CodSepararEstoque', percursoEstagioConsulta.codOrigem)
-            .equals('Item', itemKey);
-
-        final response = await separacaoItemRepository.select(queryBuilder);
-        if (response.isEmpty) {
+  Future<void> remove(ExpedicaSeparacaoItemConsultaModel selecionada) =>
+      runSocketMutation(() async {
+        final alvo = percursoEstagioConsulta;
+        final item = ExpedicaoSeparacaoItemModel.fromConsulta(selecionada);
+        final consulta = QueryBuilder()
+            .equals('CodEmpresa', alvo.codEmpresa)
+            .equals('CodSepararEstoque', alvo.codOrigem)
+            .equals('Item', item.item);
+        final atual = (await SeparacaoItemConsultaRepository().select(consulta))
+            .singleOrNull;
+        if (atual == null ||
+            atual.situacao != 'SP' ||
+            atual.codCarrinho != alvo.codCarrinho ||
+            atual.codCarrinhoPercurso != alvo.codCarrinhoPercurso ||
+            !AppHelper.sameGridItem(atual.itemCarrinhoPercurso, alvo.item) ||
+            atual.codEmpresa != alvo.codEmpresa ||
+            atual.codSepararEstoque != alvo.codOrigem ||
+            item.quantidadeExata.isEmpty ||
+            !AppHelper.setorPermitido(
+              Get.find<ProcessoExecutavelModel>().codSetorEstoque,
+              atual.codSetorEstoque,
+            ) ||
+            !item.mesmaLeitura(
+              ExpedicaoSeparacaoItemModel.fromConsulta(atual),
+            )) {
           throw AppError(
-            'Item não encontrado para exclusão.',
-            details: 'Item=$itemKey',
+            '[50092] A leitura mudou ou saiu do seu setor. Confira o carrinho.',
           );
         }
-
-        for (var el in response) {
-          await separacaoItemRepository.delete(el);
-        }
-      } catch (e) {
-        throw AppError.fromUnknown(e);
-      }
-    });
-  }
-
-  Future<void> removeAll() async {
-    return runSocketMutation(() async {
-      try {
-        final queryBuilder = QueryBuilder()
-            .equals('CodEmpresa', percursoEstagioConsulta.codEmpresa)
-            .equals('CodSepararEstoque', percursoEstagioConsulta.codOrigem)
-            .allRows();
-
-        final response = await separacaoItemRepository.select(queryBuilder);
-        await separacaoItemRepository.deleteAll(response);
-      } catch (e) {
-        throw AppError.fromUnknown(e);
-      }
-    });
-  }
-
-  Future<void> removeAllItensCart() async {
-    return runSocketMutation(() async {
-      try {
-        final queryBuilder = QueryBuilder()
-            .equals('CodEmpresa', percursoEstagioConsulta.codEmpresa)
-            .equals('CodSepararEstoque', percursoEstagioConsulta.codOrigem)
-            .equals(
-              'CodCarrinhoPercurso',
-              percursoEstagioConsulta.codCarrinhoPercurso,
-            )
-            .equals('ItemCarrinhoPercurso', percursoEstagioConsulta.item)
-            .allRows();
-
-        final separacaoItensConsulta = await separacaoItemConsultaRepository
-            .select(queryBuilder);
-
-        final itensDel = separacaoItensConsulta
-            .where((el) => !ExpedicaoItemSituacaoModel.isQuebra(el.situacao))
-            .map(ExpedicaoSeparacaoItemModel.fromConsulta)
-            .toList();
-
-        if (itensDel.isEmpty) return;
-        await separacaoItemRepository.deleteAll(itensDel);
-      } catch (e) {
-        throw AppError.fromUnknown(e);
-      }
-    });
-  }
+        await separacaoItemRepository.delete(item);
+      });
 
   Future<List<CancelamentoQuebra>> prepararQuebras(
     ProcessoExecutavelModel operador, {

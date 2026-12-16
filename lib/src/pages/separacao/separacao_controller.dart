@@ -1,3 +1,4 @@
+import '../../service/lote_separacao.dart';
 import '../../service/percurso_separacao.dart';
 import '../../service/socket_mutation_action.dart';
 
@@ -35,7 +36,6 @@ import 'package:app_expedicao/src/pages/separacao/grid_separacao/separacao_carri
 import 'package:app_expedicao/src/pages/common/Identificacao_dialog/identificacao_dialog_view.dart';
 import 'package:app_expedicao/src/pages/common/confirmation_dialog/confirmation_dialog_view.dart';
 import 'package:app_expedicao/src/pages/common/message_dialog/message_dialog_view.dart';
-import 'package:app_expedicao/src/model/expedicao_separar_item_consulta_model.dart';
 import 'package:app_expedicao/src/service/carrinho_percurso_estagio_services.dart';
 import 'package:app_expedicao/src/service/separacao_adicionar_item_service.dart';
 import 'package:app_expedicao/src/model/processo_executavel_model.dart';
@@ -743,82 +743,68 @@ class SeparacaoController extends GetxController {
         detail: 'O item será removido do carrinho.',
       );
 
-      if (confirmation != null && confirmation) {
+      if (confirmation == true && !isClosed && !viewMode) {
         try {
           await LoadingProcessDialogGenericWidget.show<bool>(
             context: Get.context!,
-            process: () async {
-              try {
-                await SeparacaoRemoverItemService(
-                  percursoEstagioConsulta: percursoEstagioConsulta,
-                ).remove(item: el.item);
-
-                _separacaoGridController.removeGrid(el);
-
-                final itemSeparar = _findItemSepararGrid(el.codProduto);
-                if (itemSeparar != null) {
-                  _separarGridController.updateGrid(
-                    itemSeparar.copyWith(
-                      quantidadeSeparacao:
-                          SeparacaoCarrinhoValidacao.quantidadeSeparacaoAposRemover(
-                            quantidadeSeparacao:
-                                itemSeparar.quantidadeSeparacao,
-                            quantidadeItem: el.quantidade,
-                            ehQuebra: false,
-                          ),
-                    ),
-                  );
-                }
-
-                return true;
-              } catch (err) {
-                rethrow;
-              }
-            },
+            process: () => runSocketMutation(() async {
+              await SeparacaoRemoverItemService(
+                percursoEstagioConsulta: percursoEstagioConsulta,
+              ).remove(el);
+              await _relerAposAlteracao();
+              return true;
+            }),
           );
         } catch (_) {
-          // O snackbar do loading já mostrou AppError.display.
+          await _recarregarAposFalha();
         }
       }
-
+      if (isClosed) return;
       if (scanFocusNode.canRequestFocus) {
         scanFocusNode.requestFocus();
       }
     };
   }
 
-  Future<void> onSepararTudo() async {
-    if (_processando) {
+  Future<void> _relerAposAlteracao() async {
+    final recovery = Get.find<AppSocketConfig>().recovery;
+    if (recovery.needsRefresh) {
+      await recovery.refresh();
       return;
     }
-
-    if (viewMode) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Não é possivel separar tudo!',
-        detail: 'O carrinho esta em modo de visualização..',
-      );
-
-      return;
+    if (Get.isRegistered<SepararController>()) {
+      await Get.find<SepararController>().recarregarDocumento();
     }
+    if (!isClosed) await _reloadAfterConnection();
+  }
 
-    final aindaPendente = _separarGridController.itens.any(
-      (el) => el.aindaPendente,
-    );
-    if (!aindaPendente) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Não existe itens para separar!',
-        detail: 'Todos os itens ja foram separados!',
-      );
-
-      scanFocusNode.requestFocus();
-      return;
-    }
-
-    _processando = true;
+  Future<void> _recarregarAposFalha() async {
+    final recovery = Get.find<AppSocketConfig>().recovery;
+    recovery.invalidate();
     try {
-      final recovery = Get.find<AppSocketConfig>().recovery;
+      await recovery.refresh();
+    } catch (e) {
+      AppSocketListenLog.error('SeparacaoController.recarregar', e);
+    }
+  }
+
+  Future<void> onSepararTudo() => _executarLote(reconferir: false);
+
+  Future<void> onReconferirTudo() => _executarLote(reconferir: true);
+
+  Future<void> _executarLote({required bool reconferir}) async {
+    if (_processando || isClosed) return;
+    _processando = true;
+    final recovery = Get.find<AppSocketConfig>().recovery;
+    try {
+      if (viewMode) {
+        await MessageDialogView.show(
+          context: Get.context!,
+          message: 'O carrinho está em modo de visualização.',
+          detail: 'Abra o carrinho para edição antes de continuar.',
+        );
+        return;
+      }
       try {
         await recovery.beforeMutation();
       } catch (erro) {
@@ -828,105 +814,44 @@ class SeparacaoController extends GetxController {
         return;
       }
       if (isClosed || viewMode) return;
+      final alvo = percursoEstagioConsulta;
+      final visiveis = _separacaoGridController.itens.toList();
+      final lote = await LoadingProcessDialogGenericWidget.show<LoteSeparacao>(
+        context: Get.context!,
+        process: () => LoteSeparacao.preparar(
+          alvo,
+          reconferir: reconferir,
+          visiveis: visiveis,
+        ),
+      );
+      if (isClosed || viewMode || alvo != percursoEstagioConsulta) return;
       final confirmation = await IdentificacaoDialogView.show(
         context: Get.context!,
       );
-      if (confirmation == null || isClosed || viewMode) return;
-      try {
-        await LoadingProcessDialogGenericWidget.show<bool>(
-          context: Get.context!,
-          process: () async {
-            await SeparacaoAdicionarItemService(
-              percursoEstagioConsulta: percursoEstagioConsulta,
-            ).addAll();
-            if (recovery.needsRefresh) {
-              await recovery.refresh();
-            } else {
-              if (Get.isRegistered<SepararController>()) {
-                await Get.find<SepararController>().recarregarDocumento();
-              }
-              if (!isClosed) await _reloadAfterConnection();
-            }
-            return true;
-          },
-        );
-      } catch (_) {
-        // O loading já exibiu a falha. Refazer somente consultas.
-        recovery.invalidate();
-        try {
-          await recovery.refresh();
-        } catch (e) {
-          AppSocketListenLog.error('SeparacaoController.onSepararTudo', e);
-        }
+      if (confirmation == null ||
+          isClosed ||
+          viewMode ||
+          alvo != percursoEstagioConsulta) {
+        return;
       }
+      await LoadingProcessDialogGenericWidget.show<bool>(
+        context: Get.context!,
+        process: () => runSocketMutation(() async {
+          await lote.executar();
+          await _relerAposAlteracao();
+          return true;
+        }),
+      );
+    } on LoteSemItens {
+      // A consulta encerrou sem candidatos e sem escrita. O aviso já foi exibido.
+      return;
+    } catch (_) {
+      await _recarregarAposFalha();
     } finally {
       _processando = false;
       if (!isClosed && scanFocusNode.canRequestFocus) {
         scanFocusNode.requestFocus();
       }
-    }
-  }
-
-  Future<void> onReconferirTudo() async {
-    if (_processando) {
-      return;
-    }
-
-    if (viewMode) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Não é possivel reconferir!',
-        detail: 'O carrinho esta em modo de visualização..',
-      );
-
-      return;
-    }
-
-    final itensFisicos = _separacaoGridController.itens
-        .where((el) => !ExpedicaoItemSituacaoModel.isQuebra(el.situacao))
-        .toList();
-
-    if (itensFisicos.isEmpty) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Não existe itens no carrinho!',
-        detail: 'Não é possivel reconferir, pois não existe itens no carrinho!',
-      );
-
-      scanFocusNode.requestFocus();
-      return;
-    }
-
-    final confirmation = await IdentificacaoDialogView.show(
-      context: Get.context!,
-    );
-
-    if (confirmation != null) {
-      _processando = true;
-      try {
-        await LoadingProcessDialogGenericWidget.show<bool>(
-          context: Get.context!,
-          process: () async {
-            await SeparacaoRemoverItemService(
-              percursoEstagioConsulta: percursoEstagioConsulta,
-            ).removeAllItensCart();
-
-            if (Get.isRegistered<SepararController>()) {
-              await Get.find<SepararController>().recarregarDocumento();
-            }
-            if (!isClosed) await _fillGridSeparacaoItens();
-            return true;
-          },
-        );
-      } catch (_) {
-        // O snackbar do loading já mostrou AppError.display.
-      } finally {
-        _processando = false;
-      }
-    }
-
-    if (scanFocusNode.canRequestFocus) {
-      scanFocusNode.requestFocus();
     }
   }
 
@@ -1031,11 +956,6 @@ class SeparacaoController extends GetxController {
       indicator.value = colorIndicator;
       update();
     }
-  }
-
-  ExpedicaoSepararItemConsultaModel? _findItemSepararGrid(int codProduto) {
-    final el = _separarGridController.findCodProduto(codProduto);
-    return el;
   }
 
   void _liteners() {
