@@ -29,6 +29,72 @@ Map _linha(dynamic linhas) {
   throw AppError('[50092] Resposta inválida para a recuperação do carrinho.');
 }
 
+typedef PlanoRecuperacao = Map<ItemRecuperacao, String?>;
+
+List<Map<String, Object?>> serializarPlano(
+  PlanoRecuperacao itens, {
+  required bool comIdentidade,
+}) => [
+  for (final e in itens.entries)
+    {
+      'CodProduto': e.key.produto,
+      'CodUnidadeMedida': e.key.unidade,
+      'QuantidadeRecuperar': e.key.recuperar,
+      'QuantidadeRetirar': e.key.retirar,
+      if (comIdentidade) 'Item': e.value,
+    },
+];
+
+PlanoRecuperacao lerPlanoRecuperacao(
+  dynamic grupos, {
+  bool comIdentidade = false,
+}) {
+  if (grupos is! List || grupos.isEmpty || grupos.length > 99999) {
+    throw AppError('[50092] Lista de produtos inválida na recuperação.');
+  }
+  final ids = <String>{};
+  final chaves = <(int, String)>{};
+  final itens = <ItemRecuperacao, String?>{};
+  for (final grupo in grupos) {
+    if (grupo
+        case {
+          'CodProduto': int produto,
+          'CodUnidadeMedida': String unidade,
+          'QuantidadeRecuperar': String recuperar,
+          'QuantidadeRetirar': String retirar,
+        }
+        when grupo.length == (comIdentidade ? 5 : 4) &&
+            produto > 0 &&
+            unidade.trim().isNotEmpty &&
+            unidade.length <= 6 &&
+            _decimal.hasMatch(recuperar) &&
+            _decimal.hasMatch(retirar) &&
+            chaves.add((produto, unidade.trim().toUpperCase()))) {
+      final id = grupo['Item'];
+      if (comIdentidade &&
+          (!grupo.containsKey('Item') ||
+              (recuperar == '0.0000'
+                  ? id != null
+                  : !_item(id) || !ids.add(id)))) {
+        throw AppError(
+          '[50092] Identificação de leitura inválida na recuperação.',
+        );
+      }
+      itens[(
+            produto: produto,
+            unidade: unidade,
+            recuperar: recuperar,
+            retirar: retirar,
+          )] =
+          id;
+    } else {
+      throw AppError('[50092] Produto inválido ou repetido na recuperação.');
+    }
+  }
+
+  return Map.unmodifiable(itens);
+}
+
 /// As versões e a sessão são usadas somente enquanto a prévia está aberta.
 class PreviaRecuperacao {
   final Map<String, Object> chave;
@@ -104,42 +170,12 @@ class PreviaRecuperacao {
     if (linha.length != 2 ||
         token is! String ||
         !RegExp(r'^[0-9A-F]{64}$').hasMatch(token) ||
-        grupos is! List ||
-        grupos.isEmpty ||
-        grupos.length > 99999) {
+        grupos is! List) {
       throw AppError(
         '[50092] Prévia de recuperação inválida. Confira o carrinho.',
       );
     }
-    final chaves = <(int, String)>{};
-    final itens = <ItemRecuperacao>[];
-    for (final grupo in grupos) {
-      if (grupo
-          case {
-            'CodProduto': int produto,
-            'CodUnidadeMedida': String unidade,
-            'QuantidadeRecuperar': String recuperar,
-            'QuantidadeRetirar': String retirar,
-          }
-          when grupo.length == 4 &&
-              produto > 0 &&
-              unidade.trim().isNotEmpty &&
-              unidade.length <= 6 &&
-              _decimal.hasMatch(recuperar) &&
-              _decimal.hasMatch(retirar) &&
-              chaves.add((produto, unidade.trim().toUpperCase()))) {
-        itens.add((
-          produto: produto,
-          unidade: unidade,
-          recuperar: recuperar,
-          retirar: retirar,
-        ));
-      } else {
-        throw AppError(
-          '[50092] Produto inválido ou repetido na prévia da recuperação.',
-        );
-      }
-    }
+    final itens = lerPlanoRecuperacao(grupos).keys;
     return PreviaRecuperacao._(
       Map.unmodifiable(chave),
       sessao,

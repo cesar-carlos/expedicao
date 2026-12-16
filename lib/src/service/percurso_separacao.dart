@@ -134,6 +134,7 @@ class PercursoSeparacao {
   }
 
   Future<RecuperacaoPreparada> prepararRecuperacao({
+    required RevisarRecuperacao revisar,
     required AppSocketConfig socket,
     required int carrinho,
     required int usuario,
@@ -223,9 +224,10 @@ class PercursoSeparacao {
         empresa,
         documento,
         usuario,
+        revisar: revisar,
         diretorio: diretorio,
       );
-      await registro.executar(previa, antesDeEnviar, (recibo) async {
+      return registro.executar(previa, antesDeEnviar, (recibo) async {
         final etapa = await _relerDestino(
           carrinho,
           recibo.percurso,
@@ -294,10 +296,10 @@ typedef AtualizarRecuperacao = Future<void> Function(
 
 class RecuperacaoPreparada {
   final PreviaRecuperacao previa;
-  final Future<void> Function(void Function(), AtualizarRecuperacao) _executar;
+  final Future<bool> Function(void Function(), AtualizarRecuperacao) _executar;
   RecuperacaoPreparada._(this.previa, this._executar);
 
-  Future<void> confirmar({
+  Future<bool> confirmar({
     required void Function() antesDeEnviar,
     required AtualizarRecuperacao atualizar,
   }) => _executar(antesDeEnviar, atualizar);

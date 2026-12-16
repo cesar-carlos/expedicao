@@ -99,7 +99,7 @@ class PreviaRecuperacaoDialog extends StatelessWidget {
                   const Padding(
                     padding: EdgeInsets.only(top: 4),
                     child: Text(
-                      'Após a confirmação do servidor, retire do carrinho as quantidades indicadas em “Retirar”.',
+                      'Aguarde a confirmação do servidor antes de retirar produtos do carrinho.',
                       style: TextStyle(
                         color: Color(0xff8a4200),
                         fontWeight: FontWeight.w600,

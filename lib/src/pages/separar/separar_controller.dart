@@ -1,4 +1,5 @@
 import 'previa_recuperacao_dialog.dart';
+import 'revisao_recuperacao_dialog.dart';
 import '../../service/pendencia_recuperacao.dart';
 import '../../repository/expedicao_separar/finalizacao_separacao_repository.dart';
 import '../../model/expedicao_carrinho_percurso_estagio_model.dart';
@@ -228,13 +229,15 @@ class SepararController extends GetxController {
           diretorio: diretorioPendencias,
           usuario: _processoExecutavel.codUsuario,
         );
-        PendenciaRecuperacao(
+        final recuperacao = PendenciaRecuperacao(
           socket,
           _processoExecutavel.codEmpresa,
           _processoExecutavel.codOrigem,
           _processoExecutavel.codUsuario,
           diretorio: diretorioPendencias,
-        ).agendar();
+          revisar: RevisaoRecuperacaoDialog.mostrar,
+        )..agendar();
+        socket.recovery.registerReview(this, recuperacao.revisarRemotas);
         PendenciaLoteSeparacao(
           socket,
           _processoExecutavel.codEmpresa,
@@ -613,6 +616,7 @@ class SepararController extends GetxController {
     }
     _abrindoCarrinho = true;
     try {
+      if (await RevisaoRecuperacaoDialog.tratarPendencia()) return;
       await _recuperarCarrinho();
     } finally {
       _abrindoCarrinho = false;
@@ -654,6 +658,7 @@ class SepararController extends GetxController {
                 throw AppError('Selecione um carrinho ativo e liberado.');
               }
               return contexto.prepararRecuperacao(
+                revisar: RevisaoRecuperacaoDialog.mostrar,
                 socket: Get.find<AppSocketConfig>(),
                 carrinho: escolhido.codCarrinho,
                 usuario: usuario,
@@ -674,7 +679,7 @@ class SepararController extends GetxController {
           isClosed) {
         return;
       }
-      await LoadingProcessDialogGenericWidget.show<void>(
+      final editar = await LoadingProcessDialogGenericWidget.show<bool>(
         context: Get.context!,
         process: () => runSocketMutation(
           () => preparacao.confirmar(
@@ -705,6 +710,7 @@ class SepararController extends GetxController {
           ),
         ),
       );
+      if (!editar) return;
     } catch (_) {
       await _reconciliarFalha();
       return;

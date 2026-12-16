@@ -4,7 +4,7 @@ Para integrar o desktop à API, comece pelos [contratos](./contratos/README.md).
 
 ## Antes de atualizar os coletores
 
-**Confirme a migração V000030 na base de destino e a compatibilidade SQL 130 ou superior.** A V000029 permite [resolver tentativas de F7, F8, salvamento e cancelamento](./contratos/separar-conferir-tudo.md#resolução-de-uma-tentativa-na-v000029). O [F11](./contratos/recuperar-carrinho.md) exige o servidor com prévia e resolução da V000030 nos dois fluxos, inclusive ao recuperar na mesma separação.
+**Confirme a migração V000031 na base de destino e a compatibilidade SQL 130 ou superior.** A V000029 permite [resolver tentativas de F7, F8, salvamento e cancelamento](./contratos/separar-conferir-tudo.md#resolução-de-uma-tentativa-na-v000029). O [F11](./contratos/recuperar-carrinho.md) exige o servidor com prévia e resolução da V000030, além do plano e da ciência da V000031 nos dois fluxos, inclusive ao recuperar na mesma separação.
 
 Com a operação pausada, atualize o servidor e depois os coletores. A versão do instalador e a resposta do `/health` sozinhas não comprovam que a base e os eventos estão prontos. Valide [F7 e F8](./validacao-windows.md#f7-e-f8-por-setor) e [F11 no desktop](./validacao-windows.md#recuperação-atômica-por-f11) antes de liberar o uso.
 

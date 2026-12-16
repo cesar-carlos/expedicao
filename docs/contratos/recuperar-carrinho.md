@@ -2,7 +2,7 @@
 
 O [F11 do desktop](../separacao/separacao_estoque_documentation.md#recuperar-carrinho-ou-itens-pelo-f11) recupera os produtos físicos de um uso cancelado do mesmo carrinho na mesma empresa. A origem pode ser a própria separação ou outra integralmente cancelada. O destino aceita OB com `VendaEfetuada` em `S` ou `P` e CP. A conferência não oferece F11.
 
-**Requer o servidor com a V000030 e os canais de prévia e resolução**, inclusive para recuperar na mesma separação. A V000020 guarda o recibo e os itens inseridos. A V000030 vincula a decisão, a separação de origem e a versão da prévia à operação. No servidor, consulte `docs/socket/recuperacao-carrinho.md` e as regras 43 e 44 de `docs/expedicao/regras.md`.
+**Requer o servidor com a V000031 e os canais de prévia, resolução e revisão**, inclusive para recuperar na mesma separação. A V000020 guarda o recibo e os itens inseridos. A V000030 vincula a decisão, a separação de origem e a versão da prévia à operação. A V000031 persiste o plano completo e a ciência do operador. No servidor, consulte `docs/socket/recuperacao-carrinho.md` e as regras 43 e 44 de `docs/expedicao/regras.md`.
 
 ## Início pelo F11
 
@@ -59,13 +59,27 @@ Antes da edição, o desktop relê o estágio exato, vínculo, cadastro, documen
 
 ## Falha e revisão
 
-Antes do envio, [PendenciaRecuperacao](../../lib/src/service/pendencia_recuperacao.dart) grava em `%LOCALAPPDATA%/Data7/Expedicao/pendencias` a identificação do servidor, da tentativa, do operador, das duas separações, do carrinho e dos estágios conhecidos, além da contagem esperada. A trava é compartilhada com F7, F8, salvamento e cancelamento. Após o recibo, guarda também o destino efetivo até terminar as releituras. A pendência não guarda sessão nem comando para reenvio.
+Antes do envio, [PendenciaRecuperacao](../../lib/src/service/pendencia_recuperacao.dart) grava em `%LOCALAPPDATA%/Data7/Expedicao/pendencias` a identificação do servidor, da tentativa, do operador, das duas separações, do carrinho e dos estágios conhecidos, além da contagem e do plano completo da prévia. A trava é compartilhada com F7, F8, salvamento e cancelamento. Após o recibo, guarda o destino efetivo e, após consultar o histórico, as identidades das leituras até confirmar a revisão. A pendência não guarda sessão nem comando para reenvio.
 
 Na reconexão ou reabertura do documento pelo mesmo operador na mesma estação, o desktop resolve a tentativa com `separacao.carrinho.recuperar.resolver`. A única linha de `Mutation` leva `CodEmpresa`, `CodSepararEstoque`, `CodCarrinho`, `CodUsuario` e `Operacao`.
 
 - `Aplicada=true` exige o recibo completo em `Recibo`. O desktop confere a identidade e o estágio de destino, inclusive em nova sessão.
 - `Aplicada=false` exige `Recibo=null`. O servidor impede que a tentativa seja aplicada depois. Se o desktop já tinha um recibo, a divergência mantém o bloqueio.
-- A decisão exige nova leitura das grades. A próxima tentativa de gravação exibe o resultado e pede revisão. Para iniciar outra recuperação, solicite uma nova prévia.
+- A decisão exige nova leitura das grades e ciência do resultado. Se a tentativa foi impedida, a ciência é local, sem retirada. Para iniciar outra recuperação, solicite uma nova prévia.
+
+### Revisão dos produtos
+
+O [repositório de revisão](../../lib/src/repository/expedicao_carrinho_percurso/revisao_recuperacao_repository.dart) consulta `separacao.carrinho.recuperar.revisao` com `Where` em lista de pares `key` e `value`. Usa `CodEmpresa`, `CodSepararEstoque` de destino e `CodUsuario` para listar as pendências do operador. Com `Operacao` adicional, exige o histórico daquele UUID, mesmo após a ciência. A tela consulta as revisões ao abrir o documento e nas releituras após reconexão ou aviso, depois das decisões locais.
+
+Cada linha de `Data` contém `Recibo`, `Itens`, `Revisada` e `Alterada`. O desktop verifica o recibo e compara a prévia salva por produto, unidade e ambas as quantidades textuais com quatro casas, independentemente da ordem. A revisão inclui todos os grupos, inclusive produtos ausentes no destino e linhas zeradas. O servidor comprova cada leitura gerada com o histórico. O campo `Item` deve ser único, positivo e ter cinco dígitos para cada grupo recuperado. Com quantidade recuperada zero, exige-se `Item: null`. Uma divergência mantém o bloqueio, mesmo com a contagem correta.
+
+A [grade de revisão](../../lib/src/pages/separar/revisao_recuperacao_dialog.dart) aparece depois do sucesso ou da resolução positiva. Com `Alterada=true`, apresenta os dados como históricos. Uma edição posterior, por exemplo a exclusão pelo F8, não autoriza repetir a recuperação nem retirar fisicamente as sobras da operação antiga. Adiar mantém a pendência e bloqueia novas gravações. O F11 volta à revisão.
+
+Após o aceite, o desktop consulta novamente o UUID e compara os itens, identificadores e a indicação de alteração. Se a revisão continuar pendente, envia `separacao.carrinho.recuperar.revisar` com uma única linha em `Mutation` contendo as três chaves de consulta e `Operacao`. A resposta deve repetir as quatro chaves e acrescentar `Revisada=true`. Se a resposta se perder, o desktop consulta a ciência gravada antes de voltar a pedir confirmação. A ciência não altera saldos.
+
+Para pendência local anterior à V000031 sem plano histórico, a consulta por UUID pode devolver `Data=[]`. A tela pede conferência manual e mantém o recibo até a confirmação local. Uma recuperação nova sem plano permanece bloqueada.
+
+### Diagnóstico
 
 | Sinal | O que conferir |
 | --- | --- |

@@ -2,7 +2,7 @@
 
 ## Preparar o ambiente
 
-Use um ambiente de homologação com servidor e coletores atualizados, V000030 aplicada e compatibilidade SQL 130 ou superior. Confirme os canais de [edição e processamento dos lotes](./contratos/consultas.md#expedição--separar). Identifique a empresa e a base atendida antes de testar gravações.
+Use um ambiente de homologação com servidor e coletores atualizados, V000031 aplicada e compatibilidade SQL 130 ou superior. Confirme os canais de [edição e processamento dos lotes](./contratos/consultas.md#expedição--separar). Identifique a empresa e a base atendida antes de testar gravações.
 
 Para o [F12 do carrinho](./contratos/salvamento-carrinho.md), dispute o salvamento com outra sessão, cancelamento e alteração de quantidade. Simule perda de resposta após a gravação e falha na transação em ambiente isolado. Confira as quantidades físicas e a preservação das faltas nas duas sessões.
 
@@ -103,7 +103,7 @@ Use duas sessões do desktop com o mesmo documento de homologação. Registre em
 | Cenário | Resultado esperado |
 | --- | --- |
 | Em `AGUARDANDO`, pressione F11 duas vezes e desista com Esc. | Uma janela **Iniciar separação e recuperar** e nenhuma gravação. |
-| Com o estágio cancelado em percurso SE aberto, leia a etiqueta, selecione **Continuar** e confirme **1 - Sim**. Teste OB liberada e CP. | Uma mutação `separacao.carrinho.recuperar` com as duas chaves de origem e sem as de destino. O percurso é reutilizado, a origem permanece cancelada e o novo estágio abre em edição. Confira a faixa `SEPARANDO`, as grades e a lista na outra estação. |
+| Com o estágio cancelado em percurso SE aberto, leia a etiqueta, selecione **Continuar** e confirme **1 - Sim**. Teste OB liberada e CP. | Uma mutação `separacao.carrinho.recuperar` com as duas chaves de origem e sem as de destino. O percurso é reutilizado, a origem permanece cancelada e o novo estágio abre em edição após a ciência. Confira a faixa `SEPARANDO`, as grades e a lista na outra estação. |
 | Em `AGUARDANDO`, tente recuperar quando o percurso inteiro estiver cancelado e a base admitir um só percurso por documento. | `[50092]`, sem reativar o percurso nem reservar o carrinho. Teste a criação de um percurso novo somente em ambiente que admita outro percurso para o mesmo documento. |
 | Recupere na nova separação em `AGUARDANDO` com o percurso anterior cancelado. | A prévia identifica os dois documentos. Esc mantém tudo intacto. F12 confirma uma vez, com percurso da nova separação, origem preservada e recibo com `CodSepararEstoqueOrigem`. |
 | Nos dois fluxos do F11, confira as colunas Recuperar e Retirar. Teste 6 e 0, 4 e 2, 0 e 6. No carrinho aberto, inclua também 0 e 0. | A coluna Situação exibe, respectivamente, Recuperar integralmente, Recuperar parcialmente, Retirar integralmente e Sem ajuste. A grade distingue as ações por texto, ícone e cor. |
@@ -114,6 +114,13 @@ Use duas sessões do desktop com o mesmo documento de homologação. Registre em
 | Combine produtos permitidos, ausentes, com outra unidade e de outro setor. Repita sem saldo elegível. | Confira o destaque das sobras em **Retirar**. Somente os grupos permitidos com saldo entram. Sem nenhum grupo, o documento, o cadastro e os itens permanecem como estavam. |
 | Teste origem vazia, parcial, de outro documento ainda aberto ou sem auditoria, venda OB fora de S/P, destino de outro operador sem permissão e empate que torne o uso ambíguo. | Recusa sem gravação parcial. Um empate antigo que não afeta a origem nem o destino permite continuar. |
 | Inicie a separação em outra sessão durante a seleção. Depois simule uma queda após a gravação e antes da resposta, em cada fluxo. | A mudança de situação exige nova decisão. Ao reconectar, confira o estado persistido e a ausência de reenvio ou leituras duplicadas. |
+
+Nos dois fluxos, teste a revisão da V000031 com o mesmo operador em duas estações.
+
+- Confira o plano completo após o sucesso. Um código de barras seguido de Enter não pode confirmar a retirada. Use Esc e reabra pelo F11. A revisão deve reaparecer antes de qualquer nova gravação.
+- Adie e reinicie o aplicativo. Confira o mesmo UUID, destino, produtos, unidades, quantidades e itens gerados. Confirme em outra estação. Na original, verifique que não se pede a mesma retirada outra vez ao consultar o recibo revisado.
+- Interrompa a conexão antes e depois da gravação da ciência. Se o servidor a registrou, a pendência deve desaparecer após consulta. Se não a registrou, o operador deve revisar de novo, sem repetir retiradas já feitas.
+- Altere ou retire uma leitura depois da recuperação. A revisão deve indicar que o plano é histórico e evitar uma nova baixa. Se o histórico original divergir da prévia, o desktop mantém o bloqueio.
 
 Simule também o encerramento do desktop antes de receber o recibo. Reabra o destino com o mesmo operador. Confira a resolução do UUID, a nova leitura das grades e a revisão antes de gravar. Teste tanto a operação aplicada quanto a tentativa impedida. Após recuperar, exclua uma leitura e confirme que outro F11 com a mesma origem não a recria.
 
@@ -142,7 +149,7 @@ Registre a revisão do servidor e do desktop. Os testes de serviço estão em [p
 
 ## Teste com os dois coletores
 
-Para validar faltas e cancelamento em duas telas, use uma base de teste com V000030 verificada e registro de falta habilitado. Abra o mesmo documento em duas sessões, uma no Windows e outra no `exp` com as correções de cancelamento e a falta habilitada em debug ou por `--dart-define=FALTA_ESTOQUE_TESTE=true`. Registre as versões dos dois aplicativos. Use o autor da falta para os testes de alteração.
+Para validar faltas e cancelamento em duas telas, use uma base de teste com V000031 verificada e registro de falta habilitado. Abra o mesmo documento em duas sessões, uma no Windows e outra no `exp` com as correções de cancelamento e a falta habilitada em debug ou por `--dart-define=FALTA_ESTOQUE_TESTE=true`. Registre as versões dos dois aplicativos. Use o autor da falta para os testes de alteração.
 
 1. Registre uma falta de 2 unidades em uma linha com saldo suficiente. No outro coletor, releia a linha e altere o total para 3. Confira uma única ocorrência de 3 e o físico inalterado.
 2. Abra a confirmação de cancelamento no Windows. Altere a falta no móvel e confirme a operação antiga. Espere a recusa por conflito, releia a linha e verifique que o carrinho continua aberto com o novo total.

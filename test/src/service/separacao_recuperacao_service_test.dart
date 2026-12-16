@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/revisao_recuperacao_repository.dart';
+
 import 'dart:io';
 
 import 'package:app_expedicao/src/service/pendencia_recuperacao.dart';
@@ -17,10 +21,24 @@ class _Local extends AppSocketConfig {
 }
 
 void main() {
+  late MemorySocket socket;
   late Directory pasta;
   late Map<String, dynamic> previa;
   late Map<String, dynamic> recibo;
   late bool aplicada;
+  late bool revisada, alterada, aceitar, perderCiencia, semPlano;
+  late List<RevisaoRecuperacao> vistas;
+  void Function()? aoRevisar;
+  late Map<String, dynamic> ajusteRevisao, ajusteCiencia;
+  late List<Map<String, dynamic>> historico;
+  Future<bool> revisar(RevisaoRecuperacao revisao) async {
+    vistas.add(revisao);
+    aoRevisar?.call();
+    return aceitar;
+  }
+
+  List<Map<String, dynamic>> ciencias() =>
+      socket.sent.where((b) => b['event'].endsWith('.revisar')).toList();
   const produto = {
     'CodProduto': 5,
     'CodUnidadeMedida': 'UN',
@@ -57,7 +75,7 @@ void main() {
     'HoraInicio': '09:00:00',
   };
   final versao = 'AB12' * 16;
-  late MemorySocket socket;
+
   late AppSocketConfig config;
   late List<Map<String, Object>> usos;
   late String situacao;
@@ -66,7 +84,10 @@ void main() {
   late bool perder, falharLeitura, manterAguardando;
   List<Map<String, dynamic>> escritas() => socket.sent
       .where(
-        (b) => b.containsKey('Mutation') && !b['event'].endsWith('.resolver'),
+        (b) =>
+            b.containsKey('Mutation') &&
+            !b['event'].endsWith('.resolver') &&
+            !b['event'].endsWith('.revisar'),
       )
       .toList();
 
@@ -83,7 +104,16 @@ void main() {
         {...produto, 'CodProduto': 6},
       ],
     };
-    aplicada = true;
+    aplicada = aceitar = true;
+    revisada = alterada = perderCiencia = semPlano = false;
+    ajusteRevisao = {};
+    ajusteCiencia = {};
+    historico = [
+      {...produto, 'Item': '00003'},
+      {...produto, 'CodProduto': 6, 'Item': '00004'},
+    ];
+    vistas = [];
+    aoRevisar = null;
     config.initSocket();
     Get.put(config);
     socket.onconnect('operador', null);
@@ -98,6 +128,39 @@ void main() {
         socket.reply(body, {
           'Mutation': [
             {'Aplicada': aplicada, 'Recibo': aplicada ? recibo : null},
+          ],
+        });
+        return;
+      }
+      if (event == 'separacao.carrinho.recuperar.revisao') {
+        final where = (body['Where'] as List);
+        socket.reply(body, {
+          'Data': [
+            if (!semPlano && (!revisada || where.length == 4))
+              {
+                'Recibo': recibo,
+                'Itens': historico,
+                'Revisada': revisada,
+                'Alterada': alterada,
+                ...ajusteRevisao,
+              },
+          ],
+        });
+        return;
+      }
+      if (event == 'separacao.carrinho.recuperar.revisar') {
+        revisada = true;
+        if (perderCiencia) {
+          socket.onclose('transport close');
+          return;
+        }
+        socket.reply(body, {
+          'Mutation': [
+            {
+              ...body['Mutation'].single as Map,
+              'Revisada': true,
+              ...ajusteCiencia,
+            },
           ],
         });
         return;
@@ -175,6 +238,7 @@ void main() {
   tearDown(() => Get.reset());
   Future<RecuperacaoPreparada> preparar([bool interno = false]) =>
       processo.prepararRecuperacao(
+        revisar: revisar,
         socket: config,
         carrinho: 4,
         usuario: 7,
@@ -189,8 +253,14 @@ void main() {
         await p.confirmar(antesDeEnviar: () {}, atualizar: (_) async {});
       });
 
-  PendenciaRecuperacao registro() =>
-      PendenciaRecuperacao(config, 1, 71, 7, diretorio: pasta);
+  PendenciaRecuperacao registro() => PendenciaRecuperacao(
+    config,
+    1,
+    71,
+    7,
+    revisar: revisar,
+    diretorio: pasta,
+  );
 
   for (final interno in [false, true]) {
     test(
@@ -236,7 +306,14 @@ void main() {
           'ItemCarrinhoPercursoOrigem': '00009',
           if (interno) 'ItemCarrinhoPercurso': '00010',
         });
-        expect(socket.sent.last['event'], endsWith('carrinho.percurso.select'));
+        expect(socket.sent.last['event'], endsWith('recuperar.revisar'));
+        expect(ciencias().single['Mutation'].single, {
+          'CodEmpresa': 1,
+          'CodSepararEstoque': 71,
+          'CodUsuario': 7,
+          'Operacao': m['Operacao'],
+        });
+        expect(vistas.single.itens.values, ['00003', '00004']);
       },
     );
     test('empate relevante bloqueia F11 interno=$interno', () async {
@@ -256,6 +333,246 @@ void main() {
       expect(escritas(), hasLength(1));
     });
   }
+  for (final interno in [false, true]) {
+    test(
+      'revisar depois mantém plano e trava até ciência, interno=$interno',
+      () async {
+        if (interno) usos.add(destino);
+        aceitar = false;
+        previa['Itens'].add({
+          ...produto,
+          'CodProduto': 9,
+          'QuantidadeRecuperar': '0.0000',
+        });
+        historico.insert(0, {
+          ...produto,
+          'CodProduto': 9,
+          'QuantidadeRecuperar': '0.0000',
+          'Item': null,
+        });
+        await executar(interno);
+        final pendente = registro().arquivo.recuperacaoConfirmada;
+        final dados = jsonDecode(await pendente.readAsString());
+        expect(dados['Itens'], historico);
+        expect(config.recovery.blocksMutation, isTrue);
+        config.recovery.register(processo, () async {});
+        await expectLater(
+          config.recovery.beforeMutation(),
+          throwsA(isA<AppError>()),
+        );
+        expect(ciencias(), isEmpty);
+        expect(pendente.existsSync(), isTrue);
+        aceitar = true;
+        alterada = true;
+        await config.recovery.refresh();
+        expect(vistas.last.alterada, isTrue);
+        expect(vistas.last.itens.keys.first.retirar, '1.2500');
+        expect(pendente.existsSync(), isFalse);
+        expect(ciencias(), hasLength(1));
+        expect(escritas(), hasLength(1));
+      },
+    );
+    test(
+      'ciência sem resposta não repete baixa nem revisão, interno=$interno',
+      () async {
+        if (interno) usos.add(destino);
+        perderCiencia = true;
+        await expectLater(executar(interno), throwsA(isA<AppError>()));
+        expect(registro().arquivo.temRecuperacao, isTrue);
+        config.recovery.register(processo, () async {});
+        socket.onconnect('nova', null);
+        await config.recovery.refresh();
+        expect(registro().arquivo.temRecuperacao, isFalse);
+        expect(vistas, hasLength(1));
+        expect(ciencias(), hasLength(1));
+        expect(escritas(), hasLength(1));
+      },
+    );
+  }
+
+  test(
+    'outra estação identifica o plano pelo operador e exige ciência',
+    () async {
+      aceitar = false;
+      await executar();
+      final responder = socket.respond;
+      final origem = registro().arquivo;
+      Get.delete<AppSocketConfig>();
+      socket = MemorySocket()..respond = responder;
+      config = _Local(socket)..initSocket();
+      Get.put(config);
+      socket.onconnect('outra-estacao', null);
+      final outra = PendenciaRecuperacao(
+        config,
+        1,
+        71,
+        7,
+        revisar: revisar,
+        diretorio: Directory('${pasta.path}/outra'),
+      );
+      config.recovery.register(processo, () async {});
+      config.recovery.registerReview(processo, outra.revisarRemotas);
+      expect(config.recovery.blocksMutation, isTrue);
+      await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+      expect(outra.arquivo.temRecuperacao, isFalse);
+      expect(origem.temRecuperacao, isTrue);
+      expect(config.recovery.blocksMutation, isTrue);
+      aceitar = true;
+      await config.recovery.refresh();
+      expect(origem.temRecuperacao, isTrue);
+      expect(config.recovery.blocksMutation, isFalse);
+      expect(escritas(), isEmpty);
+      expect(ciencias().single['Session'], 'outra-estacao');
+      registro().agendar();
+      await config.recovery.refresh();
+      expect(vistas, hasLength(3));
+      expect(registro().arquivo.temRecuperacao, isFalse);
+      expect(ciencias(), hasLength(1));
+      expect(
+        socket.sent
+            .where((e) => e['event'].endsWith('.revisao'))
+            .firstWhere((e) => e['Where'].length == 3)['Where'],
+        [
+          {'key': 'CodEmpresa', 'value': 1},
+          {'key': 'CodSepararEstoque', 'value': 71},
+          {'key': 'CodUsuario', 'value': 7},
+        ],
+      );
+    },
+  );
+
+  test(
+    'V30 sem plano exige revisão manual local, sem inventar retiradas',
+    () async {
+      perder = true;
+      await expectLater(executar(), throwsA(isA<AppError>()));
+      final arquivo = registro().arquivo.recuperacao;
+      final dados = jsonDecode(await arquivo.readAsString()) as Map;
+      for (final k in ['Versao', 'Itens', 'ComIdentidade']) {
+        dados.remove(k);
+      }
+      await arquivo.writeAsString(jsonEncode(dados));
+      semPlano = true;
+      config.recovery.register(processo, () async {});
+      socket.onconnect('nova', null);
+      await config.recovery.refresh();
+      expect(vistas.single.itens, isEmpty);
+      expect(vistas.single.destino, isNotNull);
+      expect(ciencias(), isEmpty);
+      expect(registro().arquivo.temRecuperacao, isFalse);
+    },
+  );
+
+  for (final diferenca in <Map<String, dynamic>>[
+    {'Item': '00004'},
+    {'Item': null},
+    {'Item': '1'},
+    {'Item': '00000'},
+    {'CodProduto': 9},
+    {'CodUnidadeMedida': 'CX'},
+    {'QuantidadeRecuperar': '3.0001'},
+    {'QuantidadeRetirar': '1.2499'},
+    {'QuantidadeRecuperar': 3.0},
+    {'QuantidadeRetirar': '0.0000'},
+    {'Extra': 0},
+  ]) {
+    test(
+      'bloqueia histórico incompatível mesmo com total correto $diferenca',
+      () async {
+        historico.first.addAll(diferenca);
+        await expectLater(executar(), throwsA(isA<AppError>()));
+        expect(ciencias(), isEmpty);
+        expect(vistas, isEmpty);
+        expect(registro().arquivo.temRecuperacao, isTrue);
+        expect(config.recovery.blocksMutation, isTrue);
+      },
+    );
+  }
+  test(
+    'mudança enquanto a grade está aberta exige revisão do histórico',
+    () async {
+      aoRevisar = () {
+        alterada = true;
+      };
+      await expectLater(executar(), throwsA(isA<AppError>()));
+      expect(ciencias(), isEmpty);
+      expect(registro().arquivo.temRecuperacao, isTrue);
+      config.recovery.register(processo, () async {});
+      await config.recovery.refresh();
+      expect(vistas.map((v) => v.alterada), [false, true]);
+      expect(ciencias(), hasLength(1));
+      expect(escritas(), hasLength(1));
+    },
+  );
+
+  test('ciência em outra janela dispensa nova mutação', () async {
+    aoRevisar = () {
+      revisada = true;
+    };
+    await executar();
+    expect(ciencias(), isEmpty);
+    expect(registro().arquivo.temRecuperacao, isFalse);
+  });
+
+  test('quebra de sessão durante revisão impede ciência antiga', () async {
+    aoRevisar = () {
+      socket.onclose('transport close');
+    };
+    await expectLater(executar(), throwsA(isA<AppError>()));
+    expect(ciencias(), isEmpty);
+    expect(registro().arquivo.temRecuperacao, isTrue);
+    aoRevisar = null;
+    config.recovery.register(processo, () async {});
+    socket.onconnect('reconectado', null);
+    await config.recovery.refresh();
+    expect(ciencias().single['Session'], 'reconectado');
+    expect(escritas(), hasLength(1));
+  });
+
+  test(
+    '500 produtos em ordem diferente preservam precisão e itens sem ajuste',
+    () async {
+      for (var i = 7; i <= 504; i++) {
+        final grupo = {
+          ...produto,
+          'CodProduto': i,
+          'QuantidadeRecuperar': '0.0000',
+          'QuantidadeRetirar': i == 504 ? '99999999999999.9999' : '0.0000',
+        };
+        previa['Itens'].add(grupo);
+        historico.add({...grupo, 'Item': null});
+      }
+      historico = historico.reversed.toList();
+      await executar();
+      expect(vistas.single.itens, hasLength(500));
+      expect(vistas.single.itens.keys.first.retirar, '99999999999999.9999');
+      expect(ciencias(), hasLength(1));
+    },
+  );
+
+  test('troca de identidade após adiar mantém pendência', () async {
+    aceitar = false;
+    await executar();
+    historico.first['Item'] = '00005';
+    config.recovery.register(processo, () async {});
+    aceitar = true;
+    await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+    expect(registro().arquivo.temRecuperacao, isTrue);
+    expect(ciencias(), isEmpty);
+  });
+  test('recibo de ciência divergente exige reconsulta', () async {
+    ajusteCiencia = {'CodUsuario': 8};
+    await expectLater(executar(), throwsA(isA<AppError>()));
+    expect(registro().arquivo.temRecuperacao, isTrue);
+    expect(config.recovery.blocksMutation, isTrue);
+  });
+  test('não aceita plano ausente na versão atual', () async {
+    semPlano = true;
+    await expectLater(executar(), throwsA(isA<AppError>()));
+    expect(registro().arquivo.temRecuperacao, isTrue);
+    expect(ciencias(), isEmpty);
+  });
+
   for (final ordem in [
     [0, 1, 2],
     [0, 2, 1],
@@ -347,7 +664,15 @@ void main() {
           {'key': 'Item', 'operator': '=', 'value': '00010'},
         ]),
       );
-      expect(leituras.last['event'], endsWith('carrinho.percurso.select'));
+      expect(
+        leituras.map((e) => e['event']),
+        containsAllInOrder([
+          endsWith('carrinho.percurso.select'),
+          endsWith('.revisao'),
+          endsWith('.revisao'),
+          endsWith('.revisar'),
+        ]),
+      );
       expect(config.recovery.needsRefresh, isFalse);
     });
     test(
@@ -441,6 +766,7 @@ void main() {
   test('mudança de situação durante a seleção exige nova ação', () async {
     await expectLater(
       processo.prepararRecuperacao(
+        revisar: revisar,
         socket: config,
         carrinho: 4,
         usuario: 7,

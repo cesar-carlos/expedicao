@@ -6,6 +6,7 @@ class SocketRecovery {
   final bool Function() canRead;
   final Map<Object, Future<void> Function()> _readers = {};
   final Map<Object, Future<void> Function()> _validators = {};
+  final Map<Object, Future<void> Function()> _reviews = {};
   Future<void>? _refreshing;
   int _revision = 0;
   String? _avisoLote;
@@ -34,11 +35,20 @@ class SocketRecovery {
   void unregister(Object owner) {
     _readers.remove(owner);
     _validators.remove(owner);
+    _reviews.remove(owner);
     if (isRefreshing) invalidate();
   }
 
   void registerValidator(Object owner, Future<void> Function() validate) {
     _validators[owner] = validate;
+    if (isRefreshing) invalidate();
+  }
+
+  // Uma revisão remota só pode ocorrer após resolver as tentativas locais.
+  // A primeira leitura também deve terminar antes de liberar gravações.
+  void registerReview(Object owner, Future<void> Function() review) {
+    _reviews[owner] = review;
+    _dirty = true;
     if (isRefreshing) invalidate();
   }
 
@@ -114,6 +124,11 @@ class SocketRecovery {
       if (revision != _revision) continue;
       for (final check in List.of(_pendingChecks)) {
         await check();
+      }
+      if (revision != _revision) continue;
+      for (final entry in Map.of(_reviews).entries) {
+        if (_reviews[entry.key] != entry.value) continue;
+        await entry.value();
       }
       if (!canRead()) {
         throw AppError('A conexão caiu durante a atualização dos dados.');

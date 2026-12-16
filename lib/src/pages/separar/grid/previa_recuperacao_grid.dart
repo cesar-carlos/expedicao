@@ -10,9 +10,12 @@ class PreviaRecuperacaoGrid extends StatefulWidget {
     super.key,
     required this.itens,
     required this.nomes,
+    this.confirmada = false,
+    this.historico = false,
   });
 
   final List<ItemRecuperacao> itens;
+  final bool confirmada, historico;
   final Map<int, String> nomes;
 
   @override
@@ -21,7 +24,11 @@ class PreviaRecuperacaoGrid extends StatefulWidget {
 
 class _PreviaRecuperacaoGridState extends State<PreviaRecuperacaoGrid> {
   // A prévia é imutável durante a confirmação e não compartilha a grade de edição.
-  late final _source = _FontePrevia(widget.itens, widget.nomes);
+  late final _source = _FontePrevia(
+    widget.itens,
+    widget.nomes,
+    widget.confirmada,
+  );
   static const _alturaCabecalho = 36.0;
   static const _alturaLinha = 46.0;
 
@@ -68,7 +75,11 @@ class _PreviaRecuperacaoGridState extends State<PreviaRecuperacaoGrid> {
       alignment: numero ? Alignment.centerRight : Alignment.centerLeft,
       padding: const EdgeInsets.only(left: 10, right: 16),
       child: Text(
-        nome,
+        switch (nome) {
+          'Recuperar' when widget.confirmada => 'Recuperado',
+          'Retirar' when widget.historico => 'Sobra',
+          _ => nome,
+        },
         style: const TextStyle(
           color: Colors.white,
           fontWeight: FontWeight.w600,
@@ -120,8 +131,12 @@ enum _Situacao {
 }
 
 class _FontePrevia extends DataGridSource {
-  _FontePrevia(List<ItemRecuperacao> itens, Map<int, String> nomes)
-    : rows = [
+  final bool confirmada;
+  _FontePrevia(
+    List<ItemRecuperacao> itens,
+    Map<int, String> nomes,
+    this.confirmada,
+  ) : rows = [
         for (final item in itens)
           DataGridRow(
             cells: [
@@ -175,7 +190,14 @@ class _FontePrevia extends DataGridSource {
         const SizedBox(width: 7),
         Expanded(
           child: Text(
-            situacao.texto,
+            !confirmada
+                ? situacao.texto
+                : switch (situacao) {
+                    _Situacao.integral => 'Recuperado integralmente',
+                    _Situacao.parcial => 'Recuperado parcialmente',
+                    _Situacao.retirar => 'Sobra integral',
+                    _Situacao.semAjuste => 'Sem ajuste',
+                  },
             style: TextStyle(
               color: situacao.cor,
               fontWeight: FontWeight.w600,

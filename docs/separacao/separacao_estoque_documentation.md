@@ -23,7 +23,9 @@ Nos dois fluxos, a coluna **Situação** indica o que fazer com as unidades rest
 | Retirar integralmente | Zero | Maior que zero | O produto saiu do pedido e sobram 6 unidades. |
 | Sem ajuste | Zero | Zero | As unidades já estão contabilizadas no carrinho. |
 
-**Se a conexão cair após a confirmação**, reconecte ao mesmo servidor e aguarde a atualização das grades. Se tiver fechado o programa, reabra a separação de destino com o mesmo operador na mesma estação. Confira o carrinho, o estágio e os itens antes de qualquer nova ação. Se a operação já estiver registrada, continue a edição nesse estágio. Consulte o [diagnóstico de recusas e resposta perdida](../contratos/recuperar-carrinho.md#falha-e-revisão).
+**Após a confirmação do servidor**, confira a grade **Recuperação confirmada**. A coluna **Recuperado** mostra o que entrou no sistema. Retire fisicamente apenas as sobras de **Retirar** que ainda estiverem no carrinho. Escolha **Conferi e retirei as sobras** ou, se não houver sobras, **Conferi os produtos**. Também é possível confirmar com F12. **Revisar depois** ou Esc mantém a pendência. Para retomá-la, pressione F11 antes de iniciar outra operação.
+
+**Se a conexão cair**, reabra a separação de destino com o mesmo operador. A estação original pode resolver uma tentativa sem resposta. Recuperações já gravadas e ainda sem revisão também aparecem em outra estação do mesmo servidor. Confira a etiqueta, o percurso e o estágio. Se o carrinho mudou, a coluna **Sobra** é histórica. Verifique o conteúdo atual e evite repetir retiradas. Se a recuperação não foi aplicada, não retire produtos por essa tentativa. Consulte o [diagnóstico de recusas e resposta perdida](../contratos/recuperar-carrinho.md#falha-e-revisão).
 
 ## Reabrir ou cancelar um carrinho
 

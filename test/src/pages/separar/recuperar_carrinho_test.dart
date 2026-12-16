@@ -1,3 +1,5 @@
+import 'package:app_expedicao/src/pages/separar/revisao_recuperacao_dialog.dart';
+import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/revisao_recuperacao_repository.dart';
 import 'package:app_expedicao/src/pages/separacao/grid_separacao/separacao_carrinho_grid_controller.dart';
 import 'package:app_expedicao/src/pages/separacao/separacao_controller.dart';
 
@@ -86,8 +88,159 @@ class _TelaSeparacao extends GetxController implements SepararController {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _Revisao {
+  Map? recibo;
+  List<Map<String, dynamic>> itens = [];
+  bool revisada = false;
+  bool responder(
+    MemorySocket socket,
+    Map<String, dynamic> body,
+    String evento,
+  ) {
+    if (evento.endsWith('.revisao')) {
+      socket.reply(body, {
+        'Data': [
+          if (recibo != null)
+            {
+              'Recibo': recibo,
+              'Itens': itens,
+              'Revisada': revisada,
+              'Alterada': false,
+            },
+        ],
+      });
+      return true;
+    }
+    if (evento.endsWith('.revisar')) {
+      revisada = true;
+      socket.reply(body, {
+        'Mutation': [
+          {...body['Mutation'].single as Map, 'Revisada': true},
+        ],
+      });
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> conferir(
+    WidgetTester tester,
+    MemorySocket socket, {
+    required bool interno,
+  }) async {
+    final botao = find.text('Conferi e retirei as sobras');
+    for (var i = 0; i < 180 && botao.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.textContaining('Recuperação confirmada'), findsOneWidget);
+    expect(find.text('Recuperado'), findsOneWidget);
+    expect(find.text('Retirar'), findsOneWidget);
+    expect(
+      find
+          .text(interno ? 'Recuperado parcialmente' : 'Sobra integral')
+          .hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.text(interno ? '2' : '1,25'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(botao.hitTestable(), findsOneWidget);
+    expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(1));
+    if (interno) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.f12);
+    } else {
+      final centro = tester.getCenter(botao);
+      await tester.tapAt(centro);
+      await tester.tapAt(centro);
+    }
+  }
+}
+
 void main() {
   tearDown(() => Get.reset());
+
+  testWidgets(
+    'revisão do F11 distingue histórico, ausência de sobras e adiamento',
+    (tester) async {
+      Get.testMode = true;
+      final socket = MemorySocket();
+      final config = _Local(socket)..initSocket();
+      Get.put<AppSocketConfig>(config);
+      Get.put(AppEventState());
+      socket.onconnect('outra', null);
+      Get.put(
+        ProcessoExecutavelModel.empty().copyWith(
+          codUsuario: 7,
+          codEmpresa: 1,
+          codOrigem: 71,
+          origem: 'SE',
+        ),
+      );
+      Get.put<SepararGridController>(_Itens());
+      await tester.pumpWidget(
+        GetMaterialApp(
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: const Scaffold(body: Text('Separação')),
+        ),
+      );
+      var alterada = true;
+      socket.respond = (body) => socket.reply(body, {
+        'Data': [
+          {
+            'Revisada': false,
+            'Alterada': alterada,
+            'Recibo': {
+              'CodEmpresa': 1,
+              'CodSepararEstoque': 71,
+              'CodCarrinho': 4,
+              'CodCarrinhoPercurso': 31,
+              'ItemCarrinhoPercurso': '00001',
+              'CodSepararEstoqueOrigem': 70,
+              'CodCarrinhoPercursoOrigem': 30,
+              'ItemCarrinhoPercursoOrigem': '00009',
+              'Operacao': '02e0fb08-69b7-4886-a08a-4ff5f52edac3',
+              'Situacao': 'SEPARANDO',
+              'ItensRecuperados': 1,
+            },
+            'Itens': [
+              {
+                'CodProduto': 5,
+                'CodUnidadeMedida': 'UN',
+                'Item': '00001',
+                'QuantidadeRecuperar': '1.0000',
+                'QuantidadeRetirar': alterada ? '2.0000' : '0.0000',
+              },
+            ],
+          },
+        ],
+      });
+      final repositorio = RevisaoRecuperacaoRepository(config, 1, 71, 7);
+      Future<bool> mostrar() async => RevisaoRecuperacaoDialog.mostrar(
+        (await repositorio.pendentes()).single,
+      );
+      final adiar = mostrar();
+      await tester.pumpAndSettle();
+      expect(find.text('Sobra'), findsOneWidget);
+      expect(find.text('Retirar'), findsNothing);
+      expect(find.text('Conferi o histórico'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(await adiar, isFalse);
+      alterada = false;
+      final conferir = mostrar();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Não há sobras'), findsOneWidget);
+      await tester.tap(find.text('Conferi os produtos'));
+      await tester.pumpAndSettle();
+      expect(await conferir, isTrue);
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+    },
+  );
 
   testWidgets(
     'F11 em AGUARDANDO permite desistir, inicia uma vez e abre o destino confirmado',
@@ -135,8 +288,26 @@ void main() {
         'CodOrigem': 71,
         'Situacao': 'EM SEPARACAO',
       };
+      final revisao = _Revisao()
+        ..itens = [
+          {
+            'CodProduto': 30932,
+            'CodUnidadeMedida': 'UN',
+            'QuantidadeRecuperar': '6.0000',
+            'QuantidadeRetirar': '0.0000',
+            'Item': '00003',
+          },
+          {
+            'CodProduto': 87654,
+            'CodUnidadeMedida': 'UN',
+            'QuantidadeRecuperar': '0.0000',
+            'QuantidadeRetirar': '1.2500',
+            'Item': null,
+          },
+        ];
       socket.respond = (body) {
         final event = (socket.sent.last['event'] as String).split(' ').last;
+        if (revisao.responder(socket, body, event)) return;
         final aberto = doc['Situacao'] == 'SEPARANDO';
         if (event == 'separacao.carrinho.recuperar') {
           final m = body['Mutation'].single;
@@ -159,12 +330,14 @@ void main() {
               },
             ],
           };
+          revisao.recibo = (resposta['Mutation'] as List).single;
           socket.emitEvent(['separacao.carrinho.recuperar.listen', resposta]);
           socket.reply(body, resposta);
           return;
         }
         final data = switch (event) {
           'separar.consulta' || 'separar.select' => [doc],
+          'separacao.item.select' ||
           'separar.item.consulta' ||
           'separar.item.unidade.medida.consulta' => [],
           'carrinho.percurso.select' => [if (aberto) percurso],
@@ -275,6 +448,7 @@ void main() {
       await tester.tapAt(posicao);
       await tester.tapAt(posicao);
       await tester.pump();
+      await revisao.conferir(tester, socket, interno: false);
       // A gravação do UUID usa o sistema de arquivos real, fora do relógio do widget.
       for (var i = 0; i < 150 && carrinhos.edicoes.isEmpty; i++) {
         await tester.runAsync(
@@ -286,7 +460,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsNothing);
       await recuperar;
-      final pedido = socket.sent.where((e) => e.containsKey('Mutation')).single;
+      expect(revisao.revisada, isTrue);
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(2));
+      final pedido = socket.sent.where((e) => e.containsKey('Mutation')).first;
       expect(
         pedido['Mutation'].single.containsKey('CodCarrinhoPercurso'),
         isFalse,
@@ -295,7 +471,7 @@ void main() {
       expect(controller.expedicaoSituacaoModel, 'SEPARANDO');
       expect(documento.situacao, 'SEPARANDO');
       expect(itens.recargas, 2);
-      expect(carrinhos.recargas, 1);
+      expect(carrinhos.recargas, 2);
       expect(carrinhos.edicoes.single.codCarrinhoPercurso, 31);
       expect(carrinhos.edicoes.single.item, '00001');
     },
@@ -456,27 +632,37 @@ void main() {
         'Ativo': 'S',
       };
       var gravado = false;
+      final revisao = _Revisao()
+        ..itens = [
+          {
+            'CodProduto': 123,
+            'CodUnidadeMedida': 'UN',
+            'QuantidadeRecuperar': '3.0000',
+            'QuantidadeRetirar': '2.0000',
+            'Item': '00002',
+          },
+        ];
       socket.respond = (body) {
         final evento = (socket.sent.last['event'] as String).split(' ').last;
+        if (revisao.responder(socket, body, evento)) return;
         if (evento == 'separacao.carrinho.recuperar.itens') {
           final m = body['Mutation'].single;
           gravado = true;
+          revisao.recibo = {
+            'CodEmpresa': 1,
+            'CodSepararEstoque': 10,
+            'CodCarrinho': 94,
+            'CodCarrinhoPercurso': 100,
+            'ItemCarrinhoPercurso': '00001',
+            'Situacao': 'SEPARANDO',
+            'Operacao': m['Operacao'],
+            'CodSepararEstoqueOrigem': 9,
+            'CodCarrinhoPercursoOrigem': 99,
+            'ItemCarrinhoPercursoOrigem': '00002',
+            'ItensRecuperados': 1,
+          };
           socket.reply(body, {
-            'Mutation': [
-              {
-                'CodEmpresa': 1,
-                'CodSepararEstoque': 10,
-                'CodCarrinho': 94,
-                'CodCarrinhoPercurso': 100,
-                'ItemCarrinhoPercurso': '00001',
-                'Situacao': 'SEPARANDO',
-                'Operacao': m['Operacao'],
-                'CodSepararEstoqueOrigem': 9,
-                'CodCarrinhoPercursoOrigem': 99,
-                'ItemCarrinhoPercursoOrigem': '00002',
-                'ItensRecuperados': 1,
-              },
-            ],
+            'Mutation': [revisao.recibo],
           });
           return;
         }
@@ -566,6 +752,7 @@ void main() {
       expect(gravado, isFalse);
       await tester.sendKeyEvent(LogicalKeyboardKey.f12);
       await tester.pump();
+      await revisao.conferir(tester, socket, interno: true);
       var terminou = false;
       tarefa.then((_) {
         terminou = true;
@@ -580,9 +767,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(grade.itens, hasLength(2));
       expect(tela.recargas, 1);
+      expect(revisao.revisada, isTrue);
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(2));
       final m = socket.sent
           .where((e) => e.containsKey('Mutation'))
-          .single['Mutation']
+          .first['Mutation']
           .single;
       expect(m['CodSepararEstoqueOrigem'], 9);
       expect(m['CodCarrinhoPercurso'], 100);

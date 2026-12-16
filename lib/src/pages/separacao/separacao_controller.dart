@@ -1,3 +1,4 @@
+import '../separar/revisao_recuperacao_dialog.dart';
 import '../separar/previa_recuperacao_dialog.dart';
 import '../../service/lote_separacao.dart';
 import '../../service/percurso_separacao.dart';
@@ -870,6 +871,7 @@ class SeparacaoController extends GetxController {
         );
         return;
       }
+      if (await RevisaoRecuperacaoDialog.tratarPendencia()) return;
       final alvo = percursoEstagioConsulta;
       final usuario = _processoExecutavel.codUsuario;
       final contexto = PercursoSeparacao(
@@ -880,6 +882,7 @@ class SeparacaoController extends GetxController {
           await LoadingProcessDialogGenericWidget.show<RecuperacaoPreparada>(
             context: Get.context!,
             process: () => contexto.prepararRecuperacao(
+              revisar: RevisaoRecuperacaoDialog.mostrar,
               socket: Get.find<AppSocketConfig>(),
               usuario: usuario,
               carrinho: alvo.codCarrinho,
@@ -903,7 +906,7 @@ class SeparacaoController extends GetxController {
           isClosed) {
         return;
       }
-      await LoadingProcessDialogGenericWidget.show<void>(
+      await LoadingProcessDialogGenericWidget.show<bool>(
         context: Get.context!,
         process: () => runSocketMutation(
           () => preparacao.confirmar(
