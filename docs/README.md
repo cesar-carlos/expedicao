@@ -4,9 +4,9 @@ Para integrar o desktop à API, comece pelos [contratos](./contratos/README.md).
 
 ## Antes de atualizar os coletores
 
-**Esta revisão exige a API com [F12 transacional](./contratos/salvamento-carrinho.md)**. Verifique a presença de `separacao.carrinho.salvar` e dos arquivos SQL de execução na distribuição posterior à 1.1.40. A versão indicada no manifesto sozinha não comprova compatibilidade.
+**Confirme a migração V000028 na base de destino e a compatibilidade SQL 130 ou superior.** A versão do instalador e a resposta do `/health` sozinhas não comprovam que a base e os eventos estão prontos. Com a operação pausada, atualize o servidor e os dois coletores. Execute o [roteiro de F7 e F8](./validacao-windows.md#f7-e-f8-por-setor) antes de liberar o uso.
 
-Instale primeiro o **servidor 1.1.40** ou uma versão compatível. O desktop 1.2.11+21 usa `separacao.carrinho.cancelar` mesmo quando o carrinho está sem faltas. A API 1.1.39 não oferece esse evento. Confira a [base atendida](./feature/falta-estoque/README.md#compatibilidade-do-f9-por-base).
+O desktop consulta `separacao.carrinho.edicao` antes de preparar F7, F8, [salvamento](./contratos/salvamento-carrinho.md) ou [cancelamento](./contratos/cancelamento-carrinho.md). A [compatibilidade do F9](./feature/falta-estoque/README.md#compatibilidade-do-f9-por-base) inclui requisitos próprios de registro e correção de faltas.
 
 O **F9 está habilitado no desktop** desde 1.2.10+20. Abra um carrinho em edição com a separação em andamento. A API valida a operação. No coletor móvel `exp`, o recurso ainda requer modo debug ou `--dart-define=FALTA_ESTOQUE_TESTE=true`. Consulte o [teste com os dois coletores](./validacao-windows.md#teste-com-os-dois-coletores).
 
@@ -14,6 +14,7 @@ O **F9 está habilitado no desktop** desde 1.2.10+20. Abra um carrinho em ediç�
 
 | Preciso de ajuda para… | Onde consultar |
 | --- | --- |
+| Conferir o efeito de F7 e F8 sobre as quantidades | [Regra por setor e exemplo com dois carrinhos](./separacao/f7-f8-por-setor.md) |
 | Operar o carrinho e finalizar a separação | [Separação](./separacao/separacao_estoque_documentation.md) |
 | Conferir produtos e agrupar carrinhos | [Conferência](./conferencia/README.md) e [agrupamento](./contratos/agrupar-carrinho.md) |
 | Usar `5*codigo`, converter unidades ou entender produtos repetidos | [Leitor e conversão](./contratos/conversao-unidade.md) |
@@ -28,7 +29,7 @@ O **F9 está habilitado no desktop** desde 1.2.10+20. Abra um carrinho em ediç�
 
 O desktop usa Socket.IO na expedição e `GET /health` no teste da configuração da API. O handshake atual dispensa token. Os filtros seguem como lista em `Where`. O coletor escuta `servidor.emergencia.listen`. Consulte [proteções](./contratos/protecoes-servidor.md) e [eventos de situação](./contratos/listen-situacao.md).
 
-Após a reconexão, o coletor recarrega o documento ativo e o carrinho aberto. Se uma gravação ficar sem resposta, confira os dados persistidos antes de repetir a operação. Os estudos de [concorrência](./contratos/concorrencia-idempotencia.md), [erros após gravação](./contratos/erros-pos-gravacao.md) e [recuperação de totais](./contratos/recuperacao-grades-totais.md) incluem propostas e limites dos testes. A validação com dois coletores continua pendente.
+Após a reconexão, o coletor recarrega o documento ativo e o carrinho aberto. Se uma gravação ficar sem resposta, confira os dados persistidos antes de repetir a operação. Os estudos de [concorrência](./contratos/concorrencia-idempotencia.md), [erros após gravação](./contratos/erros-pos-gravacao.md) e [recuperação de totais](./contratos/recuperacao-grades-totais.md) incluem propostas e limites dos testes. Os testes de integração do F7 e do F8 usaram dados sintéticos. A homologação manual com as duas telas na base de destino é uma etapa separada.
 
 ## Fontes do servidor
 
@@ -36,5 +37,5 @@ Na pasta `D:\Developer\Node\expedicao-server\docs`, consulte:
 
 - `comunicacao.md`, `contratos/`, `socket/listen.md` e `socket/protecoes-cliente.md` para transporte e eventos.
 - `expedicao/regras.md`, `expedicao/situacoes.md` e `expedicao/erros.md` para regras e diagnóstico.
-- `socket/cancelamento-carrinho.md` para a operação integral e `feature/instalador/versao-1.1.40-homologacao.md` para a validação no servidor.
+- `socket/salvamento-carrinho.md` para F7, F8 e salvamento, `socket/abertura-carrinho.md` para a versão de edição e `socket/cancelamento-carrinho.md` para o cancelamento integral.
 - `socket/falta-estoque-cliente.md` para o contrato do F9 e `feature/falta-estoque/` para migrações e evidências por base.

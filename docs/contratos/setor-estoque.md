@@ -27,7 +27,8 @@ O produto na view continua com `CodSetorEstoque`. Conferência **não** compara 
 | --- | --- | --- | --- |
 | Usuário (separação) | `CodSetorEstoque` | `processo.executavel.select` → `ProcessoExecutavelService.executar` | Sem recorte |
 | Usuário (conferência) | `CodSetorConferencia` | O mesmo processo | Sem recorte |
-| Item a separar | `CodSetorEstoque` | `separar.item.consulta` | Livre para qualquer usuário |
+| Item a separar | `CodSetorEstoque` | `separar.item.consulta` na grade e `separar.item.select` nos lotes | Livre para qualquer usuário |
+| Leitura exibida na separação | `CodSetorEstoque` | `separacao.item.consulta` | Livre para qualquer usuário |
 | Item a conferir | `CodSetorEstoque` | `conferir.item.consulta` | Livre para qualquer usuário |
 | Item já conferido no carrinho | — | `conferencia.item.consulta` **não** traz setor | Na exclusão, buscar o produto na lista a conferir |
 
@@ -92,12 +93,10 @@ Páginas: [Separação](../separacao/separacao_estoque_documentation.md). Confer
 1. Separação, usuário **com** `CodSetorEstoque`, item **do mesmo** setor: bipar, separar, excluir. Registrar falta no carrinho também.
 2. Separação, item **de outro** setor: bipar recusa. Excluir recusa. Ícone `ban`. Registrar falta recusa.
 3. Separação, usuário **sem** setor (`null` ou `0`): bipar qualquer setor. Registrar falta também não recorta.
-4. Conferência, usuário **com** `CodSetorConferencia` igual ao `CodSetorEstoque` do item (ambos `> 0`): bipar, conferir, excluir.
-5. Conferência, códigos diferentes e `> 0`: bipar recusa. Excluir recusa. Ícone `ban`.
-6. Conferência, usuário **sem** setor (`null` ou `0`): bipar qualquer setor.
-7. Item **sem** setor (`null` ou `0`), usuário setorizado (os dois fluxos): bipar e operar. Registrar falta também não recorta.
-8. Com dois setores no mesmo documento, usar F7 e conferir que só as pendências permitidas foram separadas. Repetir sem setor no usuário e verificar todos os saldos.
-9. Misturar leituras de dois setores, produto sem setor e falta no mesmo carrinho. Após F8, confirmar que as SP de outro setor e as QE permaneceram. As leituras nos demais carrinhos continuam no total. Verificar também a atualização na outra sessão.
+4. Na conferência, as verificações locais de setor estão comentadas. Os resultados de F7 e F8 descritos aqui são exclusivos da separação.
+5. Na separação, testar um produto sem setor (`null` ou `0`) com operador setorizado. A bipagem, o registro de falta e os lotes permitem o produto.
+6. Com dois setores no mesmo documento, usar F7 e conferir que só as pendências permitidas foram separadas. Repetir sem setor no usuário e verificar todos os saldos.
+7. Misturar leituras de dois setores, produto sem setor e falta no mesmo carrinho. Após F8, confirmar que as SP de outro setor e as QE permaneceram. As leituras nos demais carrinhos continuam no total. Verificar também a atualização na outra sessão.
 
 ## Diagnóstico no desktop
 

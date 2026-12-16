@@ -6,7 +6,7 @@ A tabela guarda `Item` e `ItemCarrinhoPercurso` com **5 dígitos** (`FORMAT(...,
 AppHelper.gridItemKey('00001')     // '1'   — só comparar na grade
 AppHelper.sameGridItem('1', '00001') // true
 AppHelper.itemSequenceKey('1')     // '00001' — select / delete / update / toJson
-AppHelper.itemSequenceKey('')      // '00000' — sentinela de insert (MAX+1)
+AppHelper.itemSequenceKey('')      // '00000' — solicita numeração ao servidor
 ```
 
 | Uso | Helper | Se errar |
@@ -20,11 +20,9 @@ Não usar `==` em `Item` vindo de consulta vs tabela. Não “consertar” com `
 
 ## Onde o SQL gera a sequência
 
-O MAX + 1 atual não é garantia de exclusividade entre coletores e pode reutilizar o maior Item excluído. Ver [proposta de contador monotônico, limites e migração](./item-totais-concorrencia.md). Não gerar ou corrigir a sequência no cliente.
+Na separação, o servidor gera a sequência de `ItemSeparacaoEstoque` por empresa e documento. A V000028 reserva o maior número de leitura física removida pelo F8 ou pela lixeira de SP. A próxima inclusão considera tanto os itens existentes como essa reserva. Se o F8 excluir `00003`, o novo F7 pode gerar `00004` mesmo que o último item visível seja `00002`.
 
-`CASE WHEN @Item = '00000' OR @Item = '' THEN FORMAT(MAX(CAST(Item AS INT))+1, '00000')`.
-
-Tabelas: `ItemSeparacaoEstoque`, `ItemConferencia`, `ItemSepararEstoque`, `ItemConferir`, `CarrinhoPercursoEstagio`, agrupamento.
+A reserva cobre remoções registradas a partir da V28. A tentativa de inserir uma chave reservada gera `[50092]`. Ao esgotar `99999`, a inclusão falha com `[50091]`. O coletor nunca renumera leituras. Essa regra é específica de `ItemSeparacaoEstoque`.
 
 `DELETE` / `UPDATE` comparam `Item = @Item` **sem** `CAST`. `'1'` ≠ `'00001'`.
 
@@ -34,37 +32,22 @@ Tabelas: `ItemSeparacaoEstoque`, `ItemConferencia`, `ItemSepararEstoque`, `ItemC
 
 Revisão detalhada: [exclusão/cancelamento individual](./excluir-cancelar-item.md). Identificar a linha pela chave não resolve versão, vínculo de estágio ou saldo por unidade; o cancelamento CA é distinto do botão excluir.
 
-`SeparacaoRemoverItemService.remove` / `ConferenciaRemoverItemService.remove` fazem `select` na tabela com `itemSequenceKey` e **só então** `delete`. `select` vazio lança erro — **não** chamar `removeGrid` antes.
+Na separação, a [lixeira individual](./excluir-cancelar-item.md) consulta `separacao.item.consulta` pela empresa, separação e `Item` de cinco dígitos. Para remover uma SP, o serviço exige uma única linha igual à selecionada e setor permitido. Depois da confirmação, relê as grades e os totais. A exclusão de uma QE usa a versão da falta.
 
-O listen `*.item.delete.listen` é `allEvent: false`: a própria sessão já tirou a linha na resposta.
+### Separar tudo e reconferir tudo
 
-### Separar tudo / conferir tudo
-
-A normalização de Item garante correspondência das linhas, não o saldo de negócio. A [revisão dos lotes](./separar-conferir-tudo.md) registra defeitos no abatimento de produtos repetidos, unidades e atualização da grade de demanda.
-
-A tela **não** espera o listen (`allEvent: false` no insert). Depois do `insertAll`, a consulta da view tem de voltar as linhas novas.
-
-Casar insert da tabela com consulta da view:
-
-```dart
-separacaoItensResponse.any(
-  (inserted) => AppHelper.sameGridItem(inserted.item, item.item),
-);
-```
-
-`'00001' == '1'` devolve lista vazia: a grade não muda; reabrir o app mostra os itens. Reconferir tudo funciona porque zera a grade em memória, sem essa consulta.
-
-Serviços: `SeparacaoAdicionarItemService.addAll`, `ConferenciaAdicionarItemService.addAll`. Controllers: `SeparacaoController.onSepararTudo`, `ConferenciaController.onConferirTudo`.
+- **F7** envia os saldos por produto e unidade. O servidor numera as novas SP. O desktop confere o recibo e relê as novas leituras do estágio e da sessão.
+- **F8** envia o `Item` de cada SP permitida em cinco dígitos. O `ItemCarrinhoPercurso` identifica o estágio no comando. O desktop compara as leituras exibidas antes da confirmação e as preservadas depois da resposta.
+- Outras sessões recebem [um aviso por lote](./listen-situacao.md). A sessão de origem relê o estado após a resposta. Veja o [exemplo com dois carrinhos](../separacao/f7-f8-por-setor.md).
+- Na conferência, `ConferenciaAdicionarItemService.addAll` continua comparando as chaves da inclusão e da consulta com `AppHelper.sameGridItem`.
 
 ### Cancelar carrinho
 
-`cancelarAllItensCart()` é `Future` — **await**. Sem await a faixa muda e os itens ficam no banco.
-
-`ItemCarrinhoPercurso` no `WHERE` do estágio também usa `itemSequenceKey`. Agrupar: `CarrinhoPercursoEstagio.Item` e `CarrinhoPercursoAgrupamento.Item` (`ItemAgrupamento` na view) idem; insert do agrupamento manda `'00000'`. [Agrupar](./agrupar-carrinho.md).
+O [cancelamento de separação](./cancelamento-carrinho.md) identifica o estágio por empresa, documento, carrinho, percurso e `ItemCarrinhoPercurso`. Cada falta confirmada usa seu próprio `ItemMarca`. O [agrupamento de conferência](./agrupar-carrinho.md) usa chaves próprias para o estágio e o vínculo.
 
 ## Itens ao reabrir o carrinho de separação
 
-Ao recarregar a grade ou listar os itens do estágio selecionado, `pertenceAoEstagio` exige a mesma empresa e o mesmo percurso. Dentro desse percurso, aceita o item cujo `ItemCarrinhoPercurso` equivale ao `Item` do estágio (`1` e `00001` são equivalentes). Se a sequência divergir, também aceita o item quando seu `CodCarrinho` é positivo e coincide com o carrinho selecionado.
+Ao recarregar a grade ou listar os itens do estágio selecionado, `pertenceAoEstagio` exige a mesma empresa e o mesmo percurso. Dentro desse percurso, aceita o item cujo `ItemCarrinhoPercurso` equivale ao `Item` do estágio (`1` e `00001` são equivalentes). Uma sequência presente e diferente exclui a leitura. Só quando a sequência está ausente ou é `0` a grade usa o `CodCarrinho` positivo como alternativa. O F8 exige a correspondência exata do estágio.
 
 ## Código
 
@@ -82,5 +65,5 @@ Listen e `allEvent`: [listen da situação](./listen-situacao.md). `WHERE`: [whe
 
 1. Bipar um item, excluir, fechar e abrir o carrinho: a linha **não** volta.
 2. Separar tudo: Qtd. Separada e a grade do carrinho mudam **sem** fechar o app. O mesmo em Conferir tudo.
-3. Ao reconferir tudo na separação, verifique se os scans físicos saíram da grade e se a marca `QE`, quando presente, foi preservada.
+3. Ao reconferir tudo na separação, verifique se saíram apenas as SP permitidas do estágio e se as demais leituras e as marcas `QE` foram preservadas.
 4. Cancelar um carrinho com itens: reabrir não traz os itens no estágio cancelado.

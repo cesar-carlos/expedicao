@@ -17,8 +17,12 @@ Repositórios em `lib/src/repository/`. Listen em `*_event_repository.dart` — 
 | `separar.item.select` | `SepararItemRepository` | Tabela `ItemSepararEstoque` |
 | `separacao.item.consulta` | `SeparacaoItemConsultaRepository` | O que já foi para o carrinho. Depois de `separacao.falta.registro`, a marca `QE` **pode** aparecer aqui. Não converter em `FN`/`SP` nem somar no físico. Lixeira (`delete`) com estágio `SEPARANDO` faz a linha sumir |
 | `separacao.item.resumo.consulta` | `SeparacaoItemResumoConsultaRepository` | Quantidade agregada por produto. `QuantidadeSeparacao` **não** inclui `QE` |
-| `separacao.item.select` | `SeparacaoItemRepository` | Tabela `ItemSeparacaoEstoque`. Insert/update é produto **físico** (`SP`/`FN`). **Não** enviar `Situacao = QE` — o servidor recusa `[50090]`. Delete da linha `QE` com estágio `SEPARANDO` cancela a ocorrência (sem `separacao.falta.delete`) |
-| `separacao.carrinho.cancelar` | `CancelamentoCarrinhoSeparacaoRepository.cancelar` | [Cancelamento integral](../feature/falta-estoque/implementacao.md#cancelamento-com-controle-de-versão). Um objeto em `Mutation` com estágio, operador e lista `Quebras` obrigatória, inclusive `[]`. Sem reenvio automático. |
+| `separacao.item.select` | `SeparacaoItemRepository` | Leituras da tabela `ItemSeparacaoEstoque`. O F7 e o F8 leem todas as páginas e validam os vínculos de estágio. Inclusão e edição genéricas aceitam somente uma SP por chamada. |
+| `separacao.carrinho.edicao` | `EdicaoCarrinhoSeparacaoRepository.consultarVersao` | Antes da confirmação, consultar por empresa, separação, carrinho, percurso e item do estágio. A linha de `Data` repete essas chaves e traz `VersaoEdicao` com 64 dígitos hexadecimais maiúsculos. |
+| `separacao.carrinho.separarTudo` | `EdicaoCarrinhoSeparacaoRepository.executarLote` | [F7](./separar-conferir-tudo.md) envia todos os saldos positivos permitidos no documento. |
+| `separacao.carrinho.reconferirTudo` | `EdicaoCarrinhoSeparacaoRepository.executarLote` | [F8](./reconferir-tudo.md) envia todas as SP permitidas do estágio aberto. |
+| `separacao.carrinho.salvar` | `SalvarCarrinhoRepository.salvar` | [Salvamento](./salvamento-carrinho.md) com `VersaoEdicao` e `Itens`. |
+| `separacao.carrinho.cancelar` | `CancelamentoCarrinhoSeparacaoRepository.cancelar` | [Cancelamento integral](./cancelamento-carrinho.md) com `VersaoEdicao` e `Quebras`, inclusive `[]`. |
 | `separacao.falta.contexto` | `SeparacaoFaltaRepository.consultar` | Where: `CodEmpresa`, `CodSepararEstoque`, `Item` (5 dígitos da linha pedida), `CodUsuario`, `CodSetorEstoqueUsuario`. Sem SQL cru. Flag desligada → `[NOT_FOUND]`. Bind de setor no servidor: usuário × produto só se os dois forem `> 0`. Se a linha já tem `QuantidadeFaltaEstoque > 0`, este coletor **não** chama o evento. Recusa `[50090] Linha já possui ocorrência.` (falta ou retirada ≠ 0) **não** se repete e **não** é `[50092]`; o F9 tenta a correção V15. [Setor](./setor-estoque.md) |
 | `separacao.falta.registro` | `SeparacaoFaltaRepository.registrar` | Mutation inclui `CodUsuario`, `CodSetorEstoqueUsuario`, `SessionId` e a seleção explícita do carrinho (`CodCarrinho`, `CodCarrinhoPercurso`, `ItemCarrinhoPercurso` com 5 dígitos). Sem `SessionId` o servidor usa `Session` do envelope. Transação SERIALIZABLE. Relê consultas depois; sem listen novo. F9 depois de cancelar pela lixeira revive a mesma ocorrência. Linha com ocorrência ativa: o modal **não** chama este evento |
 | `separacao.falta.correcao.contexto` | `SeparacaoFaltaRepository.consultarCorrecao` | V15. Mesmo Where do contexto. `Data[0]` traz `Ocorrencia`, `ItemMarca`, `VersaoQuebra`, destino da QE e saldos. `[NOT_FOUND]`/timeout → aviso legado. Sem Pagination/OrderBy |
@@ -32,6 +36,8 @@ Escuta periódica **sem pedido**: `separar.consulta.listen`. Página padrão 20.
 
 | Pedido | Listen que este app escuta |
 | --- | --- |
+| [F7 por setor](./separar-conferir-tudo.md) | `separacao.carrinho.separarTudo.listen` com `ItensAdicionados` |
+| [F8 por setor](./reconferir-tudo.md) | `separacao.carrinho.reconferirTudo.listen` com `ItensRemovidos` |
 | [F12 do documento](./finalizacao-separacao.md) `separacao.finalizar` e `separacao.finalizar.recibo` | `separacao.finalizar.listen` após commit |
 | `separar.insert` / `update` / `delete` | `separar.insert.listen`, `separar.update.listen`, `separar.delete.listen` |
 | `separar.item.*` | `separar.item.insert.listen`, `separar.item.delete.listen` |

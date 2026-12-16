@@ -80,13 +80,11 @@ Resposta: `Session`, `ResponseIn`, `Mutation`. Em seguida o servidor emite `*.li
 
 ### Repetição e resultado incerto
 
-O dedup do servidor cobre apenas `*.consulta` iguais no mesmo socket (evento, `Where`, página e ordem). Cada UUID recebe a resposta. **Não cobre mutações**; `ResponseIn` correlaciona a resposta, não é chave de idempotência.
+O `ResponseIn` identifica a resposta de um pedido. A deduplicação de consultas iguais no mesmo socket é independente da proteção de cada comando de gravação. Cada operação tem seu próprio contrato de concorrência.
 
-As gravações **legadas** são autocommit. Lote em `Mutation` não garante transação única; cancelar estágio e cancelar itens são commits distintos (regras 8 e 16 do servidor). Não enviar `transacao: true` como se já estivesse implementado. Exceção: `separacao.falta.registro` e a exclusão da `QE` via `separacao.item.delete` já usam transação SERIALIZABLE no servidor.
+No [F7](./separar-conferir-tudo.md) e no [F8](./reconferir-tudo.md) de separação, o desktop consulta a versão de edição antes de compor a lista e gera um UUID v4 em `Operacao` por confirmação. Cada lote inteiro é uma transação. Um comando idêntico com o mesmo UUID devolve o recibo já gravado sem novo aviso. Usar o UUID com outro conteúdo ou trocar de ação provoca conflito.
 
-Revisão do código do servidor: [concorrência e idempotência](./concorrencia-idempotencia.md). `Session`, `SessionId`, `ResponseIn` e `RequestId` não são chaves duráveis de execução única. O dedup de consultas não se aplica às mutações nem a dois coletores; mesmo uma resposta de erro pode ocorrer após commits, durante o refresh.
-
-Consequência para integração: timeout ou desconexão após emitir uma mutação não comprova rollback. Antes de repetir uma gravação, consultar o estado persistido do carrinho/documento e reconciliar a tela. Não implementar retry automático de insert ou do lote inteiro apenas porque faltou resposta.
+Uma interrupção após o envio pode ocorrer antes ou depois da gravação. O desktop relê o estado persistido e exige revisão. Nunca divide o lote em chamadas individuais nem o reenvia automaticamente. O [salvamento](./salvamento-carrinho.md) e o [cancelamento integral](./cancelamento-carrinho.md) usam comandos próprios.
 
 ## Listen
 
@@ -143,7 +141,7 @@ Implementado em `lib/src/app/socket_recovery.dart`, integrado a `AppSocketConfig
 - A recuperação é compartilhada entre chamadas simultâneas. Mudanças recebidas durante a leitura invalidam o snapshot e permitem até três passagens; falha de leitura ou ausência de documento mantém o bloqueio. Nova tentativa é por ação do usuário ou reconexão, sem timer de polling.
 - Controllers fechados removem seus callbacks e não aplicam resultados tardios. Emergência pausa tráfego e reconexão automática; a recuperação só volta a consultar após a reconexão autorizada pelo usuário.
 
-Essa conferência é uma releitura do estado atual, não uma prova de qual request produziu cada linha. Não há reenvio automático, comparação por UUID de operação nem garantia de execução única: o contrato do servidor não oferece idempotência, e uma operação ainda em andamento pode concluir depois da leitura. Lotes podem estar parcialmente gravados; revisar quantidades/situação antes de executar somente o que falta. A pendência é mantida em memória durante a sessão do app; reiniciar o processo perde esse histórico.
+A releitura mostra o estado atual. Para F7 e F8, confira os itens e os totais antes de uma nova ação. O controle do lote no desktop dura a sessão. Salvar e cancelar o carrinho de separação também usam [pendências persistidas em disco](./finalizacao-separacao.md#retomada-de-salvar-e-cancelar-após-reinício).
 
 ### Lotes e operações com várias gravações
 
@@ -155,7 +153,7 @@ Essa conferência é uma releitura do estado atual, não uma prova de qual reque
 - Após inserir itens de separação/conferência, a consulta precisa devolver cada chave confirmada exatamente uma vez. Retorno vazio, parcial ou duplicado não é apresentado como sucesso. O serviço interrompe e mantém a exigência de recarga antes de outra gravação.
 - Não há retry de lote, rollback, exclusão compensatória ou retomada automática da etapa seguinte. Alterações já confirmadas permanecem no servidor. A releitura atualiza o estado mostrado, mas não conclui uma operação parcialmente aplicada: dependendo da situação do estágio, pode ser necessária correção operacional ou suporte do servidor para completar o fluxo.
 
-O controle de concorrência é local ao `AppSocketConfig`; não impede outro coletor de gravar. Também não persiste o histórico após fechar o app. Atomicidade e execução única entre coletores continuam exigindo contrato transacional/idempotente no servidor.
+O controle do `AppSocketConfig` serializa as ações locais. O servidor valida os lotes por setor sob transação, inclusive quando os pedidos vêm de coletores diferentes. O F7 e o F8 usam `request` e validam um recibo por comando, com a contagem exata de leituras em `ItensAdicionados` ou `ItensRemovidos`.
 
 ### Consistência de itens e estágios após falha parcial
 
@@ -203,7 +201,7 @@ Outras origens/situações não recebem uma equivalência presumida. A exceção
 
 Antes de cancelar, finalizar ou reabrir um estágio, os serviços também releem o histórico por empresa/carrinho. Se percurso, Item, origem ou documento já não correspondem ao último uso, recusam a ação e invalidam a tela para nova recuperação. Na finalização da separação, essa verificação ocorre antes de atualizar os itens, além da verificação no serviço que altera cadastro/estágio. Nenhuma alteração do cadastro atual é feita para “corrigir” o documento antigo.
 
-Essa releitura não é compare-and-swap: outro coletor ainda pode mover o carrinho entre a consulta e a gravação. A garantia contra essa corrida depende de validação atômica no servidor.
+A validação local antecipa conflitos. O servidor volta a conferir o último uso, o estágio e a versão de edição na transação do F7 ou F8.
 
 Testes: `test/src/service/carrinho_cadastro_recovery_test.dart` cobre reutilização em outro documento, histórico no mesmo percurso (`9` / `00010`), estágios cancelados, cadastro divergente/ausente, filtros de leitura e recusa dos três serviços sem emitir mutações. Suíte local: 169 testes aprovados; nenhuma API ou base real utilizada.
 
@@ -230,4 +228,4 @@ Os seis cenários abaixo passaram para cada fluxo (12 testes):
 
 Em todas as verificações de convergência, as chaves das grades são únicas e correspondem às linhas persistidas no fixture; totais também são comparados. Broadcast próprio é ignorado e a resposta local aplica a gravação apenas uma vez.
 
-Limite da evidência: confirma a simulação dos componentes do cliente, não homologação operacional em dois executáveis Windows contra o servidor real. Tampouco garante ausência de duplicação se o operador ignorar a revisão e fizer uma nova gravação já aplicada: falta idempotência no servidor. Não foram alterados dados reais.
+Limite da evidência: confirma a simulação dos componentes do cliente, não homologação operacional em dois executáveis Windows contra o servidor real. A simulação de novembro usou gravações sem idempotência e dados fictícios. No F7 e no F8 atuais, o servidor reconhece a repetição do mesmo comando com a mesma `Operacao`. Uma nova confirmação gera outro identificador. Por isso, confira as leituras após a reconexão.

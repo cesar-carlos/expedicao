@@ -6,6 +6,8 @@ Esta pasta descreve o contrato **deste app**: o que montamos em Dart, o canal do
 
 Fonte no servidor: `D:\Developer\Node\expedicao-server\docs\contratos`. Comunicação: `docs/comunicacao.md`. Proteções: `docs/socket/protecoes-cliente.md`. Dois Flutter consomem o mesmo servidor. Mudança de nome de evento ou de envelope quebra os dois.
 
+Para entender o que muda na grade, consulte [F7 e F8 por setor](../separacao/f7-f8-por-setor.md). Os lotes exigem o servidor com V000028. O desktop prepara os comandos em [LoteSeparacao](../../lib/src/service/lote_separacao.dart) e confere a versão e os recibos em [EdicaoCarrinhoSeparacaoRepository](../../lib/src/repository/expedicao_separacao_item/edicao_carrinho_separacao_repository.dart).
+
 ## Leia nesta ordem
 
 1. [Consulta Socket.IO](./consulta-socket.md) — envelope, canal `${socket.id} <evento>`, `Data` / `Error`
@@ -22,13 +24,13 @@ Fonte no servidor: `D:\Developer\Node\expedicao-server\docs\contratos`. Comunica
 12. [Modais](./modais.md) — `Navigator.pop` / `DialogCloseGuard`; `Get.back()` não fecha loading. Bloqueio de falta por ocorrência da linha: fonte `docs/socket/falta-estoque-cliente.md#bloqueio-por-ocorrência-da-linha-contrato-do-coletor` no servidor.
 13. [Erros](./erros.md) — `AppError.fromSocket` / `display`
 14. [Consulta HTTP](./consulta-http.md) — `Page`, `Offset`, `Limit`
-15. [Concorrência e idempotência](./concorrencia-idempotencia.md) — dois coletores, autocommit, riscos de duplicação e contrato ainda necessário
-16. [Item e totais sob concorrência](./item-totais-concorrencia.md) — contador monotônico, recomposição transacional, versões e ajustes propostos no desktop
+15. [Estudo de novembro de 2026 — Concorrência e idempotência](./concorrencia-idempotencia.md) — dois coletores, autocommit, riscos de duplicação e proposta de contrato
+16. [Estudo de novembro de 2026 — Item e totais sob concorrência](./item-totais-concorrencia.md) — contador monotônico, recomposição transacional, versões e ajustes propostos no desktop
 17. [Separar tudo / conferir tudo](./separar-conferir-tudo.md) — F7 por setor, versão de edição e saldo por produto e unidade
 18. [Reconferir tudo](./reconferir-tudo.md) — F8 transacional por setor na separação, preservação de faltas e releitura
 19. [Excluir/cancelar item](./excluir-cancelar-item.md) — saldo individual, seleção antiga, unidades e erro após commit
-20. [Erros após gravação](./erros-pos-gravacao.md) — commit sem resposta de sucesso, lacuna em erro de negócio individual e política proposta
-21. [Recuperação de grades e totais](./recuperacao-grades-totais.md) — limites da validação estrutural e liberação com agregado persistido inconsistente
+20. [Estudo de novembro de 2026 — Erros após gravação](./erros-pos-gravacao.md) — commit sem resposta de sucesso, lacuna em erro de negócio individual e política proposta
+21. [Estudo de novembro de 2026 — Recuperação de grades e totais](./recuperacao-grades-totais.md) — limites da validação estrutural e liberação com agregado persistido inconsistente
 22. [Cancelamento integral](./cancelamento-carrinho.md) — condições de abertura, diagnóstico após F6 e auditoria
 23. [Salvamento do carrinho](./salvamento-carrinho.md) — F12 transacional, histórico, recibo e recuperação
 24. [F12 do documento de separação](./finalizacao-separacao.md) — comando único, recibo e recuperação com V000026
@@ -79,7 +81,7 @@ A conexão **não** exige token (regra 26). HTTP e Socket.IO aceitam qualquer or
 
 ## Falta de estoque e cancelamento
 
-Revisão de 14/12/2026 para o desktop 1.2.11+21 e o servidor 1.1.40. Consulte o [fluxo do F9](../feature/falta-estoque/README.md) e o [contrato de cancelamento](../feature/falta-estoque/implementacao.md#cancelamento-com-controle-de-versão).
+Consulte o [fluxo do F9](../feature/falta-estoque/README.md) e o [contrato de cancelamento](./cancelamento-carrinho.md).
 
 - O F9 usa `separacao.falta.*` com a sessão do operador. A correção substitui o total da linha. O desktop não lança `QE` pelo CRUD de itens nem por HTTP.
 - A lixeira envia uma marca por `separacao.item.delete` com a `VersaoQuebra` original e o estágio em `SEPARANDO`. A releitura preserva a quantidade física.

@@ -368,6 +368,8 @@ abstract class ExpedicaoItemSituacaoModel {
 
 ### **4. Operações em Lote**
 
+[Veja o exemplo do F7 e do F8 por setor](./f7-f8-por-setor.md). **F8 também remove as bipagens manuais permitidas anteriores ao F7** no estágio atual. O total da separação continua incluindo os outros carrinhos.
+
 - [**Separar tudo (F7)**](../contratos/separar-conferir-tudo.md) inclui no carrinho os saldos pendentes permitidos pelo setor do operador.
 - [**Reconferir tudo (F8)**](../contratos/reconferir-tudo.md) remove em uma transação as leituras físicas permitidas do carrinho. Mantém as faltas (`QE`), as leituras dos outros setores e dos outros carrinhos.
 - **Registrar falta (F9)**: O F9 sugere o saldo restante da linha pedida. Se ela já possui ocorrência ativa, a V15 abre **Alterar falta de estoque** com o total atual. Confirmar substitui esse total e preserva a marca `QE`. A lixeira da linha `QE` (`separacao.item.delete`) cancela a ocorrência só com o carrinho ainda `SEPARANDO`; reconferir tudo **não** apaga a marca. [Falta de estoque](../feature/falta-estoque/README.md)

@@ -2,7 +2,7 @@
 
 O bip no carrinho (separação e conferência) usa a conversão cadastrada em `ConversaoUnidadeMedida`. A coluna no banco é **`Codigo`**, não `CodigoBarras`.
 
-Este caminho é do scan individual. Os lotes **separar tudo/conferir tudo não aplicam essa conversão** e hoje abatem realizados por produto sem filtrar unidade. Ver [revisão dos saldos em lote](./separar-conferir-tudo.md); não presumir que o fator do bip normalize automaticamente as quantidades do pedido.
+A conversão do código de barras é aplicada na bipagem individual. O [F7 da separação](./separar-conferir-tudo.md) calcula o saldo na unidade do pedido com quatro casas decimais. O [F8](./reconferir-tudo.md) compara a unidade e a quantidade originais de cada leitura. Os dois recusam unidades divergentes ou mais de uma linha do mesmo produto no pedido. A ação Conferir tudo da conferência tem fluxo próprio.
 
 ## Coluna no banco vs campo no app
 
@@ -71,7 +71,7 @@ Na **separação**, `SepararGridController.linhaParaScan(codigo, quantidade)` pr
 
 O saldo de cada linha é `Quantidade − QuantidadeSeparacao − QuantidadeFaltaEstoque`. Por exemplo, se a primeira pede 5 e tem 3 físicas e 2 de falta, seu saldo é zero. Se a segunda pede 4 e tem 1 física e nenhuma falta, ela aceita uma leitura de até 3.
 
-O scan físico `SP` identifica o produto. Quando ele se repete no documento, `SeparacaoController` consulta novamente os itens após o insert e substitui a grade pela distribuição da API. A linha destacada orienta o operador e não estabelece um vínculo persistente com o scan.
+A linha destacada orienta o operador. A leitura `SP` identifica produto e unidade. A gravação no servidor exige uma única linha de pedido para o produto, mesmo que a grade encontre uma candidata.
 
 Na **conferência**, `ConferirGridController.linhaParaScan(codigo)` retorna a primeira candidata. O atalho de quantidade segue a mesma ordem de busca de código nos dois processos.
 

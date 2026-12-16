@@ -6,6 +6,8 @@ O desktop bloqueia novos lotes antes da primeira consulta. `LoteSeparacao` consu
 
 O [setor do processo](./setor-estoque.md) continua valendo após a identificação administrativa. O desktop considera o produto se um dos setores for nulo ou zero ou se os códigos positivos coincidirem. O servidor consulta o operador por empresa em `CaixaOperador` e compara o conjunto completo de saldos permitidos dentro da transação. As grades continuam completas. Sem saldo elegível, o desktop avisa e encerra sem enviar a mutação.
 
+O [exemplo de operação](../separacao/f7-f8-por-setor.md) mostra a diferença entre a quantidade física do documento e a do carrinho aberto. A edição de carrinho alheio exige `EditaCarrinhoOutroUsuario`. O servidor consulta o setor por empresa. O lote não envia o setor como parâmetro.
+
 O pedido exige uma única linha por produto, mesmo que a unidade se repita. O saldo em quatro casas desconta SP, FN e QE uma vez. CA e leituras de estágios CANCELADA ficam fora. Vínculo desconhecido, duplicidade ou divergência de unidade interrompe a operação. O servidor confere o conjunto completo, o operador e o setor sob transação.
 
 `separacao.carrinho.separarTudo` recebe `Session`, `ResponseIn` e `Mutation` com um único objeto. A chave contém `CodEmpresa`, `CodSepararEstoque`, `CodCarrinhoPercurso`, `CodCarrinho`, `ItemCarrinhoPercurso` de cinco dígitos, `CodUsuario` e `Operacao` UUID v4. O comando inclui `VersaoEdicao`. `Itens` contém todos os saldos positivos permitidos com `CodProduto`, `CodUnidadeMedida` e `Quantidade` decimal em texto. A sessão do envelope identifica os novos SP. O estágio segue aberto.
@@ -13,6 +15,9 @@ O pedido exige uma única linha por produto, mesmo que a unidade se repita. O sa
 O recibo devolve somente a chave com o UUID e `ItensAdicionados`. Conferir sessão, identidade e contagem. Reler os novos SP do estágio e conferir operador, sessão, produto, unidade e quantidade. Atualizar as grades do documento e do carrinho. O aviso `separacao.carrinho.separarTudo.listen` solicita releitura nas demais sessões sem depender de `Situacao` ou de eventos individuais.
 
 Em conflito, erro ou perda da resposta, consultar o estado persistido e exigir revisão. Nunca repetir automaticamente nem dividir em inserts. O bip individual continua usando `separacao.item.insert` com um SP. F12 e cancelamento usam exclusivamente os comandos integrais do carrinho. Publicar o servidor compatível com V000028 antes do desktop. O [F8](./reconferir-tudo.md) usa a mesma consulta de edição e o mesmo setor.
+
+<details>
+<summary>Histórico de novembro de 2026, anterior ao F7 transacional</summary>
 
 ## Histórico da revisão de 13/11/2026
 
@@ -119,3 +124,5 @@ Sem execução nesta revisão: exemplos da tabela; múltiplos produtos com exces
 - Servidor: `src/sql/expedicao/expedicao.item.conferir.consulta.sql`, `docs/expedicao/regras.md` (4–6), refreshes descritos em [Item e totais](./item-totais-concorrencia.md).
 
 Relacionados: [conversão](./conversao-unidade.md), [setor](./setor-estoque.md), [chave de Item](./item-chave.md), [concorrência](./concorrencia-idempotencia.md).
+
+</details>

@@ -2,7 +2,9 @@
 
 ## Preparar o ambiente
 
-Para o [F12 do carrinho](./contratos/salvamento-carrinho.md), teste com um servidor que já inclua a implementação posterior à 1.1.40. Em duas sessões, dispute F12 com F12, cancelamento e alteração de quantidade. Simule perda de resposta após commit e erro na trigger. Confira as quantidades físicas, a preservação da QE, a ausência de gravações parciais e a atualização nas duas sessões.
+Use um ambiente de homologação com servidor e coletores atualizados, V000028 aplicada e compatibilidade SQL 130 ou superior. Confirme os canais de [edição e processamento dos lotes](./contratos/consultas.md#expedição--separar). Identifique a empresa e a base atendida antes de testar gravações.
+
+Para o [F12 do carrinho](./contratos/salvamento-carrinho.md), dispute o salvamento com outra sessão, cancelamento e alteração de quantidade. Simule perda de resposta após a gravação e falha na transação em ambiente isolado. Confira as quantidades físicas e a preservação das faltas nas duas sessões.
 
 Use o Flutter com suporte a Windows e um Dart compatível com o [pubspec.yaml](../pubspec.yaml). Na raiz do projeto, registre a revisão e as versões usadas. Para o desktop `1.2.11+21`, confira `APP_VERSION=1.2.11` no `.env` antes de compilar.
 
@@ -11,6 +13,7 @@ git status --short --branch
 git rev-parse --short HEAD
 flutter --version
 flutter pub get --enforce-lockfile
+flutter analyze --no-pub
 flutter test --no-pub --reporter expanded
 ```
 
@@ -30,9 +33,9 @@ Use documentos de teste independentes para os cenários que fecham carrinhos ou 
 
 | Cenário | Como testar | Resultado esperado |
 | --- | --- | --- |
-| Produto repetido | Use duas linhas do mesmo produto com o mesmo código de barras. Deixe a primeira completa e a segunda com saldo. Leia uma unidade. | O leitor aceita a linha elegível e a grade reflete a distribuição devolvida pela API. Uma falta na primeira linha não reduz o saldo da segunda. |
+| Produto repetido na bipagem da separação | Use duas linhas do mesmo produto com o mesmo código de barras. Deixe a primeira completa e a segunda com saldo. Leia uma unidade. | Mesmo que o leitor encontre a segunda linha, o servidor exige uma linha única por produto e recusa a gravação com `[50090] Produto sem linha inequivoca.` Confira que o saldo e as leituras permanecem iguais. |
 | Quantidade no leitor | Na separação e na conferência, deixe o campo em 1 e leia `2*12345` para um produto de teste com código 12345 e fator 1. Depois leia o código sem prefixo. | A primeira leitura usa 2 e a segunda usa o campo Quantidade. Confira também o [fator de conversão](./contratos/conversao-unidade.md). |
-| F7 com linhas repetidas | Prepare duas linhas de 5 UN do mesmo produto com uma única falta de 2 UN e sem físico. Execute Separar tudo. | A quantidade física total passa a 8 UN e a marca de 2 UN permanece. |
+| F7 e F8 com produto repetido | Em um pedido com duas linhas do mesmo produto e uma falta ativa, tente cada ação. | O desktop recusa o pedido ambíguo antes de gravar. Os totais, a falta e as leituras permanecem iguais. |
 | Troca rápida de código | Valide um item, informe o motivo e selecione outro código antes do retorno da primeira consulta. | Confira se produto e saldo pertencem ao segundo item. A observação anterior deve desaparecer. |
 | Precisão e motivo | Reabra uma falta de 2,1234 com observação anterior. Edite apenas o motivo e confirme sem alterar a quantidade. Reabra a linha. | O total mantém a quarta casa. Nenhuma correção é enviada. A observação original reaparece se a API retornar o motivo. |
 | Ocorrência em grade desatualizada | Com a grade ainda indicando zero, consulte pelo F9 uma linha que já recebeu uma falta em outra sessão. Confira os eventos Socket. | Ao receber `[50090] Linha já possui ocorrência.`, o F9 consulta `separacao.falta.correcao.contexto` uma vez, sem repetir o contexto inicial nem enviar registro. |
@@ -54,6 +57,27 @@ Use documentos de teste independentes para os cenários que fecham carrinhos ou 
 | F12 do documento | Com todos os carrinhos fechados, finalize na tela principal. Compare com uma nova consulta do cabeçalho. | A tela acompanha a situação persistida. Se vier `SEPARANDO`, o documento permanece aberto. A criação de conferência cabe ao servidor. |
 
 Os testes automatizados cobrem partes desses fluxos com dados simulados. Para registrar o resultado manual, anote o commit, a base, o documento, o item, o evento e a mensagem recebida. Em caso de resposta perdida, [reconcilie o estado](./contratos/consulta-socket.md#recuperação-da-conexão-e-gravação-incerta) antes de tentar novamente.
+
+## F7 e F8 por setor
+
+Abra a mesma separação no Windows e no móvel. Use o [exemplo com dois carrinhos](./separacao/f7-f8-por-setor.md#exemplo-com-dois-carrinhos) como referência para as quantidades. Mantenha saldo pendente para evitar o fechamento automático ao salvar o outro carrinho. Prepare os testes de falha e concorrência em documentos independentes.
+
+| Cenário | Resultado esperado |
+| --- | --- |
+| Operador do setor 7 executa F7 e depois F8 | O F7 adiciona duas leituras. O F8 remove três, incluindo a bipagem manual anterior. A falta e o físico dos demais setores e estágios permanecem. |
+| Operador ou produto com setor nulo ou zero | Testar nulo e zero separadamente. Produtos sem setor entram no lote. Operador sem setor alcança todos os produtos elegíveis. |
+| Só existem pendências ou leituras de outro setor | O desktop informa a ausência de itens elegíveis. Não envia mutação. A grade continua completa. |
+| Duplo clique ou Esc na identificação | Cada confirmação gera uma única mutação. Esc encerra sem escrita. |
+| Outra sessão altera o carrinho enquanto a confirmação está aberta | A confirmação antiga não grava. O operador revisa a grade antes de confirmar novamente. Testar também salvamento ou cancelamento pendente durante F7 ou F8. |
+| A lixeira está aberta enquanto outro operador executa F8 e depois F7 | A nova leitura recebe outro número. A confirmação antiga não a exclui. |
+| O móvel acompanha outra parte da mesma separação | Os saldos são relidos e o carrinho selecionado é mantido. Se a atualização falhar, o operador recebe um aviso e pode recarregar os dados. |
+| Queda após o envio ou falha durante o lote | Em caso de queda, conferir a gravação após reconectar. Em caso de falha na transação, nenhuma parte do lote persiste. Em ambos os casos, o cliente não reenvia a mutação. |
+
+Para executar os testes automatizados do desktop relativos aos lotes e às pendências, use a raiz do projeto.
+
+```powershell
+flutter test --no-pub test/src/service/separar_tudo_test.dart test/src/service/recuperacao_operacao_carrinho_test.dart test/src/model/cancelamento_quebra_test.dart
+```
 
 ## Abertura e reabertura transacionais
 
@@ -80,7 +104,7 @@ Em homologação, use dois coletores na mesma separação. Repita para documento
 
 ## Concorrência e falhas parciais
 
-Use uma base de homologação com as validações de percurso posteriores à API 1.1.40. Registre a revisão do servidor e do desktop. Os testes de serviço estão em [percurso_separacao_test.dart](../test/src/service/percurso_separacao_test.dart).
+Registre a revisão do servidor e do desktop. Os testes de serviço estão em [percurso_separacao_test.dart](../test/src/service/percurso_separacao_test.dart).
 
 | Cenário | Resultado esperado |
 | --- | --- |
@@ -88,13 +112,13 @@ Use uma base de homologação com as validações de percurso posteriores à API
 | F6 com percurso de outro documento ou fechado | A operação termina antes de alterar o cadastro. Nenhum percurso é criado. |
 | Dois percursos com o mesmo número de estágio | F6 e Delete respeitam a linha selecionada, inclusive após recarregar. |
 | F12 concorrente durante a reabertura | Releitura antes de editar ou cancelar. Se houver divergência, interromper e conferir os registros. |
-| Queda após reservar o carrinho e antes de criar o estágio | Conferir cadastro mesmo com grade vazia. Nenhuma liberação automática. |
+| Queda ao abrir o carrinho | Verificar após a reconexão que cadastro e estágio foram gravados juntos ou que ambos permaneceram inalterados. |
 | Recusa do cancelamento | Nenhuma nova auditoria. Reconsultar as marcas e confirmar novamente. |
 | Reabrir com falta e itens físicos | A marca continua `QE`. Apenas itens físicos voltam a `SP`. |
 
 ## Teste com os dois coletores
 
-Homologação manual pendente. Use a API com os eventos de salvamento e cancelamento em base de teste com V000019 verificada e registro de falta habilitado. Abra o mesmo documento em duas sessões, uma no Windows e outra no `exp` com as correções de cancelamento e a falta habilitada em debug ou por `--dart-define=FALTA_ESTOQUE_TESTE=true`. Registre as versões dos dois aplicativos. Use o autor da falta para os testes de alteração.
+Para validar faltas e cancelamento em duas telas, use uma base de teste com V000028 verificada e registro de falta habilitado. Abra o mesmo documento em duas sessões, uma no Windows e outra no `exp` com as correções de cancelamento e a falta habilitada em debug ou por `--dart-define=FALTA_ESTOQUE_TESTE=true`. Registre as versões dos dois aplicativos. Use o autor da falta para os testes de alteração.
 
 1. Registre uma falta de 2 unidades em uma linha com saldo suficiente. No outro coletor, releia a linha e altere o total para 3. Confira uma única ocorrência de 3 e o físico inalterado.
 2. Abra a confirmação de cancelamento no Windows. Altere a falta no móvel e confirme a operação antiga. Espere a recusa por conflito, releia a linha e verifique que o carrinho continua aberto com o novo total.

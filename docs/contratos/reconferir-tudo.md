@@ -11,6 +11,11 @@ O F8 remove as leituras físicas `SP` permitidas no estágio aberto selecionado.
 5. O servidor valida setor, versão e conjunto integral, exclui e recalcula os totais na mesma transação. A resposta e o aviso `separacao.carrinho.reconferirTudo.listen` trazem as chaves, o operador, o UUID e `ItensRemovidos`. A origem confere a contagem e as leituras preservadas. Os dois coletores releem as grades do documento, inclusive em outro setor ou carrinho.
 6. Em conflito, queda ou recibo divergente, reler o estado gravado e exigir revisão. Sem reenvio automático. A lixeira individual continua em `separacao.item.delete`. Nunca usá-la para executar o F8.
 
+A remoção inclui SP de outros autores quando o operador tem permissão de edição e o setor permite. Uma leitura com vínculo protegido de falta impede o lote inteiro. A [reserva dos números removidos](./item-chave.md#onde-o-sql-gera-a-sequência) protege a lixeira aberta antes do F8. Veja o [exemplo com dois carrinhos](../separacao/f7-f8-por-setor.md#exemplo-com-dois-carrinhos).
+
+<details>
+<summary>Histórico de novembro de 2026, anterior ao F8 transacional</summary>
+
 ## Histórico da revisão de novembro
 
 O texto a seguir descreve o fluxo anterior da separação e os riscos levantados na conferência. O F8 da separação foi substituído pelo comando acima. A conferência permanece fora desta alteração.
@@ -109,3 +114,5 @@ Dois produtos; várias linhas do mesmo produto; UN/CX; outro carrinho com saldo;
 - Servidor `D:\Developer\Node\expedicao-server`: handlers/repositórios Socket de `separacao.item`/`conferencia.item` e SQL `src/sql/expedicao/expedicao.item.{separacao,conferencia}.delete.sql`.
 
 Relacionados: [recuperar carrinho](./recuperar-carrinho.md), [Item e totais](./item-totais-concorrencia.md), [concorrência e idempotência](./concorrencia-idempotencia.md).
+
+</details>
