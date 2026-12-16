@@ -8,6 +8,7 @@ import '../model/falta_estoque_quantidade.dart';
 import '../model/pagination/query_builder.dart';
 import '../repository/expedicao_carrinho_percurso/carrinho_percurso_estagio_repository.dart';
 import '../repository/expedicao_separacao_item/separacao_item_repository.dart';
+import '../repository/expedicao_separar/separar_repository.dart';
 import 'cancelamento_service.dart';
 import 'carrinho_recovery_validation.dart';
 import 'percurso_separacao.dart';
@@ -97,13 +98,24 @@ class RecuperacaoOperacaoCarrinho {
           .equals('CodCarrinho', etapa.codCarrinho)
           .allRows(orderField: 'CodCarrinhoPercurso', thenBy: ['Item']),
     );
-    final atual = validar(historico, registros, auditoria);
+    final (atual, ultimo) = _validar(historico, registros, auditoria);
     final contexto = PercursoSeparacao(etapa.codEmpresa, etapa.codOrigem);
     if (atual.situacao == 'SEPARANDO') {
       if (exigirConfirmacao) {
         _divergencia('Estágio aberto após confirmação do servidor');
       }
       await contexto.validarEstagio(atual);
+    } else if (!identical(atual, ultimo)) {
+      final estados = switch ((ultimo.origem, ultimo.situacao)) {
+        ('SE', 'SEPARANDO') => const {'EM SEPARACAO'},
+        ('SE', 'SEPARADO') => await _cadastroSeparado(ultimo),
+        ('SE', 'CANCELADA') => const {'LIBERADO'},
+        ('CO', 'CONFERINDO') => const {'EM CONFERENCIA'},
+        ('CO', 'CONFERIDO') => const {'CONFERIDO'},
+        ('CO', 'CANCELADA') => const {'SEPARADO'},
+        _ => _divergencia('Uso posterior incompatível'),
+      };
+      await contexto.validarCarrinho(etapa.codCarrinho, estados);
     } else {
       await contexto.validarCarrinho(
         etapa.codCarrinho,
@@ -113,22 +125,71 @@ class RecuperacaoOperacaoCarrinho {
     }
   }
 
+  Future<Set<String>> _cadastroSeparado(
+    ExpedicaoCarrinhoPercursoEstagioModel uso,
+  ) async {
+    final doc = (await SepararRepository().select(
+      QueryBuilder()
+          .equals('CodEmpresa', uso.codEmpresa)
+          .equals('CodSepararEstoque', uso.codOrigem),
+    )).singleOrNull;
+    if (doc == null ||
+        doc.codEmpresa != uso.codEmpresa ||
+        doc.codSepararEstoque != uso.codOrigem ||
+        doc.codOrigem <= 0 ||
+        !const {'CP', 'OB'}.contains(doc.origem) ||
+        !const {
+          'SEPARANDO',
+          'SEPARADO',
+          'SEPARADO PARCIAL',
+          'PENDENCIA ESTOQUE',
+        }.contains(doc.situacao)) {
+      _divergencia('Separação do uso posterior ausente ou incompatível');
+    }
+    final armazenado =
+        doc.origem == 'CP' &&
+        const {'SEPARADO', 'SEPARADO PARCIAL'}.contains(doc.situacao);
+    return armazenado ? const {'LIBERADO'} : const {'SEPARADO'};
+  }
+
   ExpedicaoCarrinhoPercursoEstagioModel validar(
     List<ExpedicaoCarrinhoPercursoEstagioModel> historico,
     List<ExpedicaoSeparacaoItemModel> registros,
     List<ExpedicaoCancelamentoModel> auditoria,
   ) {
+    return _validar(historico, registros, auditoria).$1;
+  }
+
+  (ExpedicaoCarrinhoPercursoEstagioModel, ExpedicaoCarrinhoPercursoEstagioModel)
+  _validar(
+    List<ExpedicaoCarrinhoPercursoEstagioModel> historico,
+    List<ExpedicaoSeparacaoItemModel> registros,
+    List<ExpedicaoCancelamentoModel> auditoria,
+  ) {
     final usos = historico.toList();
+    final chaves = <(int, String)>{};
+    for (final uso in usos) {
+      if (uso.codEmpresa != etapa.codEmpresa ||
+          uso.codCarrinho != etapa.codCarrinho ||
+          uso.codOrigem <= 0 ||
+          uso.codUsuarioInicio <= 0 ||
+          uso.codCarrinhoPercurso <= 0 ||
+          !chaves.add((
+            uso.codCarrinhoPercurso,
+            AppHelper.itemSequenceKey(uso.item),
+          ))) {
+        _divergencia('Histórico inválido ou duplicado');
+      }
+    }
     CarrinhoRecoveryValidation.ordenarHistorico(usos, apenasUltimo: true);
     bool original(ExpedicaoCarrinhoPercursoEstagioModel e) =>
         e.codEmpresa == etapa.codEmpresa &&
         e.codCarrinho == etapa.codCarrinho &&
         e.codCarrinhoPercurso == etapa.codCarrinhoPercurso &&
         AppHelper.sameGridItem(e.item, etapa.item);
-    if (usos.where(original).length != 1 || !original(usos.last)) {
-      _divergencia('Histórico ausente, duplicado ou com uso posterior');
-    }
-    final atual = usos.last;
+    final atual = usos.where(original).singleOrNull;
+    if (atual == null) _divergencia('Estágio original ausente');
+    _validarCronologia(atual, usos);
     final aberto = atual.situacao == 'SEPARANDO';
     if (atual.origem != 'SE' ||
         atual.codOrigem != etapa.codOrigem ||
@@ -185,6 +246,46 @@ class RecuperacaoOperacaoCarrinho {
       }
     }
     if (persistidos.isNotEmpty) _divergencia('Itens inesperados');
-    return atual;
+    return (atual, usos.last);
+  }
+
+  // Apenas na releitura. O envio ainda exige que o estágio seja o último uso.
+  void _validarCronologia(
+    ExpedicaoCarrinhoPercursoEstagioModel original,
+    List<ExpedicaoCarrinhoPercursoEstagioModel> usos,
+  ) {
+    DateTime instante(DateTime? dia, String? hora) {
+      final valor = hora?.trim() ?? '';
+      if (dia == null ||
+          !RegExp(r'^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$').hasMatch(valor)) {
+        _divergencia('Data ou hora inválida no histórico');
+      }
+      final partes = valor.split(':').map(int.parse).toList();
+      return DateTime.utc(
+        dia.year,
+        dia.month,
+        dia.day,
+        partes[0],
+        partes[1],
+        partes[2],
+      );
+    }
+
+    final inicio = instante(original.dataInicio, original.horaInicio);
+    final aberto = original.situacao == 'SEPARANDO';
+    final fim = aberto
+        ? inicio
+        : instante(original.dataFinalizacao, original.horaFinalizacao);
+    if (fim.isBefore(inicio)) _divergencia('Encerramento anterior ao início');
+    var anterior = fim;
+    for (final uso in usos) {
+      if (identical(uso, original)) continue;
+      final data = instante(uso.dataInicio, uso.horaInicio);
+      if (data.isBefore(inicio)) continue;
+      if (aberto || !data.isAfter(anterior)) {
+        _divergencia('Uso simultâneo ou sobreposto');
+      }
+      anterior = data;
+    }
   }
 }

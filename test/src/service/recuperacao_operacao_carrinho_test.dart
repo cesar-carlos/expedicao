@@ -36,7 +36,12 @@ void main() {
     dataInicio: inicio,
     horaInicio: '10:00:00',
   );
-  final salvo = etapa.copyWith(situacao: 'SEPARADO', codUsuarioFinalizacao: 9);
+  final salvo = etapa.copyWith(
+    situacao: 'SEPARADO',
+    codUsuarioFinalizacao: 9,
+    dataFinalizacao: inicio,
+    horaFinalizacao: '10:30:00',
+  );
   final cancelado = salvo.copyWith(situacao: 'CANCELADA');
   final cp = ExpedicaoCancelamentoModel(
     codEmpresa: 1,
@@ -133,9 +138,38 @@ void main() {
     expect(f.validar([etapa], [scan, qe], []), etapa);
     expect(() => f.validar([etapa], [scan, qe], [cp]), erro);
     expect(() => f.validar([etapa], [scan], []), erro);
-    for (final hora in ['10:00:00', '11:00:00']) {
+    for (final hora in ['10:00:00', '10:29:59', '10:30:00']) {
       final outro = etapa.copyWith(codCarrinhoPercurso: 2, horaInicio: hora);
       expect(() => f.validar([cancelado, outro], [ca], [cp]), erro);
+    }
+  });
+
+  test('reuso exige encerramento comprovado, sem empate nem sobreposição', () {
+    final outro = etapa.copyWith(
+      codCarrinhoPercurso: 2,
+      horaInicio: '10:30:01',
+    );
+    expect(foto(true).validar([outro, cancelado], [ca], [cp]), cancelado);
+    expect(foto(false).validar([outro, salvo], [fn, qe], []), salvo);
+    expect(() => foto(true).validar([outro, etapa], [scan, qe], []), erro);
+    expect(() => foto(true).validar([outro, cancelado], [ca], []), erro);
+    for (final invalido in [
+      outro,
+      outro.copyWith(codEmpresa: 2),
+      outro.copyWith(codCarrinho: 5),
+    ]) {
+      expect(
+        () => foto(false).validar([salvo, outro, invalido], [fn, qe], []),
+        erro,
+      );
+    }
+    for (final hora in ['', '25:00:00', '09:59:59', '10:30:01']) {
+      expect(
+        () => foto(
+          false,
+        ).validar([salvo.copyWith(horaFinalizacao: hora), outro], [fn, qe], []),
+        erro,
+      );
     }
   });
 
@@ -250,69 +284,168 @@ void main() {
       },
     );
 
-    test('resposta definitiva e recusa limpam a pendência, incerteza preserva a confirmação', () async {
-      final socket = MemorySocket();
-      final config = Get.put<AppSocketConfig>(
-        _SocketLocal(socket)..initSocket(),
-      );
-      socket.onconnect('primeira', null);
-      final servico = SepararFinalizarService(
-        documento: doc,
-        percurso: 31,
-        usuario: 9,
-        sessao: 'primeira',
-      );
-      Future<void> executar(Future<void> Function() enviar) =>
-          servico.acompanharFoto(
-            foto: foto(false),
-            pendencia: abrir(),
-            enviar: enviar,
-          );
-      await expectLater(
-        executar(() async => throw AppError('[50092] Recusado')),
-        erro,
-      );
-      expect(abrir().existe, isFalse);
-      socket.respond = (body) {
-        final evento = (socket.sent.last['event'] as String).split(' ').last;
-        final linhas = switch (evento) {
-          'separar.select' => [doc.toJson()],
-          'carrinho.percurso.select' => [
-            {
-              'CodEmpresa': 1,
-              'CodCarrinhoPercurso': 31,
-              'Origem': 'SE',
-              'CodOrigem': 71,
-              'DataInicio': '2026-12-15',
-              'HoraInicio': '09:00:00',
-              'Situacao': 'EM SEPARACAO',
-            },
-          ],
-          'separacao.finalizar.recibo' => [],
-          _ => throw StateError(evento),
-        };
-        socket.reply(body, {'Session': body['Session'], 'Data': linhas});
-      };
-      await executar(() async {
-        expect(abrir().existe, isTrue);
-      });
-      expect(abrir().existe, isFalse);
-      socket.respond = (body) => socket.onclose('transport close');
-      await expectLater(executar(() async {}), erro);
-      expect(config.recovery.blocksMutation, isTrue);
-      expect(abrir().confirmado, isTrue);
-      expect(abrir().existe, isTrue);
-      await expectLater(
-        executar(() async {
-          fail('Não reenviar');
-        }),
-        erro,
-      );
-    });
-
-    for (final cancelar in [false, true]) {
+    for (final queda in [false, true]) {
       test(
-        'queda e reinício, recibo ausente, cadastro divergente e recuperação sem reenvio, cancelar=$cancelar',
+        'resposta positiva mantém pendência se a foto divergir ou a conexão cair, queda=$queda',
+        () async {
+          final socket = MemorySocket();
+          final config = Get.put<AppSocketConfig>(
+            _SocketLocal(socket)..initSocket(),
+          );
+          socket.onconnect('primeira', null);
+          final servico = SepararFinalizarService(
+            documento: doc,
+            percurso: 31,
+            usuario: 9,
+            sessao: 'primeira',
+          );
+          Future<void> executar(Future<void> Function() enviar) =>
+              servico.acompanharFoto(
+                foto: foto(false),
+                pendencia: abrir(),
+                enviar: enviar,
+              );
+          await expectLater(
+            executar(() async => throw AppError('[50092] Recusado')),
+            erro,
+          );
+          expect(abrir().existe, isFalse);
+          socket.respond = (body) {
+            final evento = (socket.sent.last['event'] as String)
+                .split(' ')
+                .last;
+            final linhas = switch (evento) {
+              'separar.select' => [doc.toJson()],
+              'carrinho.percurso.select' => [
+                {
+                  'CodEmpresa': 1,
+                  'CodCarrinhoPercurso': 31,
+                  'Origem': 'SE',
+                  'CodOrigem': 71,
+                  'DataInicio': '2026-12-15',
+                  'HoraInicio': '09:00:00',
+                  'Situacao': 'EM SEPARACAO',
+                },
+              ],
+              'separacao.finalizar.recibo' => [],
+              'separacao.item.select' => [fn.toJson(), qe.toJson()],
+              'carrinho.percurso.estagio.select' => [salvo.toJson()],
+              'carrinho.select' => [
+                {
+                  'CodEmpresa': 1,
+                  'CodCarrinho': 4,
+                  'Ativo': 'S',
+                  'Descricao': 'Teste',
+                  'CodigoBarras': '4',
+                  'Situacao': 'SEPARADO',
+                },
+              ],
+              _ => throw StateError(evento),
+            };
+            socket.reply(body, {'Session': body['Session'], 'Data': linhas});
+          };
+          await executar(() async {
+            expect(abrir().existe, isTrue);
+          });
+          expect(abrir().existe, isFalse);
+          final responder = socket.respond!;
+          socket.respond = (body) {
+            if (queda) {
+              socket.onclose('transport close');
+              return;
+            }
+            if (socket.sent.last['event'].toString().endsWith(
+              'separacao.item.select',
+            )) {
+              socket.reply(body, {
+                'Data': [fn.toJson(), qe.copyWith(quantidade: 1).toJson()],
+              });
+              return;
+            }
+            responder(body);
+          };
+          await expectLater(executar(() async {}), erro);
+          expect(config.recovery.blocksMutation, isTrue);
+          expect(abrir().confirmado, isTrue);
+          expect(abrir().existe, isTrue);
+          await expectLater(
+            executar(() async {
+              fail('Não reenviar');
+            }),
+            erro,
+          );
+        },
+      );
+    }
+    test(
+      'novo uso salvo exige cadastro compatível com o documento posterior',
+      () async {
+        final socket = MemorySocket();
+        Get.put<AppSocketConfig>(_SocketLocal(socket)..initSocket());
+        socket.onconnect('segunda', null);
+        var origem = 'CP';
+        var estado = 'SEPARADO PARCIAL';
+        var cadastro = 'LIBERADO';
+        socket.respond = (body) {
+          final evento = (socket.sent.last['event'] as String).split(' ').last;
+          final dados = switch (evento) {
+            'separacao.item.select' => [ca.toJson()],
+            'expedicao.cancelamento.select' => [cp.toJson()],
+            'carrinho.percurso.estagio.select' => [
+              salvo
+                  .copyWith(
+                    codOrigem: 72,
+                    codCarrinhoPercurso: 2,
+                    horaInicio: '10:30:01',
+                    horaFinalizacao: '10:55:00',
+                  )
+                  .toJson(),
+              cancelado.toJson(),
+            ],
+            'separar.select' => [
+              {
+                ...doc.toJson(),
+                'CodSepararEstoque': 72,
+                'Origem': origem,
+                'Situacao': estado,
+              },
+            ],
+            'carrinho.select' => [
+              {
+                'CodEmpresa': 1,
+                'CodCarrinho': 4,
+                'Ativo': 'S',
+                'Descricao': 'Teste',
+                'CodigoBarras': '4',
+                'Situacao': cadastro,
+              },
+            ],
+            _ => throw StateError(evento),
+          };
+          socket.reply(body, {'Data': dados});
+        };
+        final f = foto(true);
+        await f.conferir(exigirConfirmacao: true);
+        cadastro = 'SEPARADO';
+        await expectLater(f.conferir(), erro);
+        origem = 'OB';
+        await f.conferir();
+        origem = 'CP';
+        estado = 'PENDENCIA ESTOQUE';
+        await f.conferir();
+        cadastro = 'LIBERADO';
+        await expectLater(f.conferir(), erro);
+      },
+    );
+
+    for (final (cancelar, reusar) in [
+      (true, true),
+      (true, false),
+      (false, true),
+      (false, false),
+    ]) {
+      test(
+        'queda e reinício, reuso=$reusar, recibo ausente, cadastro divergente e recuperação sem reenvio, cancelar=$cancelar',
         () async {
           final socket = MemorySocket();
           final primeiro = Get.put<AppSocketConfig>(
@@ -357,6 +490,7 @@ void main() {
           novo.onconnect('segunda', null);
           var recibo = false;
           var correto = false;
+          var reutilizado = false;
           final fechado = salvo.copyWith(
             dataFinalizacao: inicio,
             horaFinalizacao: '10:30:00',
@@ -394,6 +528,15 @@ void main() {
               ],
               'carrinho.percurso.estagio.select' => [
                 if (cancelar) cancelado.toJson() else fechado.toJson(),
+                if (reutilizado && filtros.containsKey('CodCarrinho'))
+                  etapa
+                      .copyWith(
+                        codCarrinhoPercurso: 2,
+                        horaInicio: '10:30:01',
+                        origem: cancelar ? 'SE' : 'CO',
+                        situacao: cancelar ? 'SEPARANDO' : 'CONFERINDO',
+                      )
+                      .toJson(),
                 if (cancelar && filtros['CodCarrinho'] != 4)
                   fechado.copyWith(item: '00002', codCarrinho: 5).toJson(),
               ],
@@ -426,9 +569,10 @@ void main() {
                   'Ativo': 'S',
                   'Descricao': 'Teste',
                   'CodigoBarras': '4',
-                  'Situacao':
-                      (cancelar && filtros['CodCarrinho'] != 4) ||
-                          correto == cancelar
+                  'Situacao': reutilizado && correto
+                      ? (cancelar ? 'EM SEPARACAO' : 'EM CONFERENCIA')
+                      : (cancelar && filtros['CodCarrinho'] != 4) ||
+                            correto == cancelar
                       ? 'LIBERADO'
                       : 'SEPARADO',
                 },
@@ -446,6 +590,9 @@ void main() {
           expect(abrir().existe, isTrue);
           recibo = true;
           await expectLater(recovery.beforeMutation(), erro);
+          expect(abrir().existe, isTrue);
+          reutilizado = reusar;
+          await expectLater(recovery.refresh(), erro);
           expect(abrir().existe, isTrue);
           correto = true;
           await recovery.refresh();

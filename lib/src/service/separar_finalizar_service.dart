@@ -83,10 +83,7 @@ class SepararFinalizarService {
     }
   }
 
-  Future<String> _consultar({
-    String? esperado,
-    bool validarAberto = true,
-  }) async {
+  Future<String> _consultar({String? esperado}) async {
     final socket = Get.find<AppSocketConfig>();
     final inicio = socket.sessionId;
     final doc = (await SepararRepository().select(
@@ -104,16 +101,15 @@ class SepararFinalizarService {
       throw AppError('[50092] A separação mudou. Confira o documento.');
     }
     await validarPercurso(documento, doc.situacao, esperado: percurso);
-    if (validarAberto || fechados.contains(doc.situacao)) {
-      await CarrinhoRecoveryValidation.reloadAndValidate(
-        codEmpresa: doc.codEmpresa,
-        codDocumento: doc.codSepararEstoque,
-        conferencia: false,
-        percursoSeparacao: doc.situacao == 'SEPARANDO' && esperado == null
-            ? null
-            : percurso,
-      );
-    }
+
+    await CarrinhoRecoveryValidation.reloadAndValidate(
+      codEmpresa: doc.codEmpresa,
+      codDocumento: doc.codSepararEstoque,
+      conferencia: false,
+      percursoSeparacao: doc.situacao == 'SEPARANDO' && esperado == null
+          ? null
+          : percurso,
+    );
     if (inicio == null || socket.sessionId != inicio) {
       throw AppError('A conexão mudou durante a consulta da separação.');
     }
@@ -229,8 +225,7 @@ class SepararFinalizarService {
         confirmado = true;
         try {
           await registro?.marcarConfirmado();
-          final estado = await _consultar(validarAberto: false);
-          await verificarFechamento(estado);
+          await _reconciliar(conferirCarrinho, confirmado: true);
           if (sessao != socket.sessionId) {
             throw AppError(
               'A conexão mudou durante a confirmação do carrinho.',

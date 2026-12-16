@@ -59,9 +59,9 @@ O [controlador](../../lib/src/pages/separarado_carrinhos/separarado_carrinhos_co
 
 ### Recuperação pela auditoria CP
 
-Antes da confirmação, o desktop lê os itens do estágio, inclusive os físicos já cancelados, e obtém as versões das marcas dessa mesma lista. Após uma resposta incerta, a [verificação pendente](../../lib/src/service/recuperacao_operacao_carrinho.dart) lê todas as páginas de `expedicao.cancelamento.select` pela chave original, mesmo para venda OB e para `Quebras: []`.
+Antes da confirmação, o desktop lê os itens do estágio, inclusive os físicos já cancelados, e obtém as versões das marcas dessa mesma lista. Depois do envio, inclusive após uma resposta positiva, a [verificação pendente](../../lib/src/service/recuperacao_operacao_carrinho.dart) lê todas as páginas de `expedicao.cancelamento.select` pela chave original, mesmo para venda OB e para `Quebras: []`.
 
-Para reconhecer o cancelamento, o último uso deve ser o estágio original em `CANCELADA`, o cadastro deve estar `LIBERADO` e a auditoria CP deve conter exatamente um registro de motivo 1. O autor da auditoria e o da finalização devem coincidir com o operador que confirmou. Os físicos devem permanecer como `CA`, com as quantidades originais, e as marcas `QE` devem ter desaparecido. Uso posterior, histórico ambíguo ou dados incompatíveis mantêm as gravações bloqueadas.
+Para reconhecer o cancelamento, o estágio original deve estar em `CANCELADA` e a auditoria CP deve conter exatamente um registro de motivo 1. O autor da auditoria e o da finalização devem coincidir com o operador que confirmou. Os físicos devem permanecer como `CA`, com as quantidades originais, e as marcas `QE` devem ter desaparecido. O cadastro deve estar `LIBERADO` até o próximo uso comprovado. Depois disso, deve corresponder ao estágio mais recente. Uso sobreposto, histórico ambíguo ou dados incompatíveis mantêm as gravações bloqueadas.
 
 Um estágio ainda aberto só passa nessa conferência sem auditoria e com os itens originais intactos. Uma nova tentativa requer nova leitura das versões e confirmação. A confirmação fica gravada localmente antes do envio. Ao reabrir a separação o desktop [retoma a conferência da operação](finalizacao-separacao.md#retomada-de-salvar-e-cancelar-após-reinício) sem reenviar o cancelamento.
 

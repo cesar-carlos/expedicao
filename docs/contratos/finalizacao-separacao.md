@@ -50,7 +50,18 @@ Em queda de conexão ou resposta incerta, a recuperação consulta `separacao.fi
 
 Antes de enviar a mutação, o desktop grava a [pendência](../../lib/src/service/pendencia_carrinho.dart) em `%LOCALAPPDATA%/Data7/Expedicao/pendencias`, por servidor, empresa, documento e operador. Cada operação tem uma identificação local, independente do UUID de fechamento do servidor. A gravação usa arquivo temporário, descarga em disco e renomeação sob trava. Se não puder registrar os dados, a operação não é enviada. Não são guardados sessão, senha nem comando de reenvio.
 
-O recibo do carrinho marca a pendência como confirmada antes de reler o documento. Uma recusa definitiva ou uma releitura válida libera o registro. Se faltar a resposta ou a consulta falhar, o aplicativo conserva os dados. Ao reabrir a mesma separação no mesmo perfil do Windows, a recuperação consulta o documento, o percurso, o recibo V26, o histórico, o cadastro e os itens originais. No cancelamento confere também a auditoria CP. Uma ação já confirmada exige estágio encerrado mesmo se o documento continuar aberto. Sem confirmação, o estágio aberto intacto permite revisão pelo operador. Uso posterior do carrinho, recibo obrigatório ausente ou divergência mantêm o bloqueio para conferência.
+O recibo do carrinho marca a pendência como confirmada antes de reler o documento. Uma recusa definitiva ou uma releitura válida libera o registro. Se faltar a resposta ou a consulta falhar, o aplicativo conserva os dados. Ao reabrir a mesma separação no mesmo perfil do Windows, a recuperação consulta o documento, o percurso, o recibo V26, o histórico, o cadastro e os itens originais. No cancelamento confere também a auditoria CP. Uma ação já confirmada exige estágio encerrado mesmo se o documento continuar aberto. Sem confirmação, o estágio aberto intacto permite revisão pelo operador. Mesmo com resposta positiva, a pendência só é removida após conferir esses mesmos dados na sessão atual. Recibo obrigatório ausente ou divergência mantêm o bloqueio para conferência.
+
+Antes do envio o estágio deve ser o último uso. Na releitura, o carrinho pode ter sido reutilizado depois do encerramento comprovado do estágio original. O coletor confere o histórico completo por empresa e carrinho, exige horários distintos e posteriores ao encerramento para os novos usos e valida o cadastro pelo estágio mais recente. Um novo uso no mesmo segundo do encerramento, uma sobreposição ou uma chave duplicada mantém o bloqueio. A autoria, os itens e a auditoria continuam vinculados ao estágio original.
+
+| Último uso posterior | Cadastro aceito |
+|---|---|
+| SE em separação | EM SEPARACAO |
+| SE separado | LIBERADO se a nova separação for CP com físico já armazenado. Nos demais casos, SEPARADO |
+| SE cancelado | LIBERADO |
+| CO em conferência | EM CONFERENCIA |
+| CO conferido | CONFERIDO |
+| CO cancelado | SEPARADO |
 
 Toda reconexão atualiza as grades ativas, mesmo sem aviso ou evento prévio de desconexão. Durante a recuperação, uma tentativa de gravação fica bloqueada. Após a atualização o operador deve revisar os dados e iniciar uma nova ação. Nenhuma mutação é repetida automaticamente.
 

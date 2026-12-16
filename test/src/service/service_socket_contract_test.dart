@@ -319,7 +319,7 @@ void main() {
             'avanço OB',
           ].contains(caso)) {
             await operacao;
-            expect(fotos, 0);
+            expect(fotos, 1);
           } else {
             await expectLater(operacao, throwsA(isA<AppError>()));
             if (caso.startsWith('queda') || caso == 'antes do commit') {
