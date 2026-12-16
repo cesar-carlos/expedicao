@@ -40,6 +40,8 @@ Em instalações antigas, um carrinho já reaberto pode estar `SEPARANDO` com le
 
 ## Antes de confirmar
 
+Confira o número do carrinho, o percurso e o estágio. A mensagem informa que o carrinho será liberado e mostra quantos registros de separação e quantas faltas serão cancelados. Cada falta aparece com item, produto, quantidade e unidade. Se não houver registros ativos, a mensagem indica que o carrinho está vazio.
+
 Identifique a operação por empresa, separação, carrinho, percurso e item do estágio. O mesmo carrinho físico pode já ter sido reutilizado. Envie o operador do processo em `CodUsuario` e o estágio com cinco dígitos em `ItemCarrinhoPercurso`.
 
 - Sem faltas, envie `Quebras: []`. O servidor verifica se o estágio realmente está sem marcas.

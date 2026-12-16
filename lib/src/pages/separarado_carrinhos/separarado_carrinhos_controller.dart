@@ -212,15 +212,22 @@ class SeparadoCarrinhosController extends GetxController {
       );
       final faltas = preparo.faltas;
       if (isClosed) return;
+      final resumo = resumoCancelamento(
+        preparo.foto.itens.map((registro) => registro.situacao),
+      );
       final confirmation = await ConfirmationDialogView.show(
         context: Get.context!,
-        message:
-            'Cancelar o carrinho ${item.codCarrinho} (percurso ${item.codCarrinhoPercurso}, estágio ${item.item})?',
+        message: 'Cancelar o carrinho ${item.codCarrinho}?',
         lista: faltas.isNotEmpty,
-        detail: faltas.isEmpty
-            ? 'Os itens serão removidos do carrinho.'
-            : 'O carrinho e as faltas abaixo serão cancelados juntos.\n\n'
-                  '${faltas.map((q) => q.resumo).join('\n')}',
+        detail: [
+          resumo,
+          'Percurso ${item.codCarrinhoPercurso} · Estágio ${item.item}',
+          if (faltas.isNotEmpty) ...[
+            '',
+            'Faltas de estoque a cancelar',
+            for (final falta in faltas) falta.resumo,
+          ],
+        ].join('\n'),
       );
       if (confirmation != true || isClosed) return;
 
@@ -567,11 +574,36 @@ class SeparadoCarrinhosController extends GetxController {
     return true;
   }
 
-  static String resumoSalvamento(Iterable<String> situacoes) {
+  static ({int fisicos, int faltas}) _contarRegistros(
+    Iterable<String> situacoes,
+  ) {
     final fisicos = situacoes
         .where(ExpedicaoItemSituacaoModel.isFisicoAtivo)
         .length;
     final faltas = situacoes.where(ExpedicaoItemSituacaoModel.isQuebra).length;
+    return (fisicos: fisicos, faltas: faltas);
+  }
+
+  static String resumoCancelamento(Iterable<String> situacoes) {
+    final (:fisicos, :faltas) = _contarRegistros(situacoes);
+    if (fisicos == 0 && faltas == 0) {
+      return 'O carrinho está vazio e será liberado.';
+    }
+    return [
+      'O carrinho será liberado.',
+      if (fisicos == 1)
+        '1 registro de separação será cancelado.'
+      else if (fisicos > 1)
+        '$fisicos registros de separação serão cancelados.',
+      if (faltas == 1)
+        '1 falta de estoque será cancelada.'
+      else if (faltas > 1)
+        '$faltas faltas de estoque serão canceladas.',
+    ].join('\n');
+  }
+
+  static String resumoSalvamento(Iterable<String> situacoes) {
+    final (:fisicos, :faltas) = _contarRegistros(situacoes);
     final separacao = switch (fisicos) {
       0 => 'Nenhum produto separado',
       1 => '1 registro de separação',
