@@ -8,7 +8,9 @@ alwaysApply: false
 
 Contrato: `docs/contratos/recuperar-carrinho.md`.
 
-- F11 somente em separação já iniciada (`SEPARANDO`) com percurso SE em `EM SEPARACAO`. Conferência não oferece F11.
+- F11 inicial aceita `AGUARDANDO` e `SEPARANDO`. Reler o documento e recusar se a situação mudou desde a escolha. Conferência não oferece F11.
+- Em `AGUARDANDO`, omitir `CodCarrinhoPercurso` do destino. O servidor cria ou reutiliza o percurso SE, inicia o documento e recupera na mesma transação. Não iniciar pelo F4 ou CRUD. Exigir o percurso inteiro positivo no recibo e reler a situação e ambas as grades antes da edição.
+- Em `SEPARANDO`, enviar o código do único percurso SE em `EM SEPARACAO`. O F11 interno exige sempre esse estado e percurso.
 - Tela inicial exige cadastro ativo LIBERADO e último uso CANCELADA deste documento SE. Enviar apenas `separacao.carrinho.recuperar` para abrir e inserir atomicamente.
 - Dentro do carrinho exigir cadastro ativo EM SEPARACAO, último uso SEPARANDO idêntico à seleção e penúltimo CANCELADA do documento SE. Usar `separacao.carrinho.recuperar.itens` com ItemCarrinhoPercurso do destino.
 - Ordenar histórico por DataInicio e HoraInicio, desempatar pelo Item numérico só no mesmo percurso. Recusar empates entre percursos que afetem as posições necessárias.

@@ -98,6 +98,9 @@ Em homologação, use dois coletores na mesma separação. Repita para documento
 
 ## Recuperação atômica por F11
 
+- Em `AGUARDANDO`, pressione F11 duas vezes e feche com Esc. Confira uma única janela e nenhuma gravação. Repita, informe um carrinho liberado com último uso cancelado nesta separação e confirme em Recuperar. Verifique uma única mutação sem `CodCarrinhoPercurso` de destino, com origem exata. Confira a faixa `SEPARANDO`, as duas grades, o novo estágio em edição e o mesmo percurso do recibo em outra estação.
+- Repita com um percurso SE aberto compatível e verifique que ele foi reutilizado. Teste também sem saldo, com setor incompatível e com origem de outro documento. A recusa deve preservar o estado inicial, sem reservar carrinho ou criar percurso.
+- Interrompa a conexão após o envio. Confira a releitura ao reconectar, sem repetir o F11. Se outra sessão iniciou o documento durante a escolha, exija nova revisão.
 - No documento SEPARANDO com percurso SE aberto, recupere um carrinho liberado. Verifique um único `separacao.carrinho.recuperar` com abertura e grupos, sem F4 ou insert adicional.
 - No carrinho aberto, confirme o F11 com origem imediatamente anterior cancelada. Verifique `separacao.carrinho.recuperar.itens` com destino exato e atualização das grades de outra sessão.
 - Teste origem parcial, setor incompatível, saldo zero, OB fora de S/P e destino de outro operador sem permissão. Confira a recusa sem alteração parcial. Repita com histórico ambíguo recente e empate antigo irrelevante.

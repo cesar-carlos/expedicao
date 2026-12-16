@@ -592,7 +592,11 @@ class SepararController extends GetxController {
   }
 
   Future<void> recuperarCarrinho() async {
-    if (_abrindoCarrinho || _finalizando) return;
+    if (_abrindoCarrinho ||
+        _finalizando ||
+        _separarCarrinhosController.processando) {
+      return;
+    }
     _abrindoCarrinho = true;
     try {
       await _recuperarCarrinho();
@@ -602,23 +606,28 @@ class SepararController extends GetxController {
   }
 
   Future<void> _recuperarCarrinho() async {
+    final situacao = _expedicaoSituacao;
     if (!SeparacaoCarrinhoValidacao.podeRecuperarCarrinho(
-      situacaoSeparacao: _expedicaoSituacao,
+      situacaoSeparacao: situacao,
     )) {
       await MessageDialogView.show(
         context: Get.context!,
         message: 'Não é possível recuperar carrinho.',
-        detail: 'O documento precisa estar em SEPARANDO.',
+        detail: 'A separação precisa estar em AGUARDANDO ou SEPARANDO.',
       );
       return;
     }
     final escolhido = await CarrinhoDialogView.show(
       context: Get.context!,
-      title: 'Recuperar Carrinho',
+      title: situacao == ExpedicaoSituacaoModel.aguardando
+          ? 'Iniciar separação e recuperar'
+          : 'Recuperar Carrinho',
+      confirmLabel: 'Recuperar',
     );
     if (escolhido == null || isClosed) return;
+    ExpedicaoCarrinhoPercursoEstagioConsultaModel? etapa;
     try {
-      final etapa =
+      etapa =
           await LoadingProcessDialogGenericWidget.show<
             ExpedicaoCarrinhoPercursoEstagioConsultaModel?
           >(
@@ -634,18 +643,40 @@ class SepararController extends GetxController {
                 socket: Get.find<AppSocketConfig>(),
                 carrinho: escolhido.codCarrinho,
                 usuario: _processoExecutavel.codUsuario,
-                antesDeEnviar: () =>
-                    _carrinhoEmAbertura = escolhido.codCarrinho,
+                situacaoEsperada: situacao,
+                antesDeEnviar: () {
+                  if (isClosed || _expedicaoSituacao != situacao) {
+                    throw AppError(
+                      '[50092] Confira a separação antes de recuperar o carrinho.',
+                    );
+                  }
+                  _carrinhoEmAbertura = escolhido.codCarrinho;
+                },
               );
-              await _fillGridSepararItens();
+              await recarregarDocumento();
+              if (isClosed) return null;
+              if (_expedicaoSituacao != ExpedicaoSituacaoModel.separando ||
+                  _carrinhoPercurso?.codCarrinhoPercurso !=
+                      destino.codCarrinhoPercurso) {
+                throw AppError(
+                  '[50092] O percurso da separação mudou após a recuperação.',
+                );
+              }
               return _exibirCarrinho(destino);
             }),
           );
-      if (etapa != null && !isClosed) {
-        _separarCarrinhosController.editCart(etapa);
-      }
     } catch (_) {
       await _reconciliarFalha();
+      return;
+    }
+    if (etapa == null || isClosed) return;
+    try {
+      await _separarCarrinhosController.editCart(etapa);
+    } catch (erro) {
+      await _reconciliarFalha();
+      if (!isClosed) {
+        await MessageDialogView.showError(context: Get.context!, error: erro);
+      }
     }
   }
 

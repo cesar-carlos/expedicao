@@ -44,7 +44,7 @@ void main() {
   late String situacao;
   late Map<String, dynamic> ajuste;
   late String erro;
-  late bool perder, falharLeitura;
+  late bool perder, falharLeitura, manterAguardando;
   List<Map<String, dynamic>> escritas() =>
       socket.sent.where((b) => b.containsKey('Mutation')).toList();
 
@@ -59,7 +59,7 @@ void main() {
     ajuste = {};
     situacao = 'SEPARANDO';
     erro = '';
-    perder = falharLeitura = false;
+    perder = falharLeitura = manterAguardando = false;
     socket.respond = (body) {
       final event = (socket.sent.last['event'] as String).split(' ').last;
       if (body.containsKey('Mutation')) {
@@ -71,6 +71,7 @@ void main() {
           return;
         }
         usos = [destino];
+        if (!manterAguardando) situacao = 'SEPARANDO';
         if (perder) {
           socket.onclose('transport close');
           return;
@@ -239,6 +240,7 @@ void main() {
   for (final campo in <Map<String, dynamic>>[
     {'Operacao': 'outra'},
     {'ItensRecuperados': 0},
+    {'ItensRecuperados': 100000},
     {'ItensRecuperados': 1.5},
     {'CodCarrinhoPercursoOrigem': 32},
     {'ItemCarrinhoPercursoOrigem': '9'},
@@ -260,9 +262,125 @@ void main() {
       expect(escritas(), hasLength(1));
     });
   }
-  test('AGUARDANDO não inicia nem abre', () async {
-    situacao = 'AGUARDANDO';
-    await expectLater(executar(), throwsA(isA<AppError>()));
+  group('F11 em AGUARDANDO', () {
+    setUp(() {
+      situacao = 'AGUARDANDO';
+      usos = [velho];
+    });
+    test('omite destino, mantém origem e relê o percurso do recibo', () async {
+      await executar();
+      final pedido = escritas().single;
+      expect(pedido['event'], endsWith(' separacao.carrinho.recuperar'));
+      final m = pedido['Mutation'].single;
+      expect(m, {
+        'CodEmpresa': 1,
+        'CodSepararEstoque': 71,
+        'CodCarrinho': 4,
+        'CodUsuario': 7,
+        'VersaoCarrinho': versao,
+        'SessionId': 'operador',
+        'Operacao': isA<String>().having((v) => v.length, 'tamanho', 36),
+        'CodCarrinhoPercursoOrigem': 33,
+        'ItemCarrinhoPercursoOrigem': '00009',
+      });
+      final leituras = socket.sent
+          .skipWhile((e) => !e.containsKey('Mutation'))
+          .skip(1);
+      expect(
+        leituras.first['Where'],
+        containsAll([
+          {'key': 'CodCarrinhoPercurso', 'operator': '=', 'value': 31},
+          {'key': 'Item', 'operator': '=', 'value': '00010'},
+        ]),
+      );
+      expect(leituras.last['event'], endsWith('carrinho.percurso.select'));
+      expect(config.recovery.needsRefresh, isFalse);
+    });
+    test(
+      'aceita reutilizar o percurso da origem com um novo estágio',
+      () async {
+        usos = [origem];
+        await executar();
+        final m = escritas().single['Mutation'].single;
+        expect(m.containsKey('CodCarrinhoPercurso'), isFalse);
+        expect(m['CodCarrinhoPercursoOrigem'], 31);
+        expect(config.recovery.needsRefresh, isFalse);
+      },
+    );
+    test('F11 interno exige separação já iniciada', () async {
+      usos.add(destino);
+      await expectLater(executar(true), throwsA(isA<AppError>()));
+      expect(escritas(), isEmpty);
+    });
+    test('sem histórico cancelado não envia comando', () async {
+      usos.clear();
+      await expectLater(executar(), throwsA(isA<AppError>()));
+      expect(escritas(), isEmpty);
+    });
+    test('recusa sem saldo mantém o documento e não tenta F4', () async {
+      erro = '[50090] Nenhum item com saldo.';
+      await expectLater(executar(), throwsA(isA<AppError>()));
+      expect(situacao, 'AGUARDANDO');
+      expect(
+        escritas().single['event'],
+        endsWith(' separacao.carrinho.recuperar'),
+      );
+    });
+    test(
+      'perda de resposta bloqueia repetição mesmo após reconectar',
+      () async {
+        perder = true;
+        var releituras = 0;
+        config.recovery.register(processo, () async {
+          await processo.cabecalho();
+          await processo.exigirAberto(31);
+          releituras++;
+        });
+        await expectLater(executar(), throwsA(isA<AppError>()));
+        expect(config.recovery.needsRefresh, isTrue);
+        socket.onconnect('nova', null);
+        await expectLater(executar(), throwsA(isA<AppError>()));
+        expect(releituras, greaterThan(0));
+        expect(escritas(), hasLength(1));
+      },
+    );
+    for (final codigo in [null, 0, -1, '31', 31.0, 32]) {
+      test(
+        'percurso inválido ou divergente no recibo ($codigo) exige revisão',
+        () async {
+          ajuste = {'CodCarrinhoPercurso': codigo};
+          await expectLater(executar(), throwsA(isA<AppError>()));
+          expect(config.recovery.needsRefresh, isTrue);
+          expect(escritas(), hasLength(1));
+        },
+      );
+    }
+    test('recibo não pode indicar a própria origem cancelada', () async {
+      ajuste = {'CodCarrinhoPercurso': 33, 'ItemCarrinhoPercurso': '00009'};
+      await expectLater(executar(), throwsA(isA<AppError>()));
+      expect(
+        socket.sent.last['event'],
+        endsWith(' separacao.carrinho.recuperar'),
+      );
+      expect(config.recovery.needsRefresh, isTrue);
+    });
+    test('cabeçalho ainda AGUARDANDO após o recibo exige revisão', () async {
+      manterAguardando = true;
+      await expectLater(executar(), throwsA(isA<AppError>()));
+      expect(config.recovery.needsRefresh, isTrue);
+      expect(escritas(), hasLength(1));
+    });
+  });
+  test('mudança de situação durante a seleção exige nova ação', () async {
+    await expectLater(
+      processo.recuperar(
+        socket: config,
+        carrinho: 4,
+        usuario: 7,
+        situacaoEsperada: 'AGUARDANDO',
+      ),
+      throwsA(isA<AppError>()),
+    );
     expect(escritas(), isEmpty);
   });
   test('falha após recibo exige revisão', () async {

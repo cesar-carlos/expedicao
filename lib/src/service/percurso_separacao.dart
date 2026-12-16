@@ -110,7 +110,7 @@ class PercursoSeparacao {
       carrinho,
       original == null ? const {'LIBERADO'} : const {'SEPARADO', 'LIBERADO'},
     );
-    final item = await AberturaCarrinhoRepository(socket).executar(
+    final recibo = await AberturaCarrinhoRepository(socket).executar(
       empresa: empresa,
       documento: documento,
       carrinho: carrinho,
@@ -120,7 +120,13 @@ class PercursoSeparacao {
       antesDeEnviar: antesDeEnviar,
     );
     aoConfirmar?.call();
-    return _relerDestino(carrinho, percurso, item, usuario, original);
+    return _relerDestino(
+      carrinho,
+      recibo.percurso,
+      recibo.item,
+      usuario,
+      original,
+    );
   }
 
   Future<ExpedicaoCarrinhoPercursoEstagioModel> recuperar({
@@ -128,11 +134,19 @@ class PercursoSeparacao {
     required int carrinho,
     required int usuario,
     ExpedicaoCarrinhoPercursoEstagioConsultaModel? destino,
+    String? situacaoEsperada,
     void Function()? antesDeEnviar,
   }) async {
-    await cabecalho();
-    final percurso = (await exigirAberto(destino?.codCarrinhoPercurso))
-        .codCarrinhoPercurso;
+    final doc = await cabecalho(iniciar: destino == null);
+    if (situacaoEsperada != null && doc.situacao != situacaoEsperada) {
+      throw AppError(
+        '[50092] A situação da separação mudou. Confira o documento.',
+      );
+    }
+    final percurso = doc.situacao == ExpedicaoSituacaoModel.aguardando
+        ? null
+        : (await exigirAberto(destino?.codCarrinhoPercurso))
+              .codCarrinhoPercurso;
     await validarCarrinho(
       carrinho,
       destino == null ? const {'LIBERADO'} : const {'EM SEPARACAO'},
@@ -177,7 +191,7 @@ class PercursoSeparacao {
         '[50092] O destino da recuperação mudou. Confira o carrinho.',
       );
     }
-    final item = await AberturaCarrinhoRepository(socket).executar(
+    final recibo = await AberturaCarrinhoRepository(socket).executar(
       empresa: empresa,
       documento: documento,
       carrinho: carrinho,
@@ -190,7 +204,13 @@ class PercursoSeparacao {
       ),
       antesDeEnviar: antesDeEnviar,
     );
-    return _relerDestino(carrinho, percurso, item, usuario, atual);
+    return _relerDestino(
+      carrinho,
+      recibo.percurso,
+      recibo.item,
+      usuario,
+      atual,
+    );
   }
 
   Future<ExpedicaoCarrinhoPercursoEstagioModel> _relerDestino(

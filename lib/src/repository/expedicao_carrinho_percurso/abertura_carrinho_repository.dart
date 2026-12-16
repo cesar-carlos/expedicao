@@ -26,11 +26,11 @@ class AberturaCarrinhoRepository {
     throw AppError('[50092] Resposta incompatível com o carrinho selecionado.');
   }
 
-  Future<String> executar({
+  Future<({int percurso, String item})> executar({
     required int empresa,
     required int documento,
     required int carrinho,
-    required int percurso,
+    required int? percurso,
     required int usuario,
     bool conferencia = false,
     String? item,
@@ -40,6 +40,10 @@ class AberturaCarrinhoRepository {
     if (conferencia && (item != null || origem != null)) {
       throw AppError('Operação inválida para a conferência.');
     }
+    // Somente o F11 inicial em AGUARDANDO deixa o destino para o servidor.
+    if (percurso == null && (origem == null || item != null)) {
+      throw AppError('Informe o percurso aberto para esta operação.');
+    }
     final cadastro = {'CodEmpresa': empresa, 'CodCarrinho': carrinho};
     final chave = {
       ...cadastro,
@@ -47,7 +51,7 @@ class AberturaCarrinhoRepository {
         'CodConferir': documento
       else
         'CodSepararEstoque': documento,
-      'CodCarrinhoPercurso': percurso,
+      'CodCarrinhoPercurso': ?percurso,
     };
     final sessao = socket.sessionId;
     if (origem != null &&
@@ -116,12 +120,17 @@ class AberturaCarrinhoRepository {
         ...chave,
         if (conferencia) 'CodUsuario': usuario,
       }, conferencia ? 7 : (origem == null ? 6 : 10));
+      final destino = recibo['CodCarrinhoPercurso'];
+      if (destino is! int || destino <= 0) {
+        throw AppError('[50092] Percurso inválido no recibo do carrinho.');
+      }
       if (origem != null &&
           (recuperacao.entries.any((e) => recibo[e.key] != e.value) ||
               recibo['CodCarrinhoPercursoOrigem'] is! int ||
               recibo['ItensRecuperados'] is! int ||
               recibo['ItensRecuperados'] <= 0 ||
-              (origem.percurso == percurso &&
+              recibo['ItensRecuperados'] > 99999 ||
+              (origem.percurso == destino &&
                   recibo['ItemCarrinhoPercurso'] == origem.item))) {
         throw AppError(
           '[50092] Recuperação não confirmada. Confira o carrinho.',
@@ -136,7 +145,7 @@ class AberturaCarrinhoRepository {
         );
       }
       socket.mutationOperation.recorded();
-      return recebido as String;
+      return (percurso: destino, item: recebido as String);
     } catch (_) {
       socket.recovery.mutationUncertain();
       rethrow;

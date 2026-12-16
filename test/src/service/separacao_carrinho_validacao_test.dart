@@ -288,6 +288,15 @@ void main() {
   });
 
   group('SeparacaoCarrinhoValidacao.podeRecuperarCarrinho', () {
+    test('permite AGUARDANDO somente no F11 da tela inicial', () {
+      expect(
+        SeparacaoCarrinhoValidacao.podeRecuperarCarrinho(
+          situacaoSeparacao: ExpedicaoSituacaoModel.aguardando,
+        ),
+        isTrue,
+      );
+    });
+
     test('permite com documento SEPARANDO', () {
       expect(
         SeparacaoCarrinhoValidacao.podeRecuperarCarrinho(

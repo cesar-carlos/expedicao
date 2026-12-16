@@ -72,7 +72,7 @@ class ConferirServices {
 
     return runSocketMutation(() async {
       await validar(aberto: false);
-      final item = await AberturaCarrinhoRepository(socket).executar(
+      final recibo = await AberturaCarrinhoRepository(socket).executar(
         empresa: conferir.codEmpresa,
         documento: conferir.codConferir,
         carrinho: carrinho,
@@ -84,7 +84,7 @@ class ConferirServices {
       await validar(aberto: true);
       final etapas = await consultas.carrinhosPercurso(
         codCarrinhoPercurso: percursoEsperado,
-        item: item,
+        item: recibo.item,
       );
       final etapa = etapas.singleOrNull;
       if (etapa == null ||
@@ -94,7 +94,7 @@ class ConferirServices {
           etapa.codCarrinho != carrinho ||
           etapa.codCarrinhoPercurso != percursoEsperado ||
           etapa.codPercursoEstagio <= 0 ||
-          !AppHelper.sameGridItem(etapa.item, item) ||
+          !AppHelper.sameGridItem(etapa.item, recibo.item) ||
           etapa.codUsuarioInicio != usuario ||
           etapa.situacao != ExpedicaoSituacaoModel.conferindo) {
         throw AppError(

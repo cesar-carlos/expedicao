@@ -397,7 +397,8 @@ Contrato: [recuperar-carrinho.md](../contratos/recuperar-carrinho.md).
 
 - **F11 tela inicial**: bipa carrinho `LIBERADO` cujo último estágio está `CANCELADA` + `SE` neste documento
 - **F11 dentro do carrinho**: copia o penúltimo estágio cancelado para o carrinho aberto (`EM SEPARACAO`)
-- Os dois comandos exigem documento `SEPARANDO` e percurso SE aberto. O servidor valida a origem cancelada, o setor e o saldo na transação.
+- Em `AGUARDANDO`, o F11 da tela inicial inicia a separação e recupera o carrinho na mesma transação. Uma recusa desfaz o início.
+- Em `SEPARANDO`, ambos os comandos usam o único percurso SE aberto. O servidor valida a origem cancelada, o setor e o saldo na transação.
 - Não é Reabrir (F6)
 
 ### **3. Validação de Setor**

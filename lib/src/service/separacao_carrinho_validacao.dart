@@ -123,7 +123,8 @@ abstract class SeparacaoCarrinhoValidacao {
   /// F11 da tela inicial. Documento encerrado (`SEPARADO`,
   /// `SEPARADO PARCIAL`, `PENDENCIA ESTOQUE`, `CANCELADA`) não reabre estágio.
   static bool podeRecuperarCarrinho({required String situacaoSeparacao}) {
-    return situacaoSeparacao == ExpedicaoSituacaoModel.separando;
+    return situacaoSeparacao == ExpedicaoSituacaoModel.aguardando ||
+        situacaoSeparacao == ExpedicaoSituacaoModel.separando;
   }
 
   /// `QE` nunca entra em `QuantidadeSeparacao`. Remover a marca não altera o físico.

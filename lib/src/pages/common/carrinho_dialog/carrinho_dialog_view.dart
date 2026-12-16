@@ -15,6 +15,7 @@ class CarrinhoDialogView {
   static Future<ExpedicaoCarrinhoConsultaModel?> show({
     required BuildContext context,
     String title = 'Adicionar Carrinho',
+    String confirmLabel = 'Adicionar',
     bool canCloseWindow = false,
   }) async {
     late final controller = CarrinhoController();
@@ -180,7 +181,7 @@ class CarrinhoDialogView {
 
                                   //ADD NER CART
                                   ButtonFormElement(
-                                    name: 'Adicionar',
+                                    name: confirmLabel,
                                     focusNode: controller
                                         .focusNodeBtnAdicionarCarrinho,
                                     padding: const EdgeInsets.only(left: 5),
