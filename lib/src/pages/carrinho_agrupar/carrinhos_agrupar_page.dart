@@ -9,7 +9,7 @@ import 'package:app_expedicao/src/pages/carrinho_agrupar/grid/carrinhos_agrupar_
 import 'package:app_expedicao/src/pages/carrinho_agrupar/carrinhos_agrupar_controller.dart';
 import 'package:app_expedicao/src/pages/carrinho_agrupar/grid/carrinhos_agrupar_grid.dart';
 import 'package:app_expedicao/src/pages/common/form_element/bar_head_form_element.dart';
-import 'package:app_expedicao/src/app/app_event_state.dart';
+import 'package:app_expedicao/src/app/app_dialog_route.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 
 class CarrinhosAgruparPage {
@@ -22,18 +22,20 @@ class CarrinhosAgruparPage {
     required bool viewMode,
     required BuildContext context,
     required ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel
-        carrinhoPercursoAgrupamento,
+    carrinhoPercursoAgrupamento,
     bool canCloseWindow = false,
   }) async {
-    Get.find<AppEventState>().canCloseWindow = canCloseWindow;
-
-    await showDialog(
-      barrierDismissible: false,
+    late final controller = CarrinhosAgruparController(
+      carrinhoPercursoAgrupamento,
+      viewMode,
+    );
+    await showAppDialog<void>(
+      canCloseWindow: canCloseWindow,
+      exclusivo: CarrinhosAgruparController,
       context: context,
       builder: (BuildContext context) {
         return GetBuilder<CarrinhosAgruparController>(
-          init:
-              CarrinhosAgruparController(carrinhoPercursoAgrupamento, viewMode),
+          init: controller,
           builder: (CarrinhosAgruparController controller) {
             return AppKeyboardListener(
               focusNode: controller.formFocusNode,

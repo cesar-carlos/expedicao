@@ -1,4 +1,3 @@
-import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:app_expedicao/src/pages/common/form_element/button_form_element.dart';
@@ -6,7 +5,7 @@ import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_agrupamento_
 import 'package:app_expedicao/src/pages/carrinho_agrupar_assistente/model/carrinhos_agrupar_assistente_view_model.dart';
 import 'package:app_expedicao/src/pages/carrinho_agrupar_assistente/carrinhos_agrupar_assistente_controller.dart';
 import 'package:app_expedicao/src/pages/common/form_element/bar_head_form_element.dart';
-import 'package:app_expedicao/src/app/app_event_state.dart';
+import 'package:app_expedicao/src/app/app_dialog_route.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 
 class CarrinhosAgruparAssistenteView {
@@ -21,14 +20,15 @@ class CarrinhosAgruparAssistenteView {
     required CarrinhosAgruparAssistenteViewModel input,
     bool canCloseWindow = false,
   }) async {
-    Get.find<AppEventState>().canCloseWindow = canCloseWindow;
-
-    return await showDialog<ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel?>(
-      barrierDismissible: false,
+    late final controller = CarrinhosAgruparAssistenteController(input);
+    return await showAppDialog<
+      ExpedicaoCarrinhoPercursoAgrupamentoConsultaModel?
+    >(
+      canCloseWindow: canCloseWindow,
       context: context,
       builder: (BuildContext context) {
-        return GetBuilder<CarrinhosAgruparAssistenteController>(
-          init: CarrinhosAgruparAssistenteController(input),
+        return LocalDialogBuilder<CarrinhosAgruparAssistenteController>(
+          init: controller,
           builder: (CarrinhosAgruparAssistenteController controller) {
             return AppKeyboardListener(
               focusNode: controller.formFocusNode,

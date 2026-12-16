@@ -11,7 +11,6 @@ import 'package:flutter/services.dart';
 import 'package:app_expedicao/src/app/app_helper.dart';
 import 'package:app_expedicao/src/app/app_scan_quantidade.dart';
 import 'package:app_expedicao/src/app/app_dialog_close.dart';
-import 'package:app_expedicao/src/app/app_event_state.dart';
 
 import 'package:app_expedicao/src/model/expedicao_origem_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_consulta_model.dart';
@@ -69,6 +68,7 @@ class SeparacaoController extends GetxController {
   late TextEditingController scanController;
 
   late FocusNode formFocusNode;
+  final _closeGuard = DialogCloseGuard();
   late FocusNode quantidadeFocusNode;
   late FocusNode displayFocusNode;
   late FocusNode scanFocusNode;
@@ -198,9 +198,6 @@ class SeparacaoController extends GetxController {
     if (Get.isRegistered<SeparacaoCarrinhoGridController>()) {
       Get.delete<SeparacaoCarrinhoGridController>();
     }
-    if (Get.isRegistered<AppEventState>()) {
-      Get.find<AppEventState>().canCloseWindow = true;
-    }
     super.onClose();
   }
 
@@ -241,7 +238,7 @@ class SeparacaoController extends GetxController {
       }
 
       if (event.logicalKey == LogicalKeyboardKey.escape) {
-        DialogCloseGuard.popPage();
+        onPressedCloseBar();
         return KeyEventResult.handled;
       }
 
@@ -252,7 +249,11 @@ class SeparacaoController extends GetxController {
   }
 
   void onPressedCloseBar() {
-    DialogCloseGuard.popPage();
+    if (!_processando &&
+        !isClosed &&
+        !_separadoCarrinhosController.processando) {
+      _closeGuard.close(context: formFocusNode.context);
+    }
   }
 
   ExpedicaoCarrinhoPercursoEstagioConsultaModel get percursoEstagio =>
@@ -932,8 +933,8 @@ class SeparacaoController extends GetxController {
       percursoEstagioConsulta,
     );
 
-    if (result) {
-      DialogCloseGuard.popPage();
+    if (result && !isClosed) {
+      _closeGuard.close(context: formFocusNode.context);
     }
   }
 

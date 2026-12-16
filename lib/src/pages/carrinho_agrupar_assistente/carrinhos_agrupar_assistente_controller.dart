@@ -168,26 +168,33 @@ class CarrinhosAgruparAssistenteController extends GetxController {
   }
 
   void onSubmittedCodigoCarrinho(String text) async {
-    if (_buscando || text.trim().isEmpty) return;
+    if (_buscando || text.trim().isEmpty || isClosed || _closeGuard.isClosing) {
+      return;
+    }
     _buscando = true;
     try {
       _carrinhoPercursoAgrupamentoConsulta = null;
       final result = await faindCart(text);
-      if (isClosed || text.trim() != controllerCodigoCarrinho.text.trim()) {
+      if (isClosed ||
+          _closeGuard.isClosing ||
+          text.trim() != controllerCodigoCarrinho.text.trim()) {
         return;
       }
       final isValid = await validAddCart(result);
+      if (isClosed || _closeGuard.isClosing) return;
 
       if (isValid) {
         await fillFormFromExpedicaoCarrinhoPercursoAgrupamentoConsultaModel(
           result!,
         );
-        focusNodeButtonContinuar.requestFocus();
+        if (!isClosed && !_closeGuard.isClosing) {
+          focusNodeButtonContinuar.requestFocus();
+        }
       } else {
         formClear();
       }
     } catch (_) {
-      if (!isClosed) formClear();
+      if (!isClosed && !_closeGuard.isClosing) formClear();
     } finally {
       _buscando = false;
     }

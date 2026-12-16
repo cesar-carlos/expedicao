@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:app_expedicao/src/app/app_dialog_close.dart';
-import 'package:app_expedicao/src/app/app_event_state.dart';
 import 'package:app_expedicao/src/pages/common/Identificacao_dialog/model/identificacao_dialog_view_model.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 
@@ -37,9 +36,6 @@ class IdentificacaoDialogController extends GetxController {
     userFocusNode.dispose();
     loginFocusNode.dispose();
     formFocusNode.dispose();
-    if (Get.isRegistered<AppEventState>()) {
-      Get.find<AppEventState>().canCloseWindow = true;
-    }
     super.onClose();
   }
 

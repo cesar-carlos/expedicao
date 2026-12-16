@@ -1,7 +1,8 @@
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:app_expedicao/src/app/app_event_state.dart';
+import 'package:app_expedicao/src/app/app_dialog_route.dart';
+import 'package:app_expedicao/src/app/app_dialog_close.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
 
 class LoadingSeverDialogWidget {
@@ -14,10 +15,8 @@ class LoadingSeverDialogWidget {
     if (_isShowing) return Future.value();
     _isShowing = true;
 
-    Get.find<AppEventState>().canCloseWindow = canCloseWindow;
-
-    return showDialog<void>(
-      barrierDismissible: false,
+    return showAppDialog<void>(
+      canCloseWindow: canCloseWindow,
       barrierColor: Colors.white.withValues(alpha: 0.7),
       context: context,
       builder: (_) => const _LoadingServerDialog(),
@@ -59,21 +58,9 @@ class _LoadingServerDialogState extends State<_LoadingServerDialog> {
     _connectionWorker?.dispose();
     _connectionWorker = null;
 
-    if (Get.isRegistered<AppEventState>()) {
-      Get.find<AppEventState>().canCloseWindow = true;
-    }
-
     if (!mounted) return;
 
-    final route = ModalRoute.of(context);
-    if (route == null || !route.isActive) return;
-
-    final navigator = Navigator.of(context);
-    if (route.isCurrent) {
-      navigator.pop();
-    } else {
-      navigator.removeRoute(route);
-    }
+    DialogCloseGuard.popPage(context: context);
   }
 
   @override

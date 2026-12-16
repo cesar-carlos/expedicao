@@ -1,11 +1,10 @@
 import 'package:app_expedicao/src/app/app_color.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
-import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:app_expedicao/src/pages/common/form_element/button_form_element.dart';
 import 'package:app_expedicao/src/pages/common/message_dialog/message_dialog_controller.dart';
-import 'package:app_expedicao/src/app/app_event_state.dart';
+import 'package:app_expedicao/src/app/app_dialog_route.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 
 class MessageDialogView {
@@ -32,15 +31,13 @@ class MessageDialogView {
     required String detail,
     bool canCloseWindow = false,
   }) async {
-    return await showDialog<bool>(
-      barrierDismissible: false,
+    late final controller = MessageDialogController();
+    return await showAppDialog<bool>(
+      canCloseWindow: canCloseWindow,
       context: context,
       builder: (BuildContext context) {
-        final appEventState = Get.find<AppEventState>();
-        appEventState.canCloseWindow = canCloseWindow;
-
-        return GetBuilder<MessageDialogController>(
-          init: MessageDialogController(),
+        return LocalDialogBuilder<MessageDialogController>(
+          init: controller,
           builder: (MessageDialogController controller) {
             return AppKeyboardListener(
               focusNode: controller.formFocusNode,
@@ -65,9 +62,7 @@ class MessageDialogView {
                         Text(message, style: const TextStyle(fontSize: 20)),
                         const SizedBox(height: 10),
                         Expanded(
-                          child: SingleChildScrollView(
-                            child: Text(detail),
-                          ),
+                          child: SingleChildScrollView(child: Text(detail)),
                         ),
                         const SizedBox(height: 12),
                         Row(

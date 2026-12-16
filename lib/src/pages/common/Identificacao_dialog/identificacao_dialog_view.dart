@@ -1,11 +1,10 @@
-import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:app_expedicao/src/pages/common/form_element/button_form_element.dart';
 import 'package:app_expedicao/src/pages/common/form_element/bar_head_form_element.dart';
 import 'package:app_expedicao/src/pages/common/Identificacao_dialog/model/identificacao_dialog_view_model.dart';
 import 'package:app_expedicao/src/pages/common/Identificacao_dialog/identificacao_dialog_controller.dart';
-import 'package:app_expedicao/src/app/app_event_state.dart';
+import 'package:app_expedicao/src/app/app_dialog_route.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 
 class IdentificacaoDialogView {
@@ -17,15 +16,13 @@ class IdentificacaoDialogView {
     required BuildContext context,
     bool canCloseWindow = false,
   }) async {
-    return await showDialog<IdentificacaoDialogViewModel>(
-      barrierDismissible: false,
+    late final controller = IdentificacaoDialogController();
+    return await showAppDialog<IdentificacaoDialogViewModel>(
+      canCloseWindow: canCloseWindow,
       context: context,
       builder: (BuildContext context) {
-        final appEventState = Get.find<AppEventState>();
-        appEventState.canCloseWindow = canCloseWindow;
-
-        return GetBuilder<IdentificacaoDialogController>(
-          init: IdentificacaoDialogController(),
+        return LocalDialogBuilder<IdentificacaoDialogController>(
+          init: controller,
           builder: (IdentificacaoDialogController controller) {
             return AppKeyboardListener(
               focusNode: controller.formFocusNode,

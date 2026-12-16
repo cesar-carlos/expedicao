@@ -1,9 +1,8 @@
-import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:bootstrap_icons/bootstrap_icons.dart';
 
 import 'package:app_expedicao/src/app/app_color.dart';
-import 'package:app_expedicao/src/app/app_event_state.dart';
+import 'package:app_expedicao/src/app/app_dialog_route.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 import 'package:app_expedicao/src/pages/common/form_element/bar_head_form_element.dart';
 import 'package:app_expedicao/src/pages/common/form_element/button_form_element.dart';
@@ -22,21 +21,19 @@ class FaltaEstoqueDialogView {
     int? codSetorEstoque,
     bool canCloseWindow = false,
   }) async {
-    return showDialog<bool>(
-      barrierDismissible: false,
+    late final controller = FaltaEstoqueDialogController(
+      codUsuario: codUsuario,
+      codSetorEstoque: codSetorEstoque,
+      codCarrinho: codCarrinho,
+      codCarrinhoPercurso: codCarrinhoPercurso,
+      itemCarrinhoPercurso: itemCarrinhoPercurso,
+    );
+    return showAppDialog<bool>(
+      canCloseWindow: canCloseWindow,
       context: context,
       builder: (BuildContext context) {
-        final appEventState = Get.find<AppEventState>();
-        appEventState.canCloseWindow = canCloseWindow;
-
-        return GetBuilder<FaltaEstoqueDialogController>(
-          init: FaltaEstoqueDialogController(
-            codUsuario: codUsuario,
-            codSetorEstoque: codSetorEstoque,
-            codCarrinho: codCarrinho,
-            codCarrinhoPercurso: codCarrinhoPercurso,
-            itemCarrinhoPercurso: itemCarrinhoPercurso,
-          ),
+        return LocalDialogBuilder<FaltaEstoqueDialogController>(
+          init: controller,
           builder: (controller) {
             return AppKeyboardListener(
               focusNode: controller.formFocusNode,
@@ -183,9 +180,7 @@ class FaltaEstoqueDialogView {
         ],
         if (controller.modoLegadoComOcorrencia) ...[
           const SizedBox(height: 8),
-          _avisoErro(
-            controller.erroCarregar ?? 'Linha já possui ocorrência.',
-          ),
+          _avisoErro(controller.erroCarregar ?? 'Linha já possui ocorrência.'),
         ],
         if (controller.modoCorrecao) ...[
           const SizedBox(height: 8),
@@ -261,10 +256,7 @@ class FaltaEstoqueDialogView {
   }
 
   static Widget _ordem(double ordem, Widget child) {
-    return FocusTraversalOrder(
-      order: NumericFocusOrder(ordem),
-      child: child,
-    );
+    return FocusTraversalOrder(order: NumericFocusOrder(ordem), child: child);
   }
 
   static Widget _avisoErro(String texto, {Widget? acao}) {
@@ -280,10 +272,7 @@ class FaltaEstoqueDialogView {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            texto,
-            style: const TextStyle(color: Colors.red),
-          ),
+          Text(texto, style: const TextStyle(color: Colors.red)),
           if (acao != null) ...[const SizedBox(height: 8), acao],
         ],
       ),

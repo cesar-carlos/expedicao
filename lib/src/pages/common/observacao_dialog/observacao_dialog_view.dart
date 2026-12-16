@@ -1,7 +1,6 @@
-import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:app_expedicao/src/app/app_event_state.dart';
+import 'package:app_expedicao/src/app/app_dialog_route.dart';
 import 'package:app_expedicao/src/pages/common/form_element/button_form_element.dart';
 import 'package:app_expedicao/src/pages/common/observacao_dialog/observacao_dialog_controller.dart';
 import 'package:app_expedicao/src/pages/common/observacao_dialog/model/observacao_dialog_view_model.dart';
@@ -18,15 +17,13 @@ class ObservacaoDialogView {
     required ObservacaoDialogViewModel viewModel,
     bool canCloseWindow = false,
   }) async {
-    return await showDialog<ObservacaoDialogViewModel>(
-      barrierDismissible: false,
+    late final controller = ObservacaoDialogController(viewModel);
+    return await showAppDialog<ObservacaoDialogViewModel>(
+      canCloseWindow: canCloseWindow,
       context: context,
       builder: (BuildContext context) {
-        final appEventState = Get.find<AppEventState>();
-        appEventState.canCloseWindow = canCloseWindow;
-
-        return GetBuilder<ObservacaoDialogController>(
-          init: ObservacaoDialogController(viewModel),
+        return LocalDialogBuilder<ObservacaoDialogController>(
+          init: controller,
           builder: (ObservacaoDialogController controller) {
             return AppKeyboardListener(
               focusNode: controller.formFocusNode,

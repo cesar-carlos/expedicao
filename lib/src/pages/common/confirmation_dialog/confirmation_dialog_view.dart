@@ -1,9 +1,8 @@
-import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:app_expedicao/src/pages/common/form_element/button_form_element.dart';
 import 'package:app_expedicao/src/pages/common/confirmation_dialog/confirmation_dialog_controller.dart';
-import 'package:app_expedicao/src/app/app_event_state.dart';
+import 'package:app_expedicao/src/app/app_dialog_route.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 
 class ConfirmationDialogView {
@@ -17,22 +16,13 @@ class ConfirmationDialogView {
     bool lista = false,
     bool canCloseWindow = false,
   }) async {
-    final appEventState = Get.find<AppEventState>();
-    final permitirFecharAoSair = appEventState.canCloseWindow;
-    appEventState.canCloseWindow = canCloseWindow;
-    return await showDialog<bool>(
-      barrierDismissible: false,
+    late final controller = ConfirmationDialogController();
+    return await showAppDialog<bool>(
+      canCloseWindow: canCloseWindow,
       context: context,
       builder: (BuildContext context) {
-        // Uma nova confirmação pode abrir durante a animação de saída da
-        // anterior. O foco e a trava de fechamento pertencem a cada rota.
-        return GetBuilder<ConfirmationDialogController>(
-          global: false,
-          autoRemove: false,
-          init: ConfirmationDialogController(
-            permitirFecharAoSair: permitirFecharAoSair,
-          ),
-          dispose: (state) => state.controller?.onDelete(),
+        return LocalDialogBuilder<ConfirmationDialogController>(
+          init: controller,
           builder: (ConfirmationDialogController controller) {
             return AppKeyboardListener(
               focusNode: controller.formFocusNode,

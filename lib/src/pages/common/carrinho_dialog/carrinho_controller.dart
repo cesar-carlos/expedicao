@@ -10,12 +10,12 @@ import 'package:app_expedicao/src/app/app_dialog_close.dart';
 import 'package:app_expedicao/src/model/expedicao_origem_model.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_situacao_model.dart';
 import 'package:app_expedicao/src/pages/common/widget/message_dialog_widget.dart';
+import 'package:app_expedicao/src/pages/common/message_dialog/message_dialog_view.dart';
 import 'package:app_expedicao/src/service/conferencia_situacao_carrinho_service.dart';
 import 'package:app_expedicao/src/repository/expedicao_carrinhos/carrinho_consulta_repository.dart';
 import 'package:app_expedicao/src/pages/common/carrinho_dialog/model/carrinho_dialog_view_model.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_consulta_model.dart';
 import 'package:app_expedicao/src/model/processo_executavel_model.dart';
-import 'package:app_expedicao/src/app/app_event_state.dart';
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 
@@ -33,6 +33,7 @@ class CarrinhoController extends GetxController {
   late FocusNode focusNodeBtnAdicionarCarrinho;
   late FocusNode focusNodeCodigoCarrinho;
   final _closeGuard = DialogCloseGuard();
+  bool _buscando = false;
 
   CarrinhoController() {
     _processoExecutavel = Get.find<ProcessoExecutavelModel>();
@@ -53,7 +54,6 @@ class CarrinhoController extends GetxController {
     focusNodeCodigoCarrinho.dispose();
     textControllerCodigoCarrinho.dispose();
     focusNodeBtnAdicionarCarrinho.dispose();
-    Get.find<AppEventState>().canCloseWindow = true;
     formFocusNode.dispose();
     super.onClose();
   }
@@ -87,16 +87,15 @@ class CarrinhoController extends GetxController {
   void onChangedCodigoCarrinho(String text) async {}
 
   Future<
-      ({
-        ExpedicaoCarrinhoConsultaModel? carrinhoConsulta,
-        AppDialog? dialog
-      })?> getCarrinho(String codigoBarras) async {
+    ({ExpedicaoCarrinhoConsultaModel? carrinhoConsulta, AppDialog? dialog})?
+  >
+  getCarrinho(String codigoBarras) async {
     final queryBuilder = QueryBuilder()
         .equals('CodEmpresa', _processoExecutavel.codEmpresa)
         .equals('CodigoBarras', codigoBarras);
 
-    final List<ExpedicaoCarrinhoConsultaModel> carrinhos =
-        await repotory.select(queryBuilder);
+    final List<ExpedicaoCarrinhoConsultaModel> carrinhos = await repotory
+        .select(queryBuilder);
 
     if (carrinhos.isEmpty) {
       final appDialog = AppDialog(
@@ -111,8 +110,31 @@ class CarrinhoController extends GetxController {
   }
 
   Future<void> addCarrinho() async {
+    if (_buscando || isClosed || _closeGuard.isClosing) return;
+    _buscando = true;
+    try {
+      await _consultarCarrinho();
+    } catch (erro) {
+      final context = formFocusNode.context;
+      if (!isClosed &&
+          !_closeGuard.isClosing &&
+          context != null &&
+          context.mounted) {
+        await MessageDialogView.showError(context: context, error: erro);
+      }
+    } finally {
+      _buscando = false;
+    }
+  }
+
+  Future<void> _consultarCarrinho() async {
     final codigoBarras = textControllerCodigoCarrinho.text;
+    bool vigente() =>
+        !isClosed &&
+        !_closeGuard.isClosing &&
+        textControllerCodigoCarrinho.text == codigoBarras;
     final output = await getCarrinho(codigoBarras);
+    if (!vigente()) return;
 
     if (output?.dialog != null) {
       await customDialog(
@@ -122,6 +144,7 @@ class CarrinhoController extends GetxController {
         message: 'Carrinho não encontrado!',
       );
 
+      if (!vigente()) return;
       focusNodeCodigoCarrinho.requestFocus();
       update();
       return;
@@ -139,6 +162,7 @@ class CarrinhoController extends GetxController {
       validMsg = await validCarrinhoConferencia(output.carrinhoConsulta!);
     }
 
+    if (!vigente()) return;
     if (validMsg != null) {
       await customDialog(
         Get.context!,
@@ -147,6 +171,7 @@ class CarrinhoController extends GetxController {
         message: validMsg,
       );
 
+      if (!vigente()) return;
       textControllerCodigoCarrinho.selection = TextSelection(
         baseOffset: 0,
         extentOffset: textControllerCodigoCarrinho.text.length,
@@ -173,7 +198,8 @@ class CarrinhoController extends GetxController {
   }
 
   FutureOr<String?> validCarrinhoSeparacao(
-      ExpedicaoCarrinhoConsultaModel input) {
+    ExpedicaoCarrinhoConsultaModel input,
+  ) {
     if (input.ativo != 'S') {
       return 'Selecione um carrinho ativo para a separação.';
     }
@@ -185,7 +211,8 @@ class CarrinhoController extends GetxController {
   }
 
   Future<String?> validCarrinhoConferencia(
-      ExpedicaoCarrinhoConsultaModel input) async {
+    ExpedicaoCarrinhoConsultaModel input,
+  ) async {
     final carrinhoConsulta = await ConferenciaSituacaoCarrinhoService(
       codEmpresa: _processoExecutavel.codEmpresa,
       codConferir: _processoExecutavel.codOrigem,
@@ -199,11 +226,12 @@ class CarrinhoController extends GetxController {
       ExpedicaoCarrinhoSituacaoModel.liberado,
       ExpedicaoCarrinhoSituacaoModel.conferido,
       ExpedicaoCarrinhoSituacaoModel.conferindo,
-      ExpedicaoCarrinhoSituacaoModel.agrupado
+      ExpedicaoCarrinhoSituacaoModel.agrupado,
     ];
 
-    if (situacaoInfalidas
-        .contains(carrinhoConsulta.situacaoCarrinhoConferencia)) {
+    if (situacaoInfalidas.contains(
+      carrinhoConsulta.situacaoCarrinhoConferencia,
+    )) {
       return 'Carrinho com situação inválida. Situacao carrinho: ${carrinhoConsulta.situacaoCarrinhoConferencia}';
     }
 

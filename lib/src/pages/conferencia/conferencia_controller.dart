@@ -16,7 +16,6 @@ import 'package:app_expedicao/src/app/app_helper.dart';
 import 'package:app_expedicao/src/app/app_scan_quantidade.dart';
 import 'package:app_expedicao/src/app/app_audio_helper.dart';
 import 'package:app_expedicao/src/app/app_dialog_close.dart';
-import 'package:app_expedicao/src/app/app_event_state.dart';
 import 'package:app_expedicao/src/model/expedicao_origem_model.dart';
 import 'package:app_expedicao/src/model/expedicao_conferir_consulta_model.dart';
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
@@ -49,6 +48,7 @@ class ConferenciaController extends GetxController {
   bool canClose = true;
 
   late FocusNode formFocusNode;
+  final _closeGuard = DialogCloseGuard();
   final RxBool _viewMode = false.obs;
 
   final ExpedicaoCarrinhoPercursoEstagioConsultaModel percursoEstagioConsulta;
@@ -209,9 +209,6 @@ class ConferenciaController extends GetxController {
     // Deletar controllers do GetX (isso já chama onClose() automaticamente)
     Get.delete<ConferirGridController>();
     Get.delete<ConferenciaCarrinhoGridController>();
-    Get.delete<ConferenciaController>();
-
-    Get.find<AppEventState>().canCloseWindow = true;
 
     super.onClose();
   }
@@ -238,7 +235,7 @@ class ConferenciaController extends GetxController {
       }
 
       if (event.logicalKey == LogicalKeyboardKey.escape) {
-        DialogCloseGuard.popPage();
+        onPressedCloseBar();
         return KeyEventResult.handled;
       }
 
@@ -252,7 +249,9 @@ class ConferenciaController extends GetxController {
       percursoEstagioConsulta;
 
   void onPressedCloseBar() {
-    if (canClose) DialogCloseGuard.popPage();
+    if (canClose && !_processando && !isClosed) {
+      _closeGuard.close(context: formFocusNode.context);
+    }
   }
 
   void _listenFocusNode() {
@@ -893,7 +892,9 @@ class ConferenciaController extends GetxController {
       final result = await _conferidoCarrinhosController.saveCart(
         percursoEstagioConsulta,
       );
-      if (result && !isClosed) DialogCloseGuard.popPage();
+      if (result && !isClosed) {
+        _closeGuard.close(context: formFocusNode.context);
+      }
     } finally {
       _processando = false;
     }

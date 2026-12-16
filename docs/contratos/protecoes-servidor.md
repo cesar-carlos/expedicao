@@ -101,13 +101,13 @@ O corpo no fio é JSON **string** (`BasicEventModel.parse` aceita também objeto
 1. Listener na conexão (`Get.put(ServidorEmergenciaService(), permanent: true)`).
 2. Canal `servidor.emergencia.listen` — nome literal, sem prefixar `socket.id`.
 3. Parse string ou Map. `Data[0]` via `BasicEventModel` (`Mutation` ou `Data`).
-4. Mostrar `Mensagem`.
+4. Mostrar `Mensagem`. Se outro aviso de emergência estiver aberto, aguardar a vez na fila da sessão. Uma mensagem local que já estava aberta continua acessível após a saída dos avisos.
 5. Se `Acao == "desconectar"`:
    - `AppSocketConfig.pauseForServerDisconnect()` — para `*.consulta` e mutação, desliga auto-reconnect;
    - não há timer de resync neste app (não escuta `separar.consulta.listen`);
    - diálogo com `PrazoMs` quando > 0;
    - **não** reconectar em loop no disconnect (o rodapé não abre “Conectando ao servidor…”);
-   - depois do corte: “Servidor encerrou a sessão” + **Reconectar** (F12) → `reconnectAfterServerEnd`.
+   - a pausa do tráfego é imediata, mesmo com um aviso em exibição. Quando o servidor encerrar a sessão, descarte os avisos pendentes daquela sessão. Após o aviso visível, mostre “Servidor encerrou a sessão” com **Reconectar** (F12), que chama `reconnectAfterServerEnd`.
 6. Sem o listener o servidor ainda pode desconectar; o usuário só veria o socket cair.
 
 `POST /internal/sockets/emergencia` é operador/loopback. Este coletor **não** chama essa rota.

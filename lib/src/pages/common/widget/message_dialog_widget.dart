@@ -1,10 +1,9 @@
-import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:app_expedicao/src/pages/common/form_element/button_form_element.dart';
 import 'package:app_expedicao/src/app/app_dialog_close.dart';
-import 'package:app_expedicao/src/app/app_event_state.dart';
+import 'package:app_expedicao/src/app/app_dialog_route.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 
 Future<void> customDialog(
@@ -13,16 +12,10 @@ Future<void> customDialog(
   required String message,
   required bool canCloseWindow,
 }) async {
-  final appEventState = Get.find<AppEventState>();
-  appEventState.canCloseWindow = canCloseWindow;
-
-  return await showDialog<void>(
-    barrierDismissible: false,
+  return await showAppDialog<void>(
+    canCloseWindow: canCloseWindow,
     context: context,
-    builder: (context) => _CustomDialog(
-      title: title,
-      message: message,
-    ),
+    builder: (context) => _CustomDialog(title: title, message: message),
   );
 }
 

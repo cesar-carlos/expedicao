@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 
@@ -19,6 +21,7 @@ class ServidorEmergenciaService extends GetxController {
   final AppSocketConfig _socket = Get.find<AppSocketConfig>();
   Worker? _sessionEndedWorker;
   ServidorEmergenciaAvisoModel? _lastAviso;
+  final _avisos = Queue<ServidorEmergenciaAvisoModel>();
   bool _showingAviso = false;
   bool _showingSessaoEncerrada = false;
 
@@ -27,7 +30,10 @@ class ServidorEmergenciaService extends GetxController {
     super.onInit();
     _bindListener();
     _sessionEndedWorker = ever(_socket.sessionEndedByServer, (ended) {
-      if (ended) _showSessaoEncerrada();
+      if (ended) {
+        _avisos.clear();
+        _showSessaoEncerrada();
+      }
     });
   }
 
@@ -59,8 +65,7 @@ class ServidorEmergenciaService extends GetxController {
       _socket.pauseForServerDisconnect();
     }
 
-    final desconectarImediato =
-        aviso.vaiDesconectar && aviso.prazoMs <= 0;
+    final desconectarImediato = aviso.vaiDesconectar && aviso.prazoMs <= 0;
     if (desconectarImediato) {
       if (_socket.sessionEndedByServer.value) {
         _showSessaoEncerrada();
@@ -78,22 +83,28 @@ class ServidorEmergenciaService extends GetxController {
       return;
     }
 
+    _avisos.addLast(aviso);
+    if (_showingAviso) return;
+    _showingAviso = true;
     _present(() async {
-      if (_showingAviso) return;
-      final context = Get.context;
-      if (context == null || !context.mounted) return;
-
-      _showingAviso = true;
       try {
-        await MessageDialogView.show(
-          context: context,
-          message: aviso.titulo,
-          detail: aviso.detalhe,
-          canCloseWindow: true,
-        );
+        while (!isClosed &&
+            !_socket.sessionEndedByServer.value &&
+            _avisos.isNotEmpty) {
+          final context = Get.context;
+          if (context == null || !context.mounted) break;
+          final proximo = _avisos.removeFirst();
+          await MessageDialogView.show(
+            context: context,
+            message: proximo.titulo,
+            detail: proximo.detalhe,
+            canCloseWindow: true,
+          );
+        }
       } finally {
         _showingAviso = false;
-        if (_socket.sessionEndedByServer.value) {
+        if (!isClosed && _socket.sessionEndedByServer.value) {
+          _avisos.clear();
           _showSessaoEncerrada();
         }
       }
@@ -114,7 +125,8 @@ class ServidorEmergenciaService extends GetxController {
       try {
         await SessaoEncerradaDialogWidget.show(
           context: context,
-          aviso: _lastAviso ??
+          aviso:
+              _lastAviso ??
               const ServidorEmergenciaAvisoModel(
                 nivel: 'desconectar',
                 codigo: 'SERVIDOR_DESCONECTAR',
@@ -130,15 +142,17 @@ class ServidorEmergenciaService extends GetxController {
   }
 
   void _present(VoidCallback action) {
-    WidgetsBinding.instance.addPostFrameCallback((_) => action());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!isClosed) action();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   @override
   void onClose() {
+    _avisos.clear();
     _sessionEndedWorker?.dispose();
-    ServidorEmergenciaEventRepository.instancia.removeListenerById(
-      _listenerId,
-    );
+    ServidorEmergenciaEventRepository.instancia.removeListenerById(_listenerId);
     super.onClose();
   }
 }

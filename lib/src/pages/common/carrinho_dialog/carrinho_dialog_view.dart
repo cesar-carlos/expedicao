@@ -1,11 +1,10 @@
-import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:app_expedicao/src/model/expedicao_carrinho_consulta_model.dart';
 import 'package:app_expedicao/src/pages/common/form_element/button_form_element.dart';
 import 'package:app_expedicao/src/pages/common/carrinho_dialog/carrinho_controller.dart';
 import 'package:app_expedicao/src/pages/common/form_element/bar_head_form_element.dart';
-import 'package:app_expedicao/src/app/app_event_state.dart';
+import 'package:app_expedicao/src/app/app_dialog_route.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 
 class CarrinhoDialogView {
@@ -18,22 +17,21 @@ class CarrinhoDialogView {
     String title = 'Adicionar Carrinho',
     bool canCloseWindow = false,
   }) async {
-    return await showDialog<ExpedicaoCarrinhoConsultaModel>(
-      barrierDismissible: false,
+    late final controller = CarrinhoController();
+    return await showAppDialog<ExpedicaoCarrinhoConsultaModel>(
+      canCloseWindow: canCloseWindow,
       context: context,
       builder: (BuildContext context) {
-        final appEventState = Get.find<AppEventState>();
-        appEventState.canCloseWindow = canCloseWindow;
-
-        return GetBuilder<CarrinhoController>(
-          init: CarrinhoController(),
+        return LocalDialogBuilder<CarrinhoController>(
+          init: controller,
           builder: (CarrinhoController controller) {
             return AppKeyboardListener(
               focusNode: controller.formFocusNode,
               onKey: controller.handleKeyEvent,
               child: Dialog(
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
+                  borderRadius: BorderRadius.circular(10),
+                ),
                 child: SizedBox(
                   width: _widthForm,
                   height: _heightForm,
@@ -49,7 +47,8 @@ class CarrinhoDialogView {
                         height: _heightForm - _spaceBarHeadForm,
                         decoration: BoxDecoration(
                           borderRadius: const BorderRadius.vertical(
-                              bottom: Radius.circular(10)),
+                            bottom: Radius.circular(10),
+                          ),
                           color: Color(Colors.white.toARGB32()),
                         ),
                         child: Column(
@@ -57,66 +56,73 @@ class CarrinhoDialogView {
                             Expanded(
                               child: Container(
                                 padding: const EdgeInsets.only(
-                                    left: 30, top: 5, right: 30),
+                                  left: 30,
+                                  top: 5,
+                                  right: 30,
+                                ),
                                 child: ListenableBuilder(
                                   listenable: controller,
                                   builder: (_, _) {
-                                    return Column(
-                                      children: [
-                                        Container(
-                                          alignment: Alignment.center,
-                                          child: Text(
-                                            title.toUpperCase(),
-                                            style: TextStyle(
-                                              fontSize: 20,
-                                              fontWeight: FontWeight.bold,
+                                    return SingleChildScrollView(
+                                      child: Column(
+                                        children: [
+                                          Container(
+                                            alignment: Alignment.center,
+                                            child: Text(
+                                              title.toUpperCase(),
+                                              style: TextStyle(
+                                                fontSize: 20,
+                                                fontWeight: FontWeight.bold,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        Container(
-                                          alignment: Alignment.centerLeft,
-                                          child: Text(
-                                            'Descrição: ${controller.carrinho.descricaoCarrinho}',
-                                          ),
-                                        ),
-                                        Container(
-                                          alignment: Alignment.centerLeft,
-                                          child: Text(
-                                            'Situação: ${controller.carrinho.situacao}',
-                                          ),
-                                        ),
-                                        Container(
-                                          alignment: Alignment.centerLeft,
-                                          child: Text(
-                                            'Local: ${controller.carrinho.local}',
-                                          ),
-                                        ),
-                                        Container(
-                                          alignment: Alignment.centerLeft,
-                                          child: Text(
-                                            'Setor: ${controller.carrinho.setor}',
-                                          ),
-                                        ),
-                                        const SizedBox(height: 10),
-                                        Container(
-                                          width: double.infinity,
-                                          height: 120,
-                                          decoration: BoxDecoration(
-                                            border: Border.all(
-                                              color: Colors.grey,
+                                          Container(
+                                            alignment: Alignment.centerLeft,
+                                            child: Text(
+                                              'Descrição: ${controller.carrinho.descricaoCarrinho}',
                                             ),
-                                            color: Color(Colors.white.toARGB32()),
-                                            borderRadius:
-                                                BorderRadius.circular(5),
                                           ),
-                                          child: const Column(
-                                            children: [
-                                              Text('Observação'),
-                                              SizedBox(height: 2),
-                                            ],
+                                          Container(
+                                            alignment: Alignment.centerLeft,
+                                            child: Text(
+                                              'Situação: ${controller.carrinho.situacao}',
+                                            ),
                                           ),
-                                        ),
-                                      ],
+                                          Container(
+                                            alignment: Alignment.centerLeft,
+                                            child: Text(
+                                              'Local: ${controller.carrinho.local}',
+                                            ),
+                                          ),
+                                          Container(
+                                            alignment: Alignment.centerLeft,
+                                            child: Text(
+                                              'Setor: ${controller.carrinho.setor}',
+                                            ),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Container(
+                                            width: double.infinity,
+                                            height: 120,
+                                            decoration: BoxDecoration(
+                                              border: Border.all(
+                                                color: Colors.grey,
+                                              ),
+                                              color: Color(
+                                                Colors.white.toARGB32(),
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(5),
+                                            ),
+                                            child: const Column(
+                                              children: [
+                                                Text('Observação'),
+                                                SizedBox(height: 2),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     );
                                   },
                                 ),
@@ -124,8 +130,10 @@ class CarrinhoDialogView {
                             ),
                             Container(
                               height: 70,
-                              padding:
-                                  const EdgeInsets.only(left: 30, right: 30),
+                              padding: const EdgeInsets.only(
+                                left: 30,
+                                right: 30,
+                              ),
                               child: TextField(
                                 autofocus: true,
                                 autocorrect: false,
@@ -148,21 +156,19 @@ class CarrinhoDialogView {
                                   filled: true,
                                   fillColor: Colors.white,
                                   focusedBorder: OutlineInputBorder(
-                                    borderSide: BorderSide(
-                                      color: Colors.grey,
-                                    ),
+                                    borderSide: BorderSide(color: Colors.grey),
                                   ),
                                   enabledBorder: OutlineInputBorder(
-                                    borderSide: BorderSide(
-                                      color: Colors.grey,
-                                    ),
+                                    borderSide: BorderSide(color: Colors.grey),
                                   ),
                                 ),
                               ),
                             ),
                             Container(
-                              padding:
-                                  const EdgeInsets.only(right: 30, bottom: 10),
+                              padding: const EdgeInsets.only(
+                                right: 30,
+                                bottom: 10,
+                              ),
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
@@ -179,7 +185,7 @@ class CarrinhoDialogView {
                                         .focusNodeBtnAdicionarCarrinho,
                                     padding: const EdgeInsets.only(left: 5),
                                     onPressed: () => controller.addCarrinho(),
-                                  )
+                                  ),
                                 ],
                               ),
                             ),

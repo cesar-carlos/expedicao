@@ -16,6 +16,7 @@ import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 
 class CarrinhosAgruparController extends GetxController {
   late FocusNode formFocusNode;
+  final _closeGuard = DialogCloseGuard();
   final RxBool _viewMode = false.obs;
   bool _processando = false;
 
@@ -288,7 +289,9 @@ class CarrinhosAgruparController extends GetxController {
   }
 
   void onPressedCloseBar() {
-    if (!_processando) DialogCloseGuard.popPage();
+    if (!_processando && !isClosed) {
+      _closeGuard.close(context: formFocusNode.context);
+    }
   }
 
   Future<void> onDesabruparTudo() async {

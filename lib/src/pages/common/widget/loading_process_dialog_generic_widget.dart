@@ -4,7 +4,8 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:app_expedicao/src/app/app_error.dart';
-import 'package:app_expedicao/src/app/app_event_state.dart';
+import 'package:app_expedicao/src/app/app_dialog_route.dart';
+import 'package:app_expedicao/src/app/app_dialog_close.dart';
 
 class LoadingProcessDialogGenericWidget {
   static Future<T> show<T>({
@@ -16,12 +17,10 @@ class LoadingProcessDialogGenericWidget {
     // O processo pode falhar antes de showDialog retornar. O chamador
     // ainda recebe a falha original ao aguardar o resultado abaixo.
     resultado.future.ignore();
-    final appEventState = Get.find<AppEventState>();
-    appEventState.canCloseWindow = canCloseWindow;
     var processStarted = false;
 
-    await showDialog<void>(
-      barrierDismissible: false,
+    await showAppDialog<void>(
+      canCloseWindow: canCloseWindow,
       context: context,
       builder: (dialogContext) {
         return PopScope(
@@ -39,13 +38,13 @@ class LoadingProcessDialogGenericWidget {
                   resultado.complete(valor);
 
                   if (dialogContext.mounted) {
-                    Navigator.of(dialogContext).pop();
+                    DialogCloseGuard.popPage(context: dialogContext);
                   }
                 } catch (e) {
                   final appError = AppError.fromUnknown(e);
                   if (!resultado.isCompleted) resultado.completeError(appError);
                   if (dialogContext.mounted) {
-                    Navigator.of(dialogContext).pop();
+                    DialogCloseGuard.popPage(context: dialogContext);
                   }
 
                   Get.rawSnackbar(
@@ -81,8 +80,6 @@ class LoadingProcessDialogGenericWidget {
                       ),
                     ),
                   );
-                } finally {
-                  appEventState.canCloseWindow = true;
                 }
               });
 

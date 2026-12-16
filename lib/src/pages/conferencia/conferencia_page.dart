@@ -11,7 +11,7 @@ import 'package:app_expedicao/src/pages/common/form_element/button_head_form_ele
 import 'package:app_expedicao/src/pages/conferencia/grid/conferencia_carrinho_grid.dart';
 import 'package:app_expedicao/src/pages/common/form_element/bar_head_form_element.dart';
 import 'package:app_expedicao/src/pages/conferencia/conferencia_controller.dart';
-import 'package:app_expedicao/src/app/app_event_state.dart';
+import 'package:app_expedicao/src/app/app_dialog_route.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 
 class ConferenciaPage {
@@ -24,16 +24,16 @@ class ConferenciaPage {
     required bool canCloseWindow,
     required BuildContext context,
     required ExpedicaoCarrinhoPercursoEstagioConsultaModel
-        percursoEstagioConsulta,
+    percursoEstagioConsulta,
   }) async {
-    Get.find<AppEventState>().canCloseWindow = canCloseWindow;
-
-    await showDialog(
-      barrierDismissible: false,
+    late final controller = ConferenciaController(percursoEstagioConsulta);
+    await showAppDialog<void>(
+      canCloseWindow: canCloseWindow,
+      exclusivo: ConferenciaController,
       context: context,
       builder: (BuildContext context) {
         return GetBuilder<ConferenciaController>(
-          init: ConferenciaController(percursoEstagioConsulta),
+          init: controller,
           builder: (ConferenciaController controller) {
             return AppKeyboardListener(
               focusNode: controller.formFocusNode,

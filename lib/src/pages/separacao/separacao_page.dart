@@ -2,7 +2,7 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:bootstrap_icons/bootstrap_icons.dart';
 
-import 'package:app_expedicao/src/app/app_event_state.dart';
+import 'package:app_expedicao/src/app/app_dialog_route.dart';
 import 'package:app_expedicao/src/pages/separacao/separacao_controller.dart';
 import 'package:app_expedicao/src/pages/separacao/widget/indicator_widget.dart';
 import 'package:app_expedicao/src/pages/common/footer_dialog/footer_dialog.dart';
@@ -27,14 +27,14 @@ class SeparacaoPage {
     required ExpedicaoCarrinhoPercursoEstagioConsultaModel
     percursoEstagioConsulta,
   }) async {
-    Get.find<AppEventState>().canCloseWindow = canCloseWindow;
-
-    await showDialog(
-      barrierDismissible: false,
+    late final controller = SeparacaoController(percursoEstagioConsulta);
+    await showAppDialog<void>(
+      canCloseWindow: canCloseWindow,
+      exclusivo: SeparacaoController,
       context: context,
       builder: (BuildContext context) {
         return GetBuilder<SeparacaoController>(
-          init: SeparacaoController(percursoEstagioConsulta),
+          init: controller,
           builder: (SeparacaoController controller) {
             return AppKeyboardListener(
               focusNode: controller.formFocusNode,

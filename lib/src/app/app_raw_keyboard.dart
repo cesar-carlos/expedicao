@@ -63,7 +63,10 @@ class _AppKeyboardListenerState extends State<AppKeyboardListener> {
       return false;
     }
 
-    final result = _stack.last.widget.onKey(event);
+    final top = _stack.last;
+    // Um loading ou uma rota em transição não deve disparar comandos atrás.
+    if (ModalRoute.isCurrentOf(top.context) == false) return true;
+    final result = top.widget.onKey(event);
     if (result == KeyEventResult.ignored) {
       return false;
     }

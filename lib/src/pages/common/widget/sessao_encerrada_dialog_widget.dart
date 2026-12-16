@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 
 import 'package:app_expedicao/src/app/app_color.dart';
 import 'package:app_expedicao/src/app/app_dialog_close.dart';
-import 'package:app_expedicao/src/app/app_event_state.dart';
+import 'package:app_expedicao/src/app/app_dialog_route.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/model/servidor_emergencia_aviso_model.dart';
@@ -20,12 +20,8 @@ class SessaoEncerradaDialogWidget {
     if (_isShowing) return Future.value();
     _isShowing = true;
 
-    if (Get.isRegistered<AppEventState>()) {
-      Get.find<AppEventState>().canCloseWindow = true;
-    }
-
-    return showDialog<void>(
-      barrierDismissible: false,
+    return showAppDialog<void>(
+      canCloseWindow: true,
       context: context,
       builder: (_) => _SessaoEncerradaDialog(aviso: aviso),
     ).whenComplete(() {

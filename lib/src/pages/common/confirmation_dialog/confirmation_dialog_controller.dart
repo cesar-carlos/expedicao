@@ -6,9 +6,6 @@ import 'package:app_expedicao/src/app/app_dialog_close.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 
 class ConfirmationDialogController extends GetxController {
-  ConfirmationDialogController({this.permitirFecharAoSair = true});
-
-  final bool permitirFecharAoSair;
   late FocusNode formFocusNode;
   late FocusNode notConfirmationFocusNode;
   late FocusNode confirmationFocusNode;
@@ -63,10 +60,6 @@ class ConfirmationDialogController extends GetxController {
 
   void _pop(bool result) {
     if (isClosed) return;
-    _closeGuard.close(
-      result: result,
-      canCloseWindow: permitirFecharAoSair,
-      context: formFocusNode.context,
-    );
+    _closeGuard.close(result: result, context: formFocusNode.context);
   }
 }
