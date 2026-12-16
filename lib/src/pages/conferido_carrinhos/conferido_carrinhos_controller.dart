@@ -408,14 +408,18 @@ class ConferidoCarrinhosController extends GetxController {
           .map(ExpedicaoConferenciaItemModel.fromConsulta)
           .toList(),
     );
+    final resumo = resumoConfirmacao(
+      cancelar: cancelar,
+      leituras: servico.itens.length,
+    );
     final confirmar = await ConfirmationDialogView.show(
       context: Get.context!,
       message: cancelar
           ? 'Cancelar o carrinho ${item.codCarrinho}?'
-          : 'Salvar carrinho?',
-      detail: cancelar
-          ? 'Leituras a cancelar: ${servico.itens.length}. O carrinho voltará a ficar disponível para conferência.'
-          : 'Após salvar, o carrinho não poderá ser alterado.',
+          : 'Salvar o carrinho ${item.codCarrinho}?',
+      detail:
+          '$resumo\nPercurso ${item.codCarrinhoPercurso} · '
+          'Estágio ${AppHelper.itemSequenceKey(item.item)}',
     );
     if (confirmar != true || isClosed) return false;
     try {
@@ -432,6 +436,25 @@ class ConferidoCarrinhosController extends GetxController {
       // O diálogo já exibiu a causa e o serviço solicitou a releitura.
       return false;
     }
+  }
+
+  static String resumoConfirmacao({
+    required bool cancelar,
+    required int leituras,
+  }) {
+    if (cancelar) {
+      final resumo = switch (leituras) {
+        0 => 'Nenhuma leitura registrada.',
+        1 => '1 leitura será cancelada.',
+        _ => '$leituras leituras serão canceladas.',
+      };
+      return '$resumo\nO carrinho poderá ser conferido novamente.';
+    }
+
+    final resumo = leituras == 1
+        ? '1 leitura será salva.'
+        : '$leituras leituras serão salvas.';
+    return '$resumo\nO carrinho ficará em modo de consulta.';
   }
 
   ExpedicaoCarrinhoPercursoEstagioConsultaModel? _carrinhoParaAtalho() {

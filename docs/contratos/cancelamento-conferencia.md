@@ -6,7 +6,7 @@ O botão da grade e a tecla Delete chamam a mesma operação. O servidor precisa
 
 O desktop bloqueia outro acionamento antes das consultas. Confere empresa, operador, documento, cadastro em `EM CONFERENCIA` e estágio CO em `CONFERINDO`. Somente o autor da abertura ou um operador com `ExcluiCarrinhoOutroUsuario = S` na empresa pode cancelar. O servidor valida também percurso, último uso, vínculos e permissões sob trava.
 
-A confirmação mostra o carrinho e a quantidade de leituras ativas do estágio. O pedido usa a lista preservada antes do diálogo. Pode estar vazia ou parcial. Se outra sessão alterar as leituras, o servidor recusa a lista desatualizada.
+A confirmação identifica o carrinho, o percurso e o estágio. Mostra quantas leituras ativas serão canceladas ou informa que não há leituras. O carrinho poderá ser conferido novamente. O pedido usa a lista preservada antes do diálogo, que pode estar vazia ou parcial. Se outra sessão alterar as leituras, o servidor recusa a lista desatualizada.
 
 ## Transação e recibo
 
