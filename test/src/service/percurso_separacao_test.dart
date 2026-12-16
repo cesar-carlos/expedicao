@@ -459,6 +459,7 @@ void main() {
     'CarrinhoAgrupador': 'N',
     'Ativo': 'S',
   });
+  const uuidTentativa = 'aa13f804-c2d3-48dd-9b39-732d059ef270';
   const chave = {
     'CodEmpresa': 1,
     'CodSepararEstoque': 71,
@@ -481,6 +482,7 @@ void main() {
       SalvarCarrinhoRepository(config).salvar(
         etapa: aberta,
         usuario: 7,
+        operacao: uuidTentativa,
         versaoEdicao: 'B' * 64,
         confirmados: itens,
       );
@@ -570,8 +572,14 @@ void main() {
       await expectLater(reabrir(), throwsA(isA<AppError>()));
       await operacao;
       socket.respond = (body) => socket.reply(body, {
+        'Session': body['Session'],
         'Mutation': [
-          {...chave, 'Situacao': 'SEPARADO'},
+          {
+            ...chave,
+            'Operacao': uuidTentativa.toUpperCase(),
+            'CodUsuario': 7,
+            'Situacao': 'SEPARADO',
+          },
         ],
       });
       await salvar([linha('1', 'SP', '7'), linha('2', 'QE', '3')]);
@@ -596,13 +604,20 @@ void main() {
     };
     await reabrir();
     socket.respond = (body) => socket.reply(body, {
+      'Session': body['Session'],
       'Mutation': [
-        {...chave, 'Situacao': 'CANCELADA'},
+        {
+          ...chave,
+          'Operacao': uuidTentativa.toUpperCase(),
+          'CodUsuario': 7,
+          'Situacao': 'CANCELADA',
+        },
       ],
     });
     await CancelamentoCarrinhoSeparacaoRepository().cancelar(
       etapa: aberta,
       usuario: 7,
+      operacao: uuidTentativa,
       versaoEdicao: 'B' * 64,
       faltas: [],
     );
@@ -726,8 +741,14 @@ void main() {
   final fisico = linha('3', 'SP', '7.0000');
   test('F12 envia um único conjunto completo e preserva FN e QE', () async {
     socket.respond = (body) => socket.reply(body, {
+      'Session': body['Session'],
       'Mutation': [
-        {...chave, 'Situacao': 'SEPARADO'},
+        {
+          ...chave,
+          'Operacao': uuidTentativa.toUpperCase(),
+          'CodUsuario': 7,
+          'Situacao': 'SEPARADO',
+        },
       ],
     });
     await salvar([
@@ -741,6 +762,7 @@ void main() {
       {
         ...chave,
         'CodUsuario': 7,
+        'Operacao': uuidTentativa,
         'VersaoEdicao': 'B' * 64,
         'Itens': [
           {
@@ -769,8 +791,14 @@ void main() {
     'F12 envia as quatro casas originais sem arredondamento binário',
     () async {
       socket.respond = (body) => socket.reply(body, {
+        'Session': body['Session'],
         'Mutation': [
-          {...chave, 'Situacao': 'SEPARADO'},
+          {
+            ...chave,
+            'Operacao': uuidTentativa.toUpperCase(),
+            'CodUsuario': 7,
+            'Situacao': 'SEPARADO',
+          },
         ],
       });
       await salvar([linha('3', 'SP', '99999999999999.0001')]);
@@ -808,8 +836,15 @@ void main() {
   }
   test('F12 recibo de outro percurso exige releitura sem reenvio', () async {
     socket.respond = (body) => socket.reply(body, {
+      'Session': body['Session'],
       'Mutation': [
-        {...chave, 'CodCarrinhoPercurso': 32, 'Situacao': 'SEPARADO'},
+        {
+          ...chave,
+          'Operacao': uuidTentativa.toUpperCase(),
+          'CodUsuario': 7,
+          'CodCarrinhoPercurso': 32,
+          'Situacao': 'SEPARADO',
+        },
       ],
     });
     await expectLater(salvar([fisico]), throwsA(isA<AppError>()));
@@ -842,8 +877,14 @@ void main() {
   });
   test('F12 não aceita recibo sem estágio finalizado', () async {
     socket.respond = (body) => socket.reply(body, {
+      'Session': body['Session'],
       'Mutation': [
-        {...chave, 'Situacao': 'SEPARANDO'},
+        {
+          ...chave,
+          'Operacao': uuidTentativa.toUpperCase(),
+          'CodUsuario': 7,
+          'Situacao': 'SEPARANDO',
+        },
       ],
     });
     await expectLater(salvar([fisico]), throwsA(isA<AppError>()));

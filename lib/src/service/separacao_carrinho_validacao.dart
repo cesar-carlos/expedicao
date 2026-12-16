@@ -4,7 +4,7 @@ import 'package:app_expedicao/src/model/falta_estoque_quantidade.dart';
 typedef SeparacaoQuantidadeItem = ({
   int codProduto,
   String codUnidadeMedida,
-  double quantidade,
+  int quantidadeEscala4,
 });
 
 /// Valores do Socket em decimal(18,4), inclusive acima da precisão de double.
@@ -61,8 +61,8 @@ abstract class SeparacaoCarrinhoValidacao {
         : totaisSeparados.keys;
 
     for (final chave in chaves) {
-      final separado = totaisSeparados[chave] ?? 0.00;
-      final previsto = totaisASeparar[chave] ?? 0.00;
+      final separado = totaisSeparados[chave] ?? BigInt.zero;
+      final previsto = totaisASeparar[chave] ?? BigInt.zero;
       if (separado > previsto) {
         return false;
       }
@@ -84,38 +84,32 @@ abstract class SeparacaoCarrinhoValidacao {
     final totaisFisico = _somarPorProdutoUnidade(fisico);
 
     for (final chave in totaisFalta.keys) {
-      final demanda = totaisPedido[chave] ?? 0.00;
-      final separado = totaisFisico[chave] ?? 0.00;
-      final falta = totaisFalta[chave] ?? 0.00;
-      if (FaltaEstoqueQuantidade.cabeNaLinhaNumeros(
-        demanda: demanda,
-        fisico: separado,
-        falta: falta,
-      )) {
-        continue;
+      final demanda = totaisPedido[chave] ?? BigInt.zero;
+      final separado = totaisFisico[chave] ?? BigInt.zero;
+      final falta = totaisFalta[chave] ?? BigInt.zero;
+      if (separado + falta <= demanda) continue;
+      if (demanda > BigInt.from(999999999999999999) || separado > demanda) {
+        return 'A quantidade física e a falta ultrapassam a demanda do produto.';
       }
       return FaltaEstoqueQuantidade.motivoExcesso(
-        demanda: FaltaEstoqueQuantidade.paraContrato(
-          demanda.toStringAsFixed(4),
-        ),
-        fisico: FaltaEstoqueQuantidade.paraContrato(
-          separado.toStringAsFixed(4),
-        ),
+        demanda: FaltaEstoqueQuantidade.deEscala4Int(demanda.toInt()),
+        fisico: FaltaEstoqueQuantidade.deEscala4Int(separado.toInt()),
       );
     }
 
     return null;
   }
 
-  static Map<(int, String), double> _somarPorProdutoUnidade(
+  static Map<(int, String), BigInt> _somarPorProdutoUnidade(
     Iterable<SeparacaoQuantidadeItem> itens,
   ) {
-    final totais = <(int, String), int>{};
+    final totais = <(int, String), BigInt>{};
     for (final item in itens) {
       final chave = (item.codProduto, item.codUnidadeMedida);
-      totais[chave] = (totais[chave] ?? 0) + (item.quantidade * 10000).round();
+      totais[chave] =
+          (totais[chave] ?? BigInt.zero) + BigInt.from(item.quantidadeEscala4);
     }
-    return totais.map((chave, valor) => MapEntry(chave, valor / 10000));
+    return totais;
   }
 
   static bool podeReabrir({

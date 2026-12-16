@@ -1,5 +1,7 @@
 import 'package:app_expedicao/src/app/app_helper.dart';
 
+import 'falta_estoque_quantidade.dart';
+
 class ExpedicaSeparacaoItemConsultaModel {
   final int codEmpresa;
   final int codSepararEstoque;
@@ -37,6 +39,18 @@ class ExpedicaSeparacaoItemConsultaModel {
   final double quantidade;
   // A precisão de decimal(18,4) pode exceder a de double.
   final String? quantidadeOriginal;
+
+  int get quantidadeEscala4 {
+    final valor = FaltaEstoqueQuantidade.paraEscala4Int(
+      FaltaEstoqueQuantidade.quantidadeItem(quantidadeOriginal, quantidade),
+    );
+    if (valor == null) {
+      throw const FormatException(
+        'Quantidade inválida na leitura da separação.',
+      );
+    }
+    return valor;
+  }
 
   ExpedicaSeparacaoItemConsultaModel({
     required this.codEmpresa,
@@ -234,7 +248,7 @@ class ExpedicaSeparacaoItemConsultaModel {
       'NomeSeparador': nomeSeparador,
       'DataSeparacao': dataSeparacao.toIso8601String(),
       'HoraSeparacao': horaSeparacao,
-      'Quantidade': quantidade.toStringAsFixed(4),
+      'Quantidade': quantidadeOriginal ?? quantidade.toStringAsFixed(4),
     };
   }
 

@@ -1,6 +1,6 @@
 # Cancelamento integral do carrinho de separação
 
-O desktop 1.2.11+21 envia `separacao.carrinho.cancelar` uma vez por confirmação. A API 1.1.40 valida e grava o conjunto em uma transação. A [lixeira de uma marca](../feature/falta-estoque/implementacao.md#cancelamento-com-controle-de-versão) continua usando `separacao.item.delete`.
+O desktop envia `separacao.carrinho.cancelar` uma vez por confirmação. O comando transacional existe desde a API 1.1.40. Esta revisão exige o servidor atualizado com V000029. A [lixeira de uma marca](../feature/falta-estoque/implementacao.md#cancelamento-com-controle-de-versão) continua usando `separacao.item.delete`.
 
 Se os demais carrinhos já cobrirem a demanda, o cancelamento do último aberto pode [fechar a separação](./finalizacao-separacao.md#fechamento-ao-salvar-ou-cancelar). Confira o recibo do documento e preserve a verificação da auditoria CP do cancelamento.
 
@@ -75,13 +75,15 @@ O [controlador](../../lib/src/pages/separarado_carrinhos/separarado_carrinhos_co
 
 ### Recuperação pela auditoria CP
 
-Antes de ler os itens, o desktop consulta `separacao.carrinho.edicao` pelas cinco chaves do estágio. Envia a `VersaoEdicao` original junto com `Quebras`, mesmo sem faltas. Uma alteração pelo F7 ou F8 de outro operador invalida a confirmação. Consulte a [recuperação após mudanças no carrinho](./finalizacao-separacao.md#pendência-durante-f7-ou-f8-de-outra-sessão).
+Antes de ler os itens, o desktop consulta `separacao.carrinho.edicao` pelas cinco chaves do estágio. Envia uma única linha em `Mutation` com `Operacao` UUID v4, a `VersaoEdicao` original e `Quebras`, mesmo sem faltas. Uma alteração pelo F7 ou F8 de outro operador invalida a confirmação. Consulte a [recuperação após mudanças no carrinho](./finalizacao-separacao.md#pendência-durante-f7-ou-f8-de-outra-sessão).
+
+O recibo e o aviso incluem as cinco chaves do estágio, `CodUsuario`, `Operacao` e `Situacao=CANCELADA`. Na perda de resposta, use [a resolução do UUID](./separar-conferir-tudo.md#resolução-de-uma-tentativa-na-v000029) antes de validar a auditoria.
 
 Antes da confirmação, o desktop lê os itens do estágio, inclusive os físicos já cancelados, e obtém as versões das marcas dessa mesma lista. Depois do envio, inclusive após uma resposta positiva, a [verificação pendente](../../lib/src/service/recuperacao_operacao_carrinho.dart) lê todas as páginas de `expedicao.cancelamento.select` pela chave original, mesmo para venda OB e para `Quebras: []`.
 
 Para reconhecer o cancelamento, o estágio original deve estar em `CANCELADA` e a auditoria CP deve conter exatamente um registro de motivo 1. O autor da auditoria e o da finalização devem coincidir com o operador que confirmou. Os físicos devem permanecer como `CA`, com as quantidades originais, e as marcas `QE` devem ter desaparecido. O cadastro deve estar `LIBERADO` até o próximo uso comprovado. Depois disso, deve corresponder ao estágio mais recente. Uso sobreposto, histórico ambíguo ou dados incompatíveis mantêm as gravações bloqueadas.
 
-Um estágio ainda aberto só passa nessa conferência sem auditoria e com os itens originais intactos. Uma nova tentativa requer nova leitura das versões e confirmação. A confirmação fica gravada localmente antes do envio. Ao reabrir a separação o desktop [retoma a conferência da operação](finalizacao-separacao.md#retomada-de-salvar-e-cancelar-após-reinício) sem reenviar o cancelamento.
+Um estágio ainda aberto exige ausência de auditoria. A versão estável permite reconhecer movimentos de SP de outro lote conforme as regras de recuperação. Uma nova tentativa requer nova leitura das versões e confirmação. A confirmação fica gravada localmente antes do envio. Ao reabrir a separação o desktop [retoma a conferência da operação](finalizacao-separacao.md#retomada-de-salvar-e-cancelar-após-reinício) sem reenviar o cancelamento.
 
 Em `Expedicao.Cancelamento`, procure pela empresa, origem `CP`, `CodOrigem` igual ao percurso e `ItemOrigem` igual ao estágio. Cada sucesso gera uma linha, mesmo sem falta. Compare autor, bipagens e marcas. Se o estágio continuar aberto e sem auditoria, atualize os contextos e peça nova confirmação. Encaminhe divergências para análise. **Nunca reenvie automaticamente nem execute exclusões individuais para completar a operação.**
 

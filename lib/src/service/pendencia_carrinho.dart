@@ -68,9 +68,10 @@ class PendenciaCarrinho {
         'Confira a pendência original antes de gravar o carrinho.',
       );
     }
-    final id = const Uuid().v4();
+    final id = foto.operacao ?? const Uuid().v4();
     final dados = {
-      'Versao': 1,
+      'Versao': foto.operacao == null ? 1 : 2,
+      if (foto.operacao != null) 'Operacao': foto.operacao,
       'Id': id,
       'Servidor': servidor,
       'Usuario': usuario,
@@ -115,7 +116,11 @@ class PendenciaCarrinho {
       ...dados['Estagio'] as Map<String, dynamic>,
       'NomeUsuarioInicio': '',
     });
-    if (dados['Versao'] != 1 ||
+    final nova = dados['Versao'] == 2;
+    if ((!nova && dados['Versao'] != 1) ||
+        (nova
+            ? dados['Operacao'] != dados['Id']
+            : dados.containsKey('Operacao')) ||
         dados['Id'] is! String ||
         (id != null && dados['Id'] != id) ||
         dados['Servidor'] != servidor ||
@@ -130,6 +135,7 @@ class PendenciaCarrinho {
       etapa: etapa,
       usuario: usuario,
       cancelamento: dados['Cancelar'],
+      operacao: dados['Operacao'],
       versaoEdicao: dados['VersaoEdicao'],
       confirmados: [
         for (final i in dados['Itens'] as List)
@@ -146,7 +152,8 @@ class PendenciaCarrinho {
       ],
     );
     await conferir(foto);
-    await arquivo.delete();
+    // A resolução pode ter promovido o arquivo durante a releitura.
+    await concluir();
   }
 
   /// Usado apenas sob a mesma trava da escrita, após resposta definitiva.

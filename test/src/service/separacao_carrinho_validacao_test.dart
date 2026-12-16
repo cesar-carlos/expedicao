@@ -13,7 +13,7 @@ void main() {
       return (
         codProduto: produto,
         codUnidadeMedida: unidade,
-        quantidade: quantidade,
+        quantidadeEscala4: (quantidade * 10000).round(),
       );
     }
 
@@ -120,6 +120,46 @@ void main() {
 
       expect(valido, isTrue);
     });
+
+    test(
+      'Antes de salvar, compara físico e QE em dez milésimos no limite de 14+4',
+      () {
+        SeparacaoQuantidadeItem exato(int valor) =>
+            (codProduto: 1, codUnidadeMedida: 'UN', quantidadeEscala4: valor);
+        final pedido = [exato(999999999999999999)];
+        final fisico = [exato(999999999999999998)];
+        expect(
+          SeparacaoCarrinhoValidacao.inconsistenciaFaltaEstoque(
+            aSeparar: pedido,
+            fisico: fisico,
+            faltas: [exato(1)],
+          ),
+          isNull,
+        );
+        expect(
+          SeparacaoCarrinhoValidacao.inconsistenciaFaltaEstoque(
+            aSeparar: pedido,
+            fisico: fisico,
+            faltas: [exato(2)],
+          ),
+          isNotNull,
+        );
+        expect(
+          SeparacaoCarrinhoValidacao.quantidadeDentroDoPedido(
+            separados: [...fisico, exato(2)],
+            aSeparar: pedido,
+          ),
+          isFalse,
+        );
+        expect(
+          SeparacaoCarrinhoValidacao.quantidadeDentroDoPedido(
+            separados: List.filled(20, pedido.single),
+            aSeparar: pedido,
+          ),
+          isFalse,
+        );
+      },
+    );
 
     test('recusa QE maior que o restante do pedido', () {
       final erro = SeparacaoCarrinhoValidacao.inconsistenciaFaltaEstoque(

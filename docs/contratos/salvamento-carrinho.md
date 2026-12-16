@@ -1,6 +1,6 @@
 # Salvamento do carrinho de separação
 
-O F12 dentro do carrinho e a ação de salvar na lista usam `separacao.carrinho.salvar`. O F12 da tela principal finaliza o documento separadamente. Esta revisão exige o servidor com o evento e os arquivos `carrinho.salvar.validar.sql` e `carrinho.salvar.concluir.sql`, posteriores à distribuição 1.1.40. Para a proteção contra edições simultâneas com F7 e F8, use o servidor com V000028.
+O F12 dentro do carrinho e a ação de salvar na lista usam `separacao.carrinho.salvar`. O F12 da tela principal finaliza o documento separadamente. Esta revisão exige o servidor com o evento e os arquivos `carrinho.salvar.validar.sql` e `carrinho.salvar.concluir.sql`, posteriores à distribuição 1.1.40. Atualize primeiro o servidor com V000029 para distinguir tentativas em sessões do mesmo operador.
 
 ## Como identificar o último uso
 
@@ -11,9 +11,9 @@ Quando a identidade do último estágio diverge, o coletor repete a consulta uma
 ## Confirmação e gravação
 
 1. Confira carrinho, percurso, estágio e número de registros. A consulta percorre todas as páginas. A permissão de salvar em nome de outro operador é `SalvaCarrinhoOutroUsuario`.
-2. O [repositório](../../lib/src/repository/expedicao_separacao_item/salvar_carrinho_repository.dart) envia uma mutação com empresa, separação, carrinho, percurso, item do estágio, usuário do processo, `VersaoEdicao` e `Itens`. O desktop consulta `separacao.carrinho.edicao` antes de montar a lista. Se o F7 ou o F8 modificar o estágio após essa consulta, a versão vence. Consulte a [recuperação após queda](./finalizacao-separacao.md#pendência-durante-f7-ou-f8-de-outra-sessão). Cada registro contém o item do scan ou da marca em cinco dígitos, produto, situação original e quantidade positiva em texto com quatro casas. Inclua `SP`, `FN` e `QE`. Exclua `CA`.
+2. O [repositório](../../lib/src/repository/expedicao_separacao_item/salvar_carrinho_repository.dart) envia uma mutação com empresa, separação, carrinho, percurso, item do estágio, usuário do processo, `Operacao` UUID v4, `VersaoEdicao` e `Itens`. O desktop consulta `separacao.carrinho.edicao` antes de montar a lista. Se o F7 ou o F8 modificar o estágio após essa consulta, a versão vence. Consulte a [recuperação após queda](./finalizacao-separacao.md#pendência-durante-f7-ou-f8-de-outra-sessão). Cada registro contém o item do scan ou da marca em cinco dígitos, produto, situação original e quantidade positiva em texto com quatro casas. Inclua `SP`, `FN` e `QE`. Exclua `CA`.
 3. O servidor compara o conjunto confirmado com os dados persistidos. Na mesma transação converte os físicos `SP` em `FN`, preserva as faltas, recalcula o físico e finaliza o cadastro e o estágio.
-4. O recibo deve corresponder à chave original e informar estágio `SEPARADO`. A sessão de origem relê o documento, os totais e os carrinhos. As demais sessões recebem [o aviso de salvamento](./listen-situacao.md). A situação do estágio sozinha não comprova o fechamento do documento.
+4. O recibo e o aviso contêm as cinco chaves do estágio, `CodUsuario`, `Operacao` e `Situacao=SEPARADO`. A sessão de origem relê o documento, os totais e os carrinhos. As demais sessões recebem [o aviso de salvamento](./listen-situacao.md). A situação do estágio sozinha não comprova o fechamento do documento.
 
 ## Se a operação falhar
 
@@ -31,7 +31,7 @@ Não há reenvio automático nem complementação por CRUD. A [abertura e o F6](
 
 Verifique também o [fechamento automático do documento](./finalizacao-separacao.md#fechamento-ao-salvar-ou-cancelar). Na compra com físico e armazenagem confirmada, o cadastro fica em `LIBERADO` e o estágio em `SEPARADO`.
 
-O desktop persiste localmente o estágio, o operador e os itens confirmados antes do envio. Após perda de resposta ou recibo inválido, a [recuperação](../../lib/src/service/recuperacao_operacao_carrinho.dart) consulta todas as páginas dos itens do estágio e o histórico da empresa e do carrinho. A consulta independe da seleção atual da grade.
+O desktop persiste localmente o estágio, o operador e os itens confirmados antes do envio. Após perda de resposta ou recibo inválido, o desktop [resolve o UUID](./separar-conferir-tudo.md#resolução-de-uma-tentativa-na-v000029). Em seguida, a [recuperação](../../lib/src/service/recuperacao_operacao_carrinho.dart) consulta todas as páginas dos itens do estágio e o histórico da empresa e do carrinho. A consulta independe da seleção atual da grade.
 
 - **Salvo** exige o estágio original em `SEPARADO`, o operador da gravação como autor da finalização e cadastro compatível. Cada físico confirmado como `SP` ou `FN` deve estar em `FN`. Cada `QE` deve conservar a própria chave e situação. O conjunto ativo precisa coincidir por item, produto, unidade, separador e quantidade. A comparação preserva o decimal recebido pelo Socket até a quarta casa.
 - **Ainda aberto** exige `SEPARANDO`, vínculo e cadastro válidos e os mesmos itens nas situações originais. Confira os dados e inicie uma nova confirmação.

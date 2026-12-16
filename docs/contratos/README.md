@@ -6,7 +6,7 @@ Esta pasta descreve o contrato **deste app**: o que montamos em Dart, o canal do
 
 Fonte no servidor: `D:\Developer\Node\expedicao-server\docs\contratos`. Comunicação: `docs/comunicacao.md`. Proteções: `docs/socket/protecoes-cliente.md`. Dois Flutter consomem o mesmo servidor. Mudança de nome de evento ou de envelope quebra os dois.
 
-Para entender o que muda na grade, consulte [F7 e F8 por setor](../separacao/f7-f8-por-setor.md). Os lotes exigem o servidor com V000028. O desktop prepara os comandos em [LoteSeparacao](../../lib/src/service/lote_separacao.dart) e confere a versão e os recibos em [EdicaoCarrinhoSeparacaoRepository](../../lib/src/repository/expedicao_separacao_item/edicao_carrinho_separacao_repository.dart).
+Para entender o que muda na grade, consulte [F7 e F8 por setor](../separacao/f7-f8-por-setor.md). A recuperação dos lotes e do encerramento do carrinho exige o servidor com [V000029](./separar-conferir-tudo.md#resolução-de-uma-tentativa-na-v000029). O desktop prepara os comandos em [LoteSeparacao](../../lib/src/service/lote_separacao.dart) e confere a versão e os recibos em [EdicaoCarrinhoSeparacaoRepository](../../lib/src/repository/expedicao_separacao_item/edicao_carrinho_separacao_repository.dart).
 
 ## Leia nesta ordem
 

@@ -1,3 +1,5 @@
+import 'operacao_carrinho_se.dart';
+
 import 'dart:convert';
 
 import 'package:uuid/uuid.dart';
@@ -125,43 +127,20 @@ class EdicaoCarrinhoSeparacaoRepository {
 /// Identidade persistível. Nunca contém leituras nem instruções para reenvio.
 class OperacaoLote {
   final bool reconferir;
-  final Map<String, Object> chave;
+  final OperacaoCarrinhoSE tentativa;
+  Map<String, Object> get chave => tentativa.chave;
   final int total;
   String get acao => reconferir ? 'F8' : 'F7';
-  String get canal =>
-      'separacao.carrinho.${reconferir ? "reconferirTudo" : "separarTudo"}';
+  String get canal => tentativa.canal;
   String get contador => reconferir ? 'ItensRemovidos' : 'ItensAdicionados';
   static const limiteBytes = 8 * 1024 * 1024;
-  static final _uuid = RegExp(
-    r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
-    caseSensitive: false,
-  );
-
   OperacaoLote(this.reconferir, Map<String, Object> identidade, this.total)
-    : chave = Map.unmodifiable(identidade) {
-    final item = chave['ItemCarrinhoPercurso'];
-    final id = chave['Operacao'];
-    if (chave.length != 7 ||
-        total < 1 ||
-        total > 99999 ||
-        [
-          'CodEmpresa',
-          'CodSepararEstoque',
-          'CodCarrinhoPercurso',
-          'CodCarrinho',
-          'CodUsuario',
-        ].any((k) {
-          final v = chave[k];
-          return v is! int || v <= 0;
-        }) ||
-        item is! String ||
-        !RegExp(r'^[0-9]{5}$').hasMatch(item) ||
-        item == '00000' ||
-        id is! String ||
-        !_uuid.hasMatch(id)) {
-      throw AppError(
-        '[50092] Identificação ou quantidade de leituras do lote inválida.',
-      );
+    : tentativa = OperacaoCarrinhoSE(
+        'separacao.carrinho.${reconferir ? "reconferirTudo" : "separarTudo"}',
+        identidade,
+      ) {
+    if (total < 1 || total > 99999) {
+      throw AppError('[50092] Quantidade de leituras do lote inválida.');
     }
   }
 
@@ -196,17 +175,9 @@ class OperacaoLote {
 
   bool _valido(Object? linha) =>
       linha is Map &&
-      linha.length == 8 &&
+      tentativa.corresponde(linha) &&
       linha[contador] is int &&
-      linha[contador] == total &&
-      chave.entries.every((e) {
-        final valor = linha[e.key];
-        if (e.key == 'Operacao') {
-          return valor is String &&
-              valor.toLowerCase() == e.value.toString().toLowerCase();
-        }
-        return valor == e.value && (e.value is! int || valor is int);
-      });
+      linha[contador] == total;
 
   Future<void> enviar(
     AppSocketConfig socket,

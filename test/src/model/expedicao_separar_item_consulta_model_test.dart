@@ -35,6 +35,35 @@ ExpedicaoSepararItemConsultaModel _linha({
 }
 
 void main() {
+  test('Pedido mantém quatro casas no limite decimal, inclusive na cópia e no JSON', () {
+    final json = {
+      ..._linha().toJson(),
+      'Quantidade': '99999999999999.0002',
+      'QuantidadeSeparacao': '99999999999999.0001',
+      'QuantidadeFaltaEstoque': '0.0000',
+    };
+    final linha = ExpedicaoSepararItemConsultaModel.fromJson(json);
+    expect(linha.quantidade, linha.quantidadeSeparacao);
+    expect(linha.aindaPendente, isTrue);
+    expect(linha.comportaScan(0.0001), isTrue);
+    expect(linha.comportaScan(0.0002), isFalse);
+    final completa = linha.copyWith(quantidadeFaltaEstoque: 0.0001);
+    expect(completa.isCompleto, isTrue);
+    expect(completa.toJson()['Quantidade'], json['Quantidade']);
+    expect(
+      completa.toJson()['QuantidadeSeparacao'],
+      json['QuantidadeSeparacao'],
+    );
+    expect(completa.copyWith(quantidadeFaltaEstoque: 0.0002).excedido, isTrue);
+    expect(
+      () => ExpedicaoSepararItemConsultaModel.fromJson({
+        ...json,
+        'QuantidadeSeparacao': '1.00001',
+      }),
+      throwsFormatException,
+    );
+  });
+
   test('scan usa o saldo da linha mesmo com produto e barras repetidos', () {
     Get.put(ProcessoExecutavelModel.empty());
     addTearDown(() => Get.reset());

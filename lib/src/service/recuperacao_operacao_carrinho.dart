@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:get/get.dart';
 
 import '../app/app_socket_config.dart';
+import '../repository/expedicao_separacao_item/operacao_carrinho_se.dart';
 import '../repository/expedicao_separacao_item/edicao_carrinho_separacao_repository.dart';
 import '../app/app_error.dart';
 import '../app/app_helper.dart';
@@ -24,12 +25,16 @@ class RecuperacaoOperacaoCarrinho {
   final int usuario;
   final String? versaoEdicao;
   final bool cancelamento;
+  // Ausente apenas em pendências gravadas antes da V29.
+  final String? operacao;
+  late final OperacaoCarrinhoSE? tentativa;
   final List<ExpedicaoSeparacaoItemModel> itens;
 
   RecuperacaoOperacaoCarrinho({
     required this.etapa,
     required this.usuario,
     this.versaoEdicao,
+    this.operacao,
     required this.cancelamento,
     required Iterable<ExpedicaoSeparacaoItemModel> confirmados,
   }) : itens = List.unmodifiable(confirmados) {
@@ -41,6 +46,25 @@ class RecuperacaoOperacaoCarrinho {
         (!cancelamento && itens.isEmpty)) {
       _divergencia('Confirmação inválida');
     }
+    if (operacao != null && versaoEdicao == null) {
+      _divergencia('Operação sem versão');
+    }
+    tentativa = operacao == null
+        ? null
+        : OperacaoCarrinhoSE(
+            cancelamento
+                ? 'separacao.carrinho.cancelar'
+                : 'separacao.carrinho.salvar',
+            {
+              'CodEmpresa': etapa.codEmpresa,
+              'CodSepararEstoque': etapa.codOrigem,
+              'CodCarrinhoPercurso': etapa.codCarrinhoPercurso,
+              'CodCarrinho': etapa.codCarrinho,
+              'ItemCarrinhoPercurso': AppHelper.itemSequenceKey(etapa.item),
+              'CodUsuario': usuario,
+              'Operacao': operacao!,
+            },
+          );
     _indexar(itens);
   }
 
@@ -92,6 +116,7 @@ class RecuperacaoOperacaoCarrinho {
     bool exigirConfirmacao = false,
     bool armazenagem = false,
     bool? confirmadoLocal,
+    bool impedida = false,
   }) async {
     Future<List<ExpedicaoCancelamentoModel>> lerAuditoria() =>
         CancelamentoService().selectOrigem(
@@ -118,6 +143,10 @@ class RecuperacaoOperacaoCarrinho {
     if (original == null) _divergencia('Estágio original ausente ou duplicado');
     final aberto = original.situacao == 'SEPARANDO';
     final confirmado = confirmadoLocal ?? exigirConfirmacao;
+    if ((impedida && (operacao == null || confirmado)) ||
+        (operacao != null && !confirmado && !impedida)) {
+      _divergencia('Resolução incompatível com a tentativa');
+    }
     final contexto = PercursoSeparacao(etapa.codEmpresa, etapa.codOrigem);
     final edicao = versaoEdicao == null
         ? null
@@ -135,7 +164,7 @@ class RecuperacaoOperacaoCarrinho {
         !aberto &&
         !confirmado &&
         edicao != null &&
-        original.codUsuarioFinalizacao != usuario &&
+        (impedida || original.codUsuarioFinalizacao != usuario) &&
         !reaberto;
     final conferirCP = cancelamento || remoto || reaberto;
     final auditoria = conferirCP
@@ -166,6 +195,7 @@ class RecuperacaoOperacaoCarrinho {
       registros,
       auditoria,
       remoto: remoto,
+      impedida: impedida,
       reaberto: reaberto,
     );
     if (atual.situacao == 'SEPARANDO') {
@@ -208,6 +238,7 @@ class RecuperacaoOperacaoCarrinho {
         segunda.values.toList(),
         cp,
         remoto: remoto,
+        impedida: impedida,
         reaberto: reaberto,
       );
       if (segunda.length != registros.length ||
@@ -268,6 +299,7 @@ class RecuperacaoOperacaoCarrinho {
     List<ExpedicaoCancelamentoModel> auditoria, {
     bool permitirMovimentoSP = false,
     bool remoto = false,
+    bool impedida = false,
     bool reaberto = false,
   }) {
     final usos = historico.toList();
@@ -301,7 +333,7 @@ class RecuperacaoOperacaoCarrinho {
         !aberto &&
         (!const {'SEPARADO', 'CANCELADA'}.contains(atual.situacao) ||
             (atual.codUsuarioFinalizacao ?? 0) <= 0 ||
-            (remoto && atual.codUsuarioFinalizacao == usuario))) {
+            (remoto && !impedida && atual.codUsuarioFinalizacao == usuario))) {
       _divergencia('Encerramento remoto sem autor ou situação válida');
     }
     if (atual.origem != 'SE' ||

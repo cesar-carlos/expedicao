@@ -1,3 +1,5 @@
+import '../expedicao_separacao_item/operacao_carrinho_se.dart';
+
 import 'package:get/get.dart';
 
 import '../../app/app_error.dart';
@@ -5,7 +7,6 @@ import '../../app/app_helper.dart';
 import '../../app/app_socket_config.dart';
 import '../../model/cancelamento_quebra.dart';
 import '../../model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
-import '../../model/expedicao_situacao_model.dart';
 
 class CancelamentoCarrinhoSeparacaoRepository {
   final AppSocketConfig _socket;
@@ -18,6 +19,7 @@ class CancelamentoCarrinhoSeparacaoRepository {
     required ExpedicaoCarrinhoPercursoEstagioConsultaModel etapa,
     required int usuario,
     required String versaoEdicao,
+    required String operacao,
     required List<CancelamentoQuebra> faltas,
   }) async {
     if (!RegExp(r'^[0-9A-F]{64}$').hasMatch(versaoEdicao)) {
@@ -26,6 +28,8 @@ class CancelamentoCarrinhoSeparacaoRepository {
       );
     }
     final chave = {
+      'Operacao': operacao,
+      'CodUsuario': usuario,
       'CodEmpresa': etapa.codEmpresa,
       'CodSepararEstoque': etapa.codOrigem,
       'CodCarrinho': etapa.codCarrinho,
@@ -55,24 +59,10 @@ class CancelamentoCarrinhoSeparacaoRepository {
     }
 
     try {
-      await _socket.mutateMapped(
-        eventSuffix: 'separacao.carrinho.cancelar',
-        mutation: {
-          ...chave,
-          'CodUsuario': usuario,
-          'VersaoEdicao': versaoEdicao,
-          'Quebras': quebras,
-        },
-        fromJson: (json) {
-          if (json['Situacao'] != ExpedicaoSituacaoModel.cancelada ||
-              chave.entries.any((e) => json[e.key] != e.value)) {
-            throw AppError(
-              'Resposta de cancelamento divergente. Releia o carrinho.',
-            );
-          }
-          return true;
-        },
-      );
+      await OperacaoCarrinhoSE(
+        'separacao.carrinho.cancelar',
+        chave,
+      ).encerrar(_socket, versaoEdicao, quebras);
     } on AppError catch (e) {
       if (e.identifier == 'NOT_FOUND' || e.contractCode == 'NOT_FOUND') {
         throw AppError(

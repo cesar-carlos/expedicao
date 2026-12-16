@@ -147,10 +147,16 @@ void main() {
               'NomeGrupoProduto': 'Grupo',
               'CodLocalArmazenagem': 1,
               'NomeLocaArmazenagem': 'Loja',
-              'Quantidade': falha == 'lote' ? '0.4' : '0.3',
+              'Quantidade': falha.startsWith('exato')
+                  ? '99999999999999.2001'
+                  : falha == 'lote'
+                  ? '0.4'
+                  : '0.3',
               'QuantidadeInterna': '0.3',
               'QuantidadeExterna': '0',
-              'QuantidadeSeparacao': '0.1',
+              'QuantidadeSeparacao': falha.startsWith('exato')
+                  ? '99999999999999.0001'
+                  : '0.1',
               'QuantidadeFaltaEstoque': '0.2',
             },
           ],
@@ -165,7 +171,11 @@ void main() {
                 'Item': tipo == 'FN' ? '00001' : '00002',
                 'CodProduto': 40,
                 'CodUnidadeMedida': falha == 'unidade' ? 'CX' : 'UN',
-                'Quantidade': (tipo == 'FN') == (falha != 'invertidos')
+                'Quantidade': falha.startsWith('exato') && tipo == 'FN'
+                    ? (falha == 'exato'
+                          ? '99999999999999.0001'
+                          : '99999999999999.0002')
+                    : (tipo == 'FN') == (falha != 'invertidos')
                     ? '0.1'
                     : '0.2',
                 'Situacao': falha == 'lote' && tipo == 'FN' ? 'SP' : tipo,
@@ -351,6 +361,22 @@ void main() {
         });
       }
     }
+    test(
+      'Recuperação conserva a quarta casa acima da precisão de double',
+      () async {
+        final consulta = SepararConsultaServices(
+          codEmpresa: 1,
+          codSepararEstoque: 71,
+        );
+        falha = 'exato';
+        await consulta.validarTotaisDocumento(emEdicao: true);
+        falha = 'exatoDivergente';
+        await expectLater(
+          consulta.validarTotaisDocumento(emEdicao: true),
+          throwsA(isA<AppError>()),
+        );
+      },
+    );
     test('Após lote, aceita SP parcial somente na edição e recusa totais divergentes', () async {
       final consulta = SepararConsultaServices(
         codEmpresa: 1,

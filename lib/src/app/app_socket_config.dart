@@ -203,6 +203,15 @@ class AppSocketConfig extends GetxController {
     _socket?.on(event, handler);
   }
 
+  // Somente estas decisões idempotentes podem ser emitidas dentro de refresh().
+  // Elas não executam a ação pendente e não invalidam a própria releitura.
+  static const resolucoesSE = {
+    'separacao.carrinho.separarTudo.resolver',
+    'separacao.carrinho.reconferirTudo.resolver',
+    'separacao.carrinho.salvar.resolver',
+    'separacao.carrinho.cancelar.resolver',
+  };
+
   Future<Map<String, dynamic>> request({
     required String eventSuffix,
     Map<String, dynamic>? payload,
@@ -224,7 +233,10 @@ class AppSocketConfig extends GetxController {
         details: error.toString(),
       );
     }
-    final isMutation = requestPayload.containsKey('Mutation');
+    final resolucao =
+        recovery.isRefreshing && resolucoesSE.contains(eventSuffix);
+    final sessaoInicial = sessionId;
+    final isMutation = requestPayload.containsKey('Mutation') && !resolucao;
     if (isMutation) mutationOperation.checkAccess();
     final connected = await ensureStarted();
     if (isMutation) await recovery.beforeMutation();
@@ -242,6 +254,9 @@ class AppSocketConfig extends GetxController {
           : _connectionError;
     }
 
+    if (resolucao && session != sessaoInicial) {
+      throw AppError('Sessão alterada durante a resolução da pendência.');
+    }
     final responseIn = _uuid.v4();
     final completer = Completer<Map<String, dynamic>>();
     final event = '$session $eventSuffix';

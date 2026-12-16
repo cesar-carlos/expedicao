@@ -140,7 +140,11 @@ class SepararController extends GetxController {
     );
   }
 
-  Future<bool> revisarLote(OperacaoLote lote, bool recebido) async {
+  Future<bool> revisarLote(
+    OperacaoLote lote,
+    bool recebido,
+    bool impedido,
+  ) async {
     final empresa = lote.chave['CodEmpresa'] as int;
     final documento = lote.chave['CodSepararEstoque'] as int;
     final percurso = lote.chave['CodCarrinhoPercurso'] as int;
@@ -175,7 +179,7 @@ class SepararController extends GetxController {
         sessao: Get.find<AppSocketConfig>().sessionId ?? '',
       ).verificarFechamento(doc.situacao);
     }
-    if (recebido) return true;
+    if (recebido || impedido) return true;
     if (Get.context == null || !Get.isRegistered<SepararController>()) {
       return false;
     }
@@ -190,7 +194,7 @@ class SepararController extends GetxController {
           lista: true,
           message: 'Concluiu a revisão do ${lote.acao} no carrinho $carrinho?',
           detail:
-              'A separação $documento está sem recibo para este lote. A operação pode ter sido aplicada. Escolha Sim para encerrar a pendência sem reenviar ou Não para manter o bloqueio e consultar novamente depois.',
+              'A separação $documento está sem recibo para este lote. Escolha Sim para confirmar a operação se já foi gravada ou impedir a gravação tardia se ainda não ocorreu. Escolha Não para manter a pendência.',
         ) ==
         true;
   }

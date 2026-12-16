@@ -192,6 +192,7 @@ class SeparadoCarrinhosController extends GetxController {
             item,
           ).consultarVersao();
           final foto = RecuperacaoOperacaoCarrinho(
+            operacao: const Uuid().v4(),
             versaoEdicao: versao,
             etapa: original.estagio,
             usuario: _processoExecutavel.codUsuario,
@@ -252,6 +253,7 @@ class SeparadoCarrinhosController extends GetxController {
               enviar: () => CancelamentoCarrinhoSeparacaoRepository().cancelar(
                 etapa: item,
                 usuario: preparo.foto.usuario,
+                operacao: preparo.foto.operacao!,
                 versaoEdicao: preparo.foto.versaoEdicao!,
                 faltas: faltas,
               ),
@@ -636,6 +638,7 @@ class SeparadoCarrinhosController extends GetxController {
     await _validarAberto(item, carrinhoPercursoEstagio);
     final socket = Get.find<AppSocketConfig>();
     final foto = RecuperacaoOperacaoCarrinho(
+      operacao: const Uuid().v4(),
       etapa: carrinhoPercursoEstagio,
       usuario: _processoExecutavel.codUsuario,
       cancelamento: false,
@@ -646,6 +649,7 @@ class SeparadoCarrinhosController extends GetxController {
       enviar: () => SalvarCarrinhoRepository(socket).salvar(
         etapa: item,
         usuario: foto.usuario,
+        operacao: foto.operacao!,
         versaoEdicao: versao,
         confirmados: confirmados,
       ),
@@ -980,7 +984,7 @@ class SeparadoCarrinhosController extends GetxController {
         (el) => (
           codProduto: el.codProduto,
           codUnidadeMedida: el.codUnidadeMedida,
-          quantidade: el.quantidade,
+          quantidadeEscala4: el.demandaEscala4,
         ),
       ),
       fisico: ativos
@@ -989,7 +993,7 @@ class SeparadoCarrinhosController extends GetxController {
             (el) => (
               codProduto: el.codProduto,
               codUnidadeMedida: el.codUnidadeMedida,
-              quantidade: el.quantidade,
+              quantidadeEscala4: el.quantidadeEscala4,
             ),
           ),
       faltas: ativos
@@ -998,7 +1002,7 @@ class SeparadoCarrinhosController extends GetxController {
             (el) => (
               codProduto: el.codProduto,
               codUnidadeMedida: el.codUnidadeMedida,
-              quantidade: el.quantidade,
+              quantidadeEscala4: el.quantidadeEscala4,
             ),
           ),
     );

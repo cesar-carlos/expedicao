@@ -525,7 +525,7 @@ void main() {
       atualizarTelas: () async {
         throw AppError('Falha ao carregar a grade');
       },
-      revisar: (lote, recebido) async {
+      revisar: (lote, recebido, impedido) async {
         expect(recebido, isTrue);
         revisoes++;
         return true;
@@ -572,6 +572,8 @@ void main() {
       'confirmado',
       'vazio',
       'tardio',
+      'corrida',
+      'decisaoInvalida',
       'divergente',
       'confirmadoSemRecibo',
     ]) {
@@ -586,6 +588,7 @@ void main() {
         final retomada = _SocketLocal(nova)..initSocket();
         addTearDown(retomada.onClose);
         nova.onconnect('nova', null);
+        var arquivoResolvido = false;
         var autorizar = resposta != 'vazio';
         final registro = PendenciaLoteSeparacao(
           retomada,
@@ -593,9 +596,13 @@ void main() {
           10,
           1,
           diretorio: diretorio,
-          revisar: (lote, recebido) async {
+          revisar: (lote, recebido, impedido) async {
             expect(lote.reconferir, f8);
-            expect(recebido, resposta != 'vazio');
+            expect(
+              recebido,
+              !['vazio', 'corrida', 'decisaoInvalida'].contains(resposta) ||
+                  (resposta == 'corrida' && arquivoResolvido),
+            );
             return autorizar;
           },
         );
@@ -619,6 +626,27 @@ void main() {
         var leituras = 0;
         var modo = resposta;
         nova.respond = (body) {
+          if (body.containsKey('Mutation')) {
+            expect(
+              nova.sent.last['event'],
+              'nova separacao.carrinho.${f8 ? "reconferirTudo" : "separarTudo"}.resolver',
+            );
+            expect(body['Mutation'], [comando]);
+            expect(autorizar, isTrue);
+            arquivoResolvido = true;
+            nova.reply(body, {
+              'Session': 'nova',
+              'Mutation': [
+                {
+                  ...comando,
+                  'Aplicada': modo == 'decisaoInvalida'
+                      ? 'false'
+                      : modo == 'corrida',
+                },
+              ],
+            });
+            return;
+          }
           consultas++;
           expect(
             nova.sent.last['event'],
@@ -632,6 +660,8 @@ void main() {
             'Session': 'nova',
             'Data': [
               if (modo != 'vazio' &&
+                  modo != 'decisaoInvalida' &&
+                  (modo != 'corrida' || arquivoResolvido) &&
                   modo != 'confirmadoSemRecibo' &&
                   !(modo == 'tardio' && consultas == 1))
                 {
@@ -655,6 +685,14 @@ void main() {
           );
           expect(arquivo.temLote, isTrue);
           modo = 'confirmado';
+        }
+        if (modo == 'decisaoInvalida') {
+          await expectLater(
+            retomada.recovery.refresh(),
+            throwsA(isA<AppError>()),
+          );
+          expect(arquivo.temLote, isTrue);
+          modo = 'vazio';
         }
         if (!autorizar) {
           await expectLater(
@@ -681,7 +719,16 @@ void main() {
           ),
         );
         expect(retomada.recovery.blocksMutation, isFalse);
-        expect(nova.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+        expect(
+          nova.sent.where((e) => e.containsKey('Mutation')),
+          hasLength(
+            resposta == 'decisaoInvalida'
+                ? 2
+                : ['vazio', 'corrida'].contains(resposta)
+                ? 1
+                : 0,
+          ),
+        );
       });
     }
 

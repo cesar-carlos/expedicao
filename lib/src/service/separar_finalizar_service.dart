@@ -150,26 +150,49 @@ class SepararFinalizarService {
           usuario: foto.usuario,
           sessao: sessao,
         );
-        await servico._reconciliar(
-          _conferenciaPendente(foto, registro.confirmado),
-          confirmado: registro.confirmado,
-        );
+        await servico._reconciliarPendente(foto, registro, registro.confirmado);
       }),
     );
   }
 
   // Um documento encerrado exige estágio fechado, mas não prova que a
   // tentativa local foi confirmada. Outro operador pode tê-lo encerrado.
-  static ConferirCarrinhoSeparacao _conferenciaPendente(
+  Future<void> _reconciliarPendente(
     RecuperacaoOperacaoCarrinho foto,
+    PendenciaCarrinho registro,
     bool confirmado,
-  ) =>
+  ) async {
+    final socket = Get.find<AppSocketConfig>();
+    final inicio = socket.sessionId;
+    var impedida = false;
+    final tentativa = foto.tentativa;
+    if (!confirmado && tentativa != null) {
+      if (inicio == null || socket.servidor != registro.servidor) {
+        throw AppError('Reconecte ao servidor original da separação.');
+      }
+      confirmado = await tentativa.resolver(socket);
+      if (confirmado) {
+        await registro.marcarConfirmado();
+      } else {
+        impedida = true;
+      }
+    }
+    if (inicio == null ||
+        inicio != socket.sessionId ||
+        socket.servidor != registro.servidor) {
+      throw AppError('Conexão alterada durante a resolução do carrinho.');
+    }
+    await _reconciliar(
       ({required bool exigirConfirmacao, required bool armazenagem}) =>
           foto.conferir(
             exigirConfirmacao: exigirConfirmacao,
             armazenagem: armazenagem,
             confirmadoLocal: confirmado,
-          );
+            impedida: impedida,
+          ),
+      confirmado: confirmado,
+    );
+  }
 
   Future<void> _reconciliar(
     ConferirCarrinhoSeparacao conferir, {
@@ -261,9 +284,10 @@ class SepararFinalizarService {
         }
         await registro.exclusivo(
           () => registro.resolver(
-            (foto) => _reconciliar(
-              _conferenciaPendente(foto, confirmado),
-              confirmado: confirmado,
+            (foto) => _reconciliarPendente(
+              foto,
+              registro,
+              confirmado || registro.confirmado,
             ),
             id: id,
           ),

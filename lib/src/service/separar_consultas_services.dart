@@ -178,10 +178,10 @@ class SepararConsultaServices {
     }
     // A leitura física não aponta para uma linha específica do pedido.
     // Compare físico e falta separadamente por produto e unidade.
-    final saldos = <(int, String, String), int>{};
-    void somar(int produto, String unidade, String tipo, double quantidade) {
+    final saldos = <(int, String, String), BigInt>{};
+    void somar(int produto, String unidade, String tipo, int quantidade) {
       final chave = (produto, unidade, tipo);
-      saldos[chave] = (saldos[chave] ?? 0) + (quantidade * 10000).round();
+      saldos[chave] = (saldos[chave] ?? BigInt.zero) + BigInt.from(quantidade);
     }
 
     for (final linha in pedido) {
@@ -189,30 +189,27 @@ class SepararConsultaServices {
         linha.codProduto,
         linha.codUnidadeMedida,
         'FN',
-        linha.quantidadeSeparacao,
+        linha.fisicoEscala4,
       );
-      somar(
-        linha.codProduto,
-        linha.codUnidadeMedida,
-        'QE',
-        linha.quantidadeFaltaEstoque,
-      );
+      somar(linha.codProduto, linha.codUnidadeMedida, 'QE', linha.faltaEscala4);
     }
     final ativos = await leiturasAtivas();
     for (final item in ativos) {
+      final quantidade = item.quantidadeEscala4;
       if ((!const {'FN', 'QE'}.contains(item.situacao) &&
               !(emEdicao && item.situacao == 'SP')) ||
-          item.quantidade <= 0) {
+          quantidade <= 0) {
         throw AppError('Há leituras pendentes ou inválidas na separação.');
       }
       somar(
         item.codProduto,
         item.codUnidadeMedida,
         item.situacao == 'SP' ? 'FN' : item.situacao,
-        -item.quantidade,
+        -quantidade,
       );
     }
-    if ((!emEdicao && ativos.isEmpty) || saldos.values.any((v) => v != 0)) {
+    if ((!emEdicao && ativos.isEmpty) ||
+        saldos.values.any((v) => v != BigInt.zero)) {
       throw AppError(
         '[50092] As leituras físicas ou as faltas divergem do documento. Atualize a separação.',
       );
@@ -266,7 +263,7 @@ class SepararConsultaServices {
     return (
       codProduto: item.codProduto,
       codUnidadeMedida: item.codUnidadeMedida,
-      quantidade: item.quantidade,
+      quantidadeEscala4: item.quantidadeEscala4,
     );
   }
 
@@ -276,7 +273,7 @@ class SepararConsultaServices {
     return (
       codProduto: item.codProduto,
       codUnidadeMedida: item.codUnidadeMedida,
-      quantidade: item.quantidade,
+      quantidadeEscala4: item.demandaEscala4,
     );
   }
 

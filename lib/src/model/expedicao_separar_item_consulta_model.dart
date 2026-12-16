@@ -37,6 +37,20 @@ class ExpedicaoSepararItemConsultaModel {
   final double quantidadeExterna;
   final double quantidadeSeparacao;
   final double quantidadeFaltaEstoque;
+  final int demandaEscala4;
+  final int fisicoEscala4;
+  final int faltaEscala4;
+
+  static int _exato(String? texto, double valor) {
+    final original = texto ?? valor.toStringAsFixed(4);
+    final exato = FaltaEstoqueQuantidade.paraEscala4Int(original);
+    if (exato == null || double.tryParse(original) != valor) {
+      throw const FormatException(
+        'Quantidade fora da precisão decimal do pedido.',
+      );
+    }
+    return exato;
+  }
 
   ExpedicaoSepararItemConsultaModel({
     required this.codEmpresa,
@@ -73,7 +87,12 @@ class ExpedicaoSepararItemConsultaModel {
     required this.quantidadeExterna,
     required this.quantidadeSeparacao,
     this.quantidadeFaltaEstoque = 0,
-  });
+    String? demandaOriginal,
+    String? fisicoOriginal,
+    String? faltaOriginal,
+  }) : demandaEscala4 = _exato(demandaOriginal, quantidade),
+       fisicoEscala4 = _exato(fisicoOriginal, quantidadeSeparacao),
+       faltaEscala4 = _exato(faltaOriginal, quantidadeFaltaEstoque);
 
   ExpedicaoSepararItemConsultaModel copyWith({
     int? codEmpresa,
@@ -141,6 +160,15 @@ class ExpedicaoSepararItemConsultaModel {
       enderecoDescricao: enderecoDescricao ?? this.enderecoDescricao,
       codLocalArmazenagem: codLocalArmazenagem ?? this.codLocalArmazenagem,
       nomeLocaArmazenagem: nomeLocaArmazenagem ?? this.nomeLocaArmazenagem,
+      demandaOriginal: quantidade == null
+          ? FaltaEstoqueQuantidade.deEscala4Int(demandaEscala4)
+          : null,
+      fisicoOriginal: quantidadeSeparacao == null
+          ? FaltaEstoqueQuantidade.deEscala4Int(fisicoEscala4)
+          : null,
+      faltaOriginal: quantidadeFaltaEstoque == null
+          ? FaltaEstoqueQuantidade.deEscala4Int(faltaEscala4)
+          : null,
       quantidade: quantidade ?? this.quantidade,
       quantidadeInterna: quantidadeInterna ?? this.quantidadeInterna,
       quantidadeExterna: quantidadeExterna ?? this.quantidadeExterna,
@@ -151,7 +179,8 @@ class ExpedicaoSepararItemConsultaModel {
   }
 
   factory ExpedicaoSepararItemConsultaModel.fromJson(
-      Map<String, dynamic> json) {
+    Map<String, dynamic> json,
+  ) {
     try {
       return ExpedicaoSepararItemConsultaModel(
         codEmpresa: json['CodEmpresa'],
@@ -183,11 +212,15 @@ class ExpedicaoSepararItemConsultaModel {
         enderecoDescricao: json['EnderecoDescricao'],
         codLocalArmazenagem: json['CodLocalArmazenagem'],
         nomeLocaArmazenagem: json['NomeLocaArmazenagem'],
+        demandaOriginal: json['Quantidade'],
+        fisicoOriginal: json['QuantidadeSeparacao'],
+        faltaOriginal: json['QuantidadeFaltaEstoque']?.toString(),
         quantidade: AppHelper.stringToDouble(json['Quantidade']),
         quantidadeInterna: AppHelper.stringToDouble(json['QuantidadeInterna']),
         quantidadeExterna: AppHelper.stringToDouble(json['QuantidadeExterna']),
-        quantidadeSeparacao:
-            AppHelper.stringToDouble(json['QuantidadeSeparacao']),
+        quantidadeSeparacao: AppHelper.stringToDouble(
+          json['QuantidadeSeparacao'],
+        ),
         quantidadeFaltaEstoque: AppHelper.stringToDouble(
           json['QuantidadeFaltaEstoque']?.toString(),
         ),
@@ -228,24 +261,26 @@ class ExpedicaoSepararItemConsultaModel {
       'EnderecoDescricao': enderecoDescricao,
       'CodLocalArmazenagem': codLocalArmazenagem,
       'NomeLocaArmazenagem': nomeLocaArmazenagem,
-      'Quantidade': quantidade.toStringAsFixed(4),
+      'Quantidade': FaltaEstoqueQuantidade.deEscala4Int(demandaEscala4),
       'QuantidadeInterna': quantidadeInterna.toStringAsFixed(4),
       'QuantidadeExterna': quantidadeExterna.toStringAsFixed(4),
-      'QuantidadeSeparacao': quantidadeSeparacao.toStringAsFixed(4),
-      'QuantidadeFaltaEstoque': quantidadeFaltaEstoque.toStringAsFixed(4),
+      'QuantidadeSeparacao': FaltaEstoqueQuantidade.deEscala4Int(fisicoEscala4),
+      'QuantidadeFaltaEstoque': FaltaEstoqueQuantidade.deEscala4Int(
+        faltaEscala4,
+      ),
     };
   }
 
   /// Físico + falta válida. `QuantidadeSeparacao` não inclui `QE` (regra 31).
-  double get quantidadeTratada =>
-      quantidadeSeparacao + quantidadeFaltaEstoque;
+  double get quantidadeTratada => quantidadeSeparacao + quantidadeFaltaEstoque;
 
   /// Já existe ocorrência nesta linha pedida (`QuantidadeFaltaEstoque > 0`).
-  bool comportaScan(double quantidadeScan) => FaltaEstoqueQuantidade.cabeNaLinhaNumeros(
-    demanda: quantidade,
-    fisico: quantidadeSeparacao + quantidadeScan,
-    falta: quantidadeFaltaEstoque,
-  );
+  bool comportaScan(double quantidadeScan) {
+    final adicional = FaltaEstoqueQuantidade.paraEscala4Int(
+      quantidadeScan.toStringAsFixed(4),
+    );
+    return adicional != null && adicional <= _saldoEscala4;
+  }
 
   bool get temFaltaRegistrada => quantidadeFaltaEstoque > 0;
 
@@ -253,10 +288,7 @@ class ExpedicaoSepararItemConsultaModel {
   bool get isCompleto => _saldoEscala4 == 0;
 
   // O contrato representa cada parcela em decimal com quatro casas.
-  int get _saldoEscala4 =>
-      (quantidade * 10000).round() -
-      (quantidadeSeparacao * 10000).round() -
-      (quantidadeFaltaEstoque * 10000).round();
+  int get _saldoEscala4 => demandaEscala4 - fisicoEscala4 - faltaEscala4;
 
   /// Físico + falta ultrapassam a demanda.
   bool get excedido => _saldoEscala4 < 0;

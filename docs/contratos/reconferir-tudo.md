@@ -2,6 +2,8 @@
 
 ## F8 por setor com V000028
 
+A recuperação desta revisão exige também a [V000029](./separar-conferir-tudo.md#resolução-de-uma-tentativa-na-v000029).
+
 O F8 remove as leituras físicas `SP` permitidas no estágio aberto selecionado. O estágio continua aberto para novas bipagens ou [F7](./separar-conferir-tudo.md). Preserva `QE`, `CA`, leituras de outros setores positivos e demais estágios. O total do documento continua incluindo o físico dos demais carrinhos.
 
 1. O desktop bloqueia duplo clique e captura a grade visível. Consulta `separacao.carrinho.edicao` pelas mesmas cinco chaves do F7 antes de ler todas as páginas de itens, leituras e estágios.

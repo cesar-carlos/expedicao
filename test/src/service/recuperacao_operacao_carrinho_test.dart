@@ -383,16 +383,23 @@ void main() {
       }
     }
 
-    for (final fim in ['SEPARADO', 'CANCELADA', 'SEPARANDO']) {
+    for (final (fim, mesmoUsuario) in [
+      for (final estado in ['SEPARADO', 'CANCELADA', 'SEPARANDO'])
+        for (final mesmo in [false, true]) (estado, mesmo),
+    ]) {
       test(
-        'F8 e F7 seguidos de $fim em outro coletor exigem prova estável',
+        'F8 e F7 seguidos de $fim em outro coletor exigem prova estável, mesmo usuário=$mesmoUsuario',
         () async {
           final socket = MemorySocket();
           Get.put<AppSocketConfig>(_SocketLocal(socket)..initSocket());
           socket.onconnect('retomada', null);
           final cancelou = fim == 'CANCELADA';
           final reabriu = fim == 'SEPARANDO';
+          final autor = mesmoUsuario ? 9 : 10;
           final pendente = RecuperacaoOperacaoCarrinho(
+            operacao: mesmoUsuario
+                ? 'aa13f804-c2d3-48dd-9b39-732d059ef270'
+                : null,
             etapa: etapa,
             usuario: 9,
             versaoEdicao: 'A' * 64,
@@ -402,11 +409,11 @@ void main() {
           final registro = abrir();
           await registro.exclusivo(() async {
             await registro.guardar(pendente);
-            if (reabriu) await registro.marcarConfirmado();
+            if (reabriu && !mesmoUsuario) await registro.marcarConfirmado();
           });
           final atual = reabriu
               ? etapa
-              : salvo.copyWith(situacao: fim, codUsuarioFinalizacao: 10);
+              : salvo.copyWith(situacao: fim, codUsuarioFinalizacao: autor);
           final novo = scan.copyWith(
             item: '00005',
             situacao: reabriu
@@ -416,12 +423,30 @@ void main() {
                 : 'FN',
             codSeparador: 10,
           );
-          var modo = 'invalido';
+          var modo = mesmoUsuario ? 'uuidErrado' : 'invalido';
+          var decisoes = 0;
           var leituras = 0;
           socket.respond = (body) {
             final evento = (socket.sent.last['event'] as String)
                 .split(' ')
                 .last;
+            if (evento.endsWith('.resolver')) {
+              decisoes++;
+              expect(evento, '${pendente.tentativa!.canal}.resolver');
+              expect(body['Mutation'], [pendente.tentativa!.chave]);
+              socket.reply(body, {
+                'Session': 'retomada',
+                'Mutation': [
+                  {
+                    ...pendente.tentativa!.chave,
+                    'Aplicada': reabriu,
+                    if (modo == 'uuidErrado')
+                      'Operacao': '02e0fb08-69b7-4886-a08a-4ff5f52edac3',
+                  },
+                ],
+              });
+              return;
+            }
             final where = {
               for (final e in body['Where'] ?? []) e['key']: e['value'],
             };
@@ -458,7 +483,7 @@ void main() {
                 if (cancelou)
                   cp
                       .copyWith(
-                        codUsuarioCancelamento: modo == 'invalido' ? 9 : 10,
+                        codUsuarioCancelamento: modo == 'invalido' ? 12 : autor,
                       )
                       .toJson(),
               ],
@@ -490,13 +515,25 @@ void main() {
             };
             socket.reply(body, {'Session': body['Session'], 'Data': dados});
           };
-          Future<void> reler() => SepararFinalizarService.restaurar(abrir());
+          final recovery = Get.find<AppSocketConfig>().recovery;
+          recovery.register('grade', () async {});
+          recovery.requireCheck(
+            () => SepararFinalizarService.restaurar(abrir()),
+          );
+          final reler = recovery.refresh;
+          if (mesmoUsuario) {
+            await expectLater(reler(), erro);
+            expect(registro.confirmado, isFalse);
+            expect(registro.existe, isTrue);
+            expect(socket.sent, hasLength(1));
+            modo = 'invalido';
+          }
           await expectLater(reler(), erro);
           modo = 'estado';
           await expectLater(reler(), erro);
           if (!reabriu) {
             modo = 'instavel';
-            await expectLater(pendente.conferir(), erro);
+            await expectLater(pendente.conferir(impedida: mesmoUsuario), erro);
             modo = 'ok';
             await expectLater(pendente.conferir(exigirConfirmacao: true), erro);
           }
@@ -504,7 +541,15 @@ void main() {
           modo = 'ok';
           await reler();
           expect(registro.existe, isFalse);
-          expect(socket.sent.where((m) => m.containsKey('Mutation')), isEmpty);
+          expect(
+            socket.sent.where((m) => m.containsKey('Mutation')),
+            hasLength(decisoes),
+          );
+          if (mesmoUsuario) {
+            expect(decisoes, reabriu ? 2 : greaterThan(1));
+          } else {
+            expect(decisoes, 0);
+          }
         },
       );
     }
@@ -663,14 +708,13 @@ void main() {
       },
     );
 
-    for (final (cancelar, reusar) in [
-      (true, true),
-      (true, false),
-      (false, true),
-      (false, false),
+    for (final (cancelar, reusar, versionada) in [
+      for (final cancelar in [true, false])
+        for (final reusar in [true, false])
+          for (final comUuid in [true, false]) (cancelar, reusar, comUuid),
     ]) {
       test(
-        'queda e reinício, reuso=$reusar, recibo ausente, cadastro divergente e recuperação sem reenvio, cancelar=$cancelar',
+        'queda e reinício, com UUID=$versionada, reuso=$reusar, recibo ausente, cadastro divergente e recuperação sem reenvio, cancelar=$cancelar',
         () async {
           final socket = MemorySocket();
           final primeiro = Get.put<AppSocketConfig>(
@@ -689,7 +733,16 @@ void main() {
           };
           await expectLater(
             servico.acompanharFoto(
-              foto: foto(cancelar),
+              foto: !versionada
+                  ? foto(cancelar)
+                  : RecuperacaoOperacaoCarrinho(
+                      usuario: 9,
+                      etapa: etapa,
+                      operacao: 'aa13f804-c2d3-48dd-9b39-732d059ef270',
+                      versaoEdicao: 'A' * 64,
+                      cancelamento: cancelar,
+                      confirmados: [scan, qe],
+                    ),
               pendencia: abrir(),
               enviar: () async {
                 await primeiro.mutateMapped(
@@ -722,10 +775,37 @@ void main() {
           );
           novo.respond = (body) {
             final evento = (novo.sent.last['event'] as String).split(' ').last;
+            if (evento.endsWith('.resolver')) {
+              expect(
+                evento,
+                'separacao.carrinho.${cancelar ? "cancelar" : "salvar"}.resolver',
+              );
+              expect(body['Mutation'], [
+                {
+                  'CodEmpresa': 1,
+                  'CodSepararEstoque': 71,
+                  'CodCarrinho': 4,
+                  'CodCarrinhoPercurso': 31,
+                  'ItemCarrinhoPercurso': '00001',
+                  'Operacao': 'aa13f804-c2d3-48dd-9b39-732d059ef270',
+                  'CodUsuario': 9,
+                },
+              ]);
+              novo.reply(body, {
+                'Session': 'segunda',
+                'Mutation': [
+                  {...body['Mutation'].single as Map, 'Aplicada': true},
+                ],
+              });
+              return;
+            }
             final filtros = {
               for (final f in body['Where'] as List) f['key']: f['value'],
             };
             final dados = switch (evento) {
+              'separacao.carrinho.edicao' => [
+                {...filtros, 'Reaberto': false},
+              ],
               'separar.select' => [
                 {...doc.toJson(), 'Situacao': 'SEPARADO PARCIAL'},
               ],
@@ -824,7 +904,10 @@ void main() {
           expect(abrir().existe, isFalse);
           await expectLater(recovery.beforeMutation(), erro);
           await recovery.beforeMutation();
-          expect(novo.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+          expect(
+            novo.sent.where((e) => e.containsKey('Mutation')),
+            hasLength(versionada ? 1 : 0),
+          );
         },
       );
     }

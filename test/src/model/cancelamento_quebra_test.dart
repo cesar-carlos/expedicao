@@ -97,7 +97,11 @@ class _Socket extends AppSocketConfig {
   }
 }
 
+const _uuid = 'aa13f804-c2d3-48dd-9b39-732d059ef270';
+
 class _SocketCarrinho extends AppSocketConfig {
+  @override
+  String get sessionId => 'teste';
   final comandos = <Map<String, dynamic>>[];
   Object? erro;
   final resposta = <String, dynamic>{
@@ -106,6 +110,8 @@ class _SocketCarrinho extends AppSocketConfig {
     'CodCarrinho': 9,
     'CodCarrinhoPercurso': 20,
     'ItemCarrinhoPercurso': '00002',
+    'Operacao': _uuid,
+    'CodUsuario': 8,
     'Situacao': 'CANCELADA',
   };
 
@@ -116,9 +122,10 @@ class _SocketCarrinho extends AppSocketConfig {
     Duration timeout = const Duration(seconds: 30),
   }) async {
     expect(eventSuffix, 'separacao.carrinho.cancelar');
-    comandos.add(payload!['Mutation'] as Map<String, dynamic>);
+    comandos.add((payload!['Mutation'] as List).single as Map<String, dynamic>);
     if (erro != null) throw erro!;
     return {
+      'Session': sessionId,
       'Mutation': [resposta],
     };
   }
@@ -277,6 +284,7 @@ void main() {
     Future<void> cancelar(List<CancelamentoQuebra> faltas) => repo.cancelar(
       etapa: etapa,
       usuario: 8,
+      operacao: _uuid,
       versaoEdicao: 'A' * 64,
       faltas: faltas,
     );
@@ -290,6 +298,7 @@ void main() {
         'CodCarrinhoPercurso': 20,
         'ItemCarrinhoPercurso': '00002',
         'CodUsuario': 8,
+        'Operacao': _uuid,
         'VersaoEdicao': 'A' * 64,
         'Quebras': [
           {
@@ -328,6 +337,8 @@ void main() {
       });
     }
     for (final campo in {
+      'Operacao': 'bad',
+      'CodUsuario': 9,
       'ItemCarrinhoPercurso': '00003',
       'CodCarrinho': 7,
       'CodEmpresa': 9,

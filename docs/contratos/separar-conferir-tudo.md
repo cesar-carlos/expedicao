@@ -14,11 +14,11 @@ O pedido exige uma única linha por produto, mesmo que a unidade se repita. O sa
 
 O recibo devolve somente a chave com o UUID e `ItensAdicionados`. Conferir sessão, identidade e contagem. Reler os novos SP do estágio e conferir operador, sessão, produto, unidade e quantidade. Atualizar as grades do documento e do carrinho. O aviso `separacao.carrinho.separarTudo.listen` solicita releitura nas demais sessões sem depender de `Situacao` ou de eventos individuais.
 
-Em conflito, erro ou perda da resposta, consultar o estado persistido e exigir revisão. Nunca repetir automaticamente nem dividir em inserts. O bip individual continua usando `separacao.item.insert` com um SP. F12 e cancelamento usam exclusivamente os comandos integrais do carrinho. Publicar o servidor compatível com V000028 antes do desktop. O [F8](./reconferir-tudo.md) usa a mesma consulta de edição e o mesmo setor.
+Em conflito, erro ou perda da resposta, consultar o estado persistido e exigir revisão. Nunca repetir automaticamente nem dividir em inserts. O bip individual continua usando `separacao.item.insert` com um SP. F12 e cancelamento usam exclusivamente os comandos integrais do carrinho. Publicar o servidor compatível com V000029 antes do desktop. O [F8](./reconferir-tudo.md) usa a mesma consulta de edição e o mesmo setor.
 
 ## Recuperação do F7 e do F8
 
-Atualize primeiro o servidor com os dois canais de consulta de recibo e o limite de **8 MiB** por mensagem. Esta atualização usa as tabelas existentes da V000028. Antes de enviar, o desktop calcula os bytes UTF-8 da mensagem completa, incluindo o JSON serializado como texto e o enquadramento Socket.IO. Aplicam-se os dois limites de 8.388.608 bytes e 99.999 itens. Quando qualquer limite é ultrapassado, o aplicativo recusa o lote inteiro antes do envio. Não fracionar a transação.
+Atualize primeiro o servidor com os dois canais de consulta de recibo e o limite de **8 MiB** por mensagem. A V000029 acrescenta a decisão definitiva para tentativas sem recibo e preserva os recibos de lote da V000028. Antes de enviar, o desktop calcula os bytes UTF-8 da mensagem completa, incluindo o JSON serializado como texto e o enquadramento Socket.IO. Aplicam-se os dois limites de 8.388.608 bytes e 99.999 itens. Quando qualquer limite é ultrapassado, o aplicativo recusa o lote inteiro antes do envio. Não fracionar a transação.
 
 A [pendência de lote](../../lib/src/service/pendencia_lote_separacao.dart) usa o mesmo diretório e trava do salvamento e do cancelamento. Antes da emissão, grava servidor, ação, contagem e sete chaves, sem sessão ou itens. Uma resposta válida marca o arquivo como confirmado até a conclusão da releitura. Recusa definitiva libera o registro. Em queda, recibo inválido ou reinício, a recuperação usa a sessão atual e um novo `ResponseIn`.
 
@@ -29,10 +29,30 @@ A [pendência de lote](../../lib/src/service/pendencia_lote_separacao.dart) usa 
 
 Enviar `Where` com sete pares `key` e `value` para `CodEmpresa`, `CodSepararEstoque`, `CodCarrinhoPercurso`, `CodCarrinho`, `ItemCarrinhoPercurso`, `CodUsuario` e `Operacao`. Conferir o UUID v4 sem distinguir maiúsculas e minúsculas. Um único recibo em `Data` deve corresponder às chaves e à contagem original. Um F8 posterior preserva o recibo do F7. A consulta não emite avisos.
 
-A primeira consulta força nova leitura das grades. A segunda confirma o resultado na mesma sessão. Conferir estágio exato, percurso, documento, leituras físicas e faltas separadamente. Um documento encerrado exige o recibo do fechamento. Divergência, erro ou ausência de recibo previamente confirmado mantêm o bloqueio. `Data=[]` antes de qualquer confirmação pode indicar uma gravação em curso. Se a ausência persistir, manter a pendência até revisão explícita do operador e consultar novamente o UUID antes de liberar. Um recibo tardio exige outra atualização. Nenhum desses caminhos reenvia o lote.
+A primeira consulta força nova leitura das grades. A segunda confirma o resultado na mesma sessão. Conferir estágio exato, percurso, documento, leituras físicas e faltas separadamente. Um documento encerrado exige o recibo do fechamento. Divergência, erro ou ausência de recibo previamente confirmado mantêm o bloqueio. `Data=[]` antes de qualquer confirmação pode indicar uma gravação em curso. Se a ausência persistir, manter a pendência até a revisão explícita do operador. **Não** mantém o bloqueio. **Sim** solicita a resolução descrita abaixo e força outra leitura das grades e do recibo. Nenhum desses caminhos reenvia o lote.
 
 <details>
 <summary>Histórico de novembro de 2026, anterior ao F7 transacional</summary>
+
+## Resolução de uma tentativa na V000029
+
+O [repositório de operações](../../lib/src/repository/expedicao_separacao_item/operacao_carrinho_se.dart) usa `separacao.carrinho.<ação>.resolver`. As ações aceitas são `separarTudo`, `reconferirTudo`, `salvar` e `cancelar`. A decisão altera o estado do UUID no servidor. Use somente para uma tentativa pendente. A consulta de recibo continua disponível para verificar um lote sem impedir sua execução.
+
+Envie `Session` da conexão atual, novo `ResponseIn` e `Mutation` com uma única chave, sem itens, versões nem quantidades.
+
+```json
+[{"CodEmpresa":1,"CodSepararEstoque":2,"CodCarrinhoPercurso":9,"CodCarrinho":8,"ItemCarrinhoPercurso":"00001","CodUsuario":3,"Operacao":"aa13f804-c2d3-48dd-9b39-732d059ef270"}]
+```
+
+O servidor decide sob a mesma trava do comando. Devolve uma única linha em `Mutation` com os sete campos e `Aplicada` booleana, sem emitir `.listen`.
+
+| Resultado | Ação do desktop |
+|---|---|
+| `true` | A gravação venceu a disputa. Exigir o recibo do lote com a contagem esperada. Para salvar ou cancelar, marcar como confirmado e conferir o encerramento. |
+| `false` | O servidor bloqueou o UUID. Qualquer execução posterior com ele recebe `[50091]`. Conferir as grades novamente. O lote deve continuar sem recibo. |
+| Falha, conflito ou resposta incompatível | Manter a pendência. Uma nova recuperação pode repetir a decisão com a mesma chave. Nunca repetir o comando original. |
+
+Na validação dos totais, o desktop preserva as quatro casas da demanda, do físico e da falta recebidos como texto. As somas por produto e unidade usam inteiros em escala de dez milésimos. Um desvio de `0,0001` bloqueia a liberação mesmo no limite de `decimal(18,4)`.
 
 ## Histórico da revisão de 13/11/2026
 

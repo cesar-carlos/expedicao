@@ -2,7 +2,7 @@
 
 ## Preparar o ambiente
 
-Use um ambiente de homologação com servidor e coletores atualizados, V000028 aplicada e compatibilidade SQL 130 ou superior. Confirme os canais de [edição e processamento dos lotes](./contratos/consultas.md#expedição--separar). Identifique a empresa e a base atendida antes de testar gravações.
+Use um ambiente de homologação com servidor e coletores atualizados, V000029 aplicada e compatibilidade SQL 130 ou superior. Confirme os canais de [edição e processamento dos lotes](./contratos/consultas.md#expedição--separar). Identifique a empresa e a base atendida antes de testar gravações.
 
 Para o [F12 do carrinho](./contratos/salvamento-carrinho.md), dispute o salvamento com outra sessão, cancelamento e alteração de quantidade. Simule perda de resposta após a gravação e falha na transação em ambiente isolado. Confira as quantidades físicas e a preservação das faltas nas duas sessões.
 
@@ -74,6 +74,9 @@ Abra a mesma separação no Windows e no móvel. Use o [exemplo com dois carrinh
 | Queda após o envio ou falha durante o lote | Em caso de queda, conferir a gravação após reconectar. Em caso de falha na transação, nenhuma parte do lote persiste. Em ambos os casos, o cliente não reenvia a mutação. |
 | Reinício após commit sem resposta | Entre com o mesmo operador e abra a mesma separação. O recibo deve ser consultado com a nova sessão. Confira também o F7 após um F8 posterior. |
 | Consulta vazia, tardia ou divergente | Sem confirmação anterior, escolha Não para manter o bloqueio. Confira o recibo tardio na releitura. Recibo incompatível ou ausência após confirmação mantêm o bloqueio. |
+| Revisão sem recibo | Escolha Sim. Se a resolução devolver `false`, tente o mesmo UUID no simulador e confirme a recusa `[50091]`. Se devolver `true`, confira o recibo e a contagem. Interrompa a conexão durante a resolução e confirme que a pendência permanece. |
+| Duas sessões com o mesmo usuário | Perca a resposta de salvar ou cancelar. Encerre na outra sessão após F8 e F7. Verifique os UUIDs distintos, o estágio, a auditoria CP e a ausência de reenvio após reiniciar. |
+| Precisão do saldo | Use demanda `99999999999999.0002`, físico `99999999999999.0001` e falta `0.0001`. Confirme a conclusão e simule uma diferença de `0.0001` nas leituras. A divergência deve impedir a liberação. |
 | Outro operador executa F8, F7 e encerra o carrinho durante uma pendência | O histórico, o cadastro, os itens e a auditoria CP devem estar estáveis. O encerramento mantém o autor real. |
 | F6 após salvamento pendente | Somente a prova da versão salva e a validação do ciclo atual liberam uma confirmação antiga. |
 | Mensagem grande | Em ambiente isolado, testar 15 mil itens dentro do limite e uma mensagem acima de 8 MiB. A segunda deve ser recusada no desktop sem envio, fracionamento ou desconexão. |
@@ -123,7 +126,7 @@ Registre a revisão do servidor e do desktop. Os testes de serviço estão em [p
 
 ## Teste com os dois coletores
 
-Para validar faltas e cancelamento em duas telas, use uma base de teste com V000028 verificada e registro de falta habilitado. Abra o mesmo documento em duas sessões, uma no Windows e outra no `exp` com as correções de cancelamento e a falta habilitada em debug ou por `--dart-define=FALTA_ESTOQUE_TESTE=true`. Registre as versões dos dois aplicativos. Use o autor da falta para os testes de alteração.
+Para validar faltas e cancelamento em duas telas, use uma base de teste com V000029 verificada e registro de falta habilitado. Abra o mesmo documento em duas sessões, uma no Windows e outra no `exp` com as correções de cancelamento e a falta habilitada em debug ou por `--dart-define=FALTA_ESTOQUE_TESTE=true`. Registre as versões dos dois aplicativos. Use o autor da falta para os testes de alteração.
 
 1. Registre uma falta de 2 unidades em uma linha com saldo suficiente. No outro coletor, releia a linha e altere o total para 3. Confira uma única ocorrência de 3 e o físico inalterado.
 2. Abra a confirmação de cancelamento no Windows. Altere a falta no móvel e confirme a operação antiga. Espere a recusa por conflito, releia a linha e verifique que o carrinho continua aberto com o novo total.

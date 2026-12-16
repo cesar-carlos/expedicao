@@ -1,3 +1,4 @@
+import '../expedicao_separacao_item/operacao_carrinho_se.dart';
 import '../../app/app_error.dart';
 import '../../app/app_helper.dart';
 import '../../app/app_socket_config.dart';
@@ -23,6 +24,7 @@ class SalvarCarrinhoRepository {
     required ExpedicaoCarrinhoPercursoEstagioConsultaModel etapa,
     required int usuario,
     required String versaoEdicao,
+    required String operacao,
     required List<ExpedicaSeparacaoItemConsultaModel> confirmados,
   }) async {
     if (etapa.origem != 'SE' ||
@@ -44,6 +46,8 @@ class SalvarCarrinhoRepository {
       );
     }
     final chave = {
+      'Operacao': operacao,
+      'CodUsuario': usuario,
       'CodEmpresa': etapa.codEmpresa,
       'CodSepararEstoque': etapa.codOrigem,
       'CodCarrinho': etapa.codCarrinho,
@@ -86,26 +90,10 @@ class SalvarCarrinhoRepository {
     if (itens.isEmpty) throw AppError('Não há itens ativos para salvar.');
     // Enviar a fotografia confirmada em uma única transação, sem reenvio.
     try {
-      await socket.mutateMapped<bool>(
-        eventSuffix: 'separacao.carrinho.salvar',
-        mutation: [
-          {
-            ...chave,
-            'CodUsuario': usuario,
-            'VersaoEdicao': versaoEdicao,
-            'Itens': itens,
-          },
-        ],
-        fromJson: (json) {
-          if (json['Situacao'] != 'SEPARADO' ||
-              chave.entries.any((e) => json[e.key] != e.value)) {
-            throw AppError(
-              '[50092] Resposta de salvamento divergente. Confira o estágio original antes de prosseguir.',
-            );
-          }
-          return true;
-        },
-      );
+      await OperacaoCarrinhoSE(
+        'separacao.carrinho.salvar',
+        chave,
+      ).encerrar(socket, versaoEdicao, itens);
     } on AppError catch (e) {
       if (e.identifier == 'NOT_FOUND' || e.contractCode == 'NOT_FOUND') {
         throw AppError(

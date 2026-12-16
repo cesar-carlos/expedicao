@@ -42,7 +42,7 @@ O móvel acompanha as mudanças do desktop. Ao receber o aviso, atualiza o saldo
 | O mesmo produto aparece em mais de uma linha do pedido | Os dois lotes são bloqueados, mesmo com unidades iguais. Confira a composição do pedido antes de continuar. |
 | A grade mudou ou apareceu `[50092]` | Aguarde a releitura e confira o estágio e os itens. Uma confirmação antiga perde a validade. |
 | A conexão caiu durante a confirmação | Reconecte e confira os totais antes de decidir sobre outra ação. A operação pode ter sido concluída. O aplicativo consulta o recibo mesmo após reiniciar e não reenvia o lote. |
-| A revisão informa que o lote continua sem recibo | Confira o carrinho, as quantidades e as faltas. Escolha **Não** para manter a pendência e consultar depois. **Sim** encerra a revisão após uma última consulta, sem repetir o comando. A ausência do recibo não garante que a gravação falhou. |
+| A revisão informa que o lote continua sem recibo | Confira o carrinho, as quantidades e as faltas. Escolha **Não** para manter a pendência e consultar depois. **Sim** pede ao servidor que confirme o lote se já foi aplicado ou impeça sua execução tardia. Aguarde a releitura das grades. Se a conexão cair novamente, a pendência permanece. |
 | A mensagem excede 8 MiB | Nenhum item foi enviado. Solicite a revisão do documento ao responsável. |
 
 O F7 e o F8 desta página se aplicam à **separação**. Para concluir o carrinho, use **F12 dentro do carrinho** ou **F10 na grade de carrinhos**. O F12 da tela principal [finaliza o documento](../contratos/finalizacao-separacao.md).
@@ -50,5 +50,5 @@ O F7 e o F8 desta página se aplicam à **separação**. Para concluir o carrinh
 ## Referências técnicas
 
 - [Regra de setor](../contratos/setor-estoque.md), [contrato do F7](../contratos/separar-conferir-tudo.md) e [contrato do F8](../contratos/reconferir-tudo.md).
-- [Roteiro de homologação com V000028](../validacao-windows.md#f7-e-f8-por-setor).
+- [Roteiro de homologação com V000029](../validacao-windows.md#f7-e-f8-por-setor).
 - [Recuperação de salvamento ou cancelamento após alterações remotas](../contratos/finalizacao-separacao.md#pendência-durante-f7-ou-f8-de-outra-sessão).

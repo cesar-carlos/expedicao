@@ -6,7 +6,11 @@ import '../app/app_socket_config.dart';
 import '../repository/expedicao_separacao_item/edicao_carrinho_separacao_repository.dart';
 import 'pendencia_carrinho.dart';
 
-typedef RevisaoLote = Future<bool> Function(OperacaoLote lote, bool recebido);
+typedef RevisaoLote = Future<bool> Function(
+  OperacaoLote lote,
+  bool recebido,
+  bool impedido,
+);
 
 class PendenciaLoteSeparacao {
   final RevisaoLote? revisar;
@@ -90,6 +94,7 @@ class PendenciaLoteSeparacao {
   Future<void> Function() _verificacao(Object? id) {
     String? sessaoAnterior;
     bool? resultado;
+    bool impedido = false;
     return () => arquivo.exclusivo(() async {
       if (!arquivo.temLote) return;
       final confirmado = arquivo.loteConfirmado.existsSync();
@@ -112,6 +117,9 @@ class PendenciaLoteSeparacao {
       final revisao = socket.recovery.revision;
       final sessao = socket.sessionId;
       final encontrado = await lote.consultar(socket);
+      if (impedido && encontrado) {
+        throw AppError('[50092] Lote impedido com recibo. Confira o servidor.');
+      }
       if (!encontrado && (confirmado || resultado == true)) {
         throw AppError(
           '[50092] Recibo de lote confirmado ausente no servidor.',
@@ -126,7 +134,7 @@ class PendenciaLoteSeparacao {
         socket.recovery.invalidate();
         return;
       }
-      if (await revisar?.call(lote, encontrado) != true) {
+      if (await revisar?.call(lote, encontrado, impedido) != true) {
         throw AppError(
           'O lote continua pendente. Confira o carrinho antes de continuar.',
         );
@@ -135,21 +143,25 @@ class PendenciaLoteSeparacao {
       if (servidor != socket.servidor || sessao != socket.sessionId) {
         throw AppError('A conexão mudou durante a revisão do lote.');
       }
-      if (!encontrado && await lote.consultar(socket)) {
-        await file.rename(arquivo.loteConfirmado.path);
-        resultado = true;
+      if (revisao != socket.recovery.revision) return;
+      if (!encontrado && !impedido) {
+        final aplicada = await lote.tentativa.resolver(socket);
+        if (aplicada) {
+          // A gravação venceu a corrida. Exigir agora o recibo com a contagem.
+          await file.rename(arquivo.loteConfirmado.path);
+          resultado = true;
+        } else {
+          impedido = true;
+        }
+        // Recarregar as grades depois da decisão, inclusive se o UUID foi bloqueado.
         socket.recovery.invalidate();
         return;
       }
-      if (servidor != socket.servidor || sessao != socket.sessionId) {
-        throw AppError('A conexão mudou durante a consulta do lote.');
-      }
-      if (revisao != socket.recovery.revision) return;
       await file.delete();
       socket.recovery.registrarResultadoLote(
         encontrado
             ? '${lote.acao} confirmado pelo servidor para o carrinho ${lote.chave["CodCarrinho"]} (${lote.total} leituras).'
-            : '${lote.acao} sem recibo até a última consulta. Isso não prova que a operação falhou. Não houve reenvio.',
+            : '${lote.acao} sem recibo. O servidor impediu a aplicação desta tentativa. Não houve reenvio.',
       );
     });
   }
