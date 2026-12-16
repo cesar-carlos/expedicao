@@ -2,6 +2,10 @@
 
 ## Fechar modal
 
+Cada abertura de `ConfirmationDialogView` cria um controlador local com foco e `DialogCloseGuard` próprios. O Flutter pode abrir a próxima confirmação antes de terminar a animação de saída da anterior. Compartilhar o controlador nesse intervalo deixa a segunda pergunta com a trava de fechamento já acionada. O descarte da rota libera apenas os recursos dela.
+
+No F12 da conferência, a segunda pergunta decide se o aplicativo deve fechar. O clique em **Não**, a tecla **0** e **Esc** mantêm o formulário aberto e restauram a permissão anterior de fechamento da janela. Nenhuma resposta a essa pergunta repete a finalização. Consulte o [teste com resposta imediata](../../test/src/pages/common/confirmacoes_seguidas_test.dart).
+
 `Get.back()` **não** fecha `showDialog` neste app quando:
 
 - há snackbar aberto (o GetX fecha só o snackbar);

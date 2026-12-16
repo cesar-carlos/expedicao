@@ -168,7 +168,9 @@ class SepararConsultaServices {
         .toList();
   }
 
-  Future<void> validarTotaisDocumento({bool emEdicao = false}) async {
+  Future<List<ExpedicaSeparacaoItemConsultaModel>> validarTotaisDocumento({
+    bool emEdicao = false,
+  }) async {
     final pedido = await itensSaparar();
     if (pedido.isEmpty ||
         pedido.any((e) => emEdicao ? e.excedido : !e.isCompleto)) {
@@ -214,6 +216,7 @@ class SepararConsultaServices {
         '[50092] As leituras físicas ou as faltas divergem do documento. Atualize a separação.',
       );
     }
+    return ativos;
   }
 
   Future<bool> cartIsValid(

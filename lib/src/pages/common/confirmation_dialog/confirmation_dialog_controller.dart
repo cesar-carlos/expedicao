@@ -6,6 +6,9 @@ import 'package:app_expedicao/src/app/app_dialog_close.dart';
 import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 
 class ConfirmationDialogController extends GetxController {
+  ConfirmationDialogController({this.permitirFecharAoSair = true});
+
+  final bool permitirFecharAoSair;
   late FocusNode formFocusNode;
   late FocusNode notConfirmationFocusNode;
   late FocusNode confirmationFocusNode;
@@ -44,7 +47,7 @@ class ConfirmationDialogController extends GetxController {
 
       if (event.logicalKey == LogicalKeyboardKey.numpad0 ||
           event.logicalKey == LogicalKeyboardKey.digit0) {
-        _pop(false, canCloseWindow: false);
+        _pop(false);
         return KeyEventResult.handled;
       }
 
@@ -58,10 +61,11 @@ class ConfirmationDialogController extends GetxController {
 
   void confirmationOnPressed() => _pop(true);
 
-  void _pop(bool result, {bool canCloseWindow = true}) {
+  void _pop(bool result) {
+    if (isClosed) return;
     _closeGuard.close(
       result: result,
-      canCloseWindow: canCloseWindow,
+      canCloseWindow: permitirFecharAoSair,
       context: formFocusNode.context,
     );
   }

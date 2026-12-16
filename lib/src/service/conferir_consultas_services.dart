@@ -193,7 +193,7 @@ class ConferirConsultaServices {
     }
   }
 
-  Future<bool> isComplete() async {
+  Future<int> validarTotaisDocumento() async {
     try {
       final queryBuilder = QueryBuilder()
           .equals('CodEmpresa', codEmpresa)
@@ -203,10 +203,13 @@ class ConferirConsultaServices {
       final itensConferirList = await conferirItemRepository.select(
         queryBuilder,
       );
-      if (itensConferirList.isEmpty) return false;
-      return itensConferirList.every(
-        (el) => el.quantidade == el.quantidadeConferida,
-      );
+      if (itensConferirList.isEmpty ||
+          itensConferirList.any(
+            (el) => el.quantidade != el.quantidadeConferida,
+          )) {
+        throw AppError('Ainda há itens pendentes de conferência.');
+      }
+      return itensConferirList.length;
     } catch (e) {
       throw AppError.fromUnknown(e);
     }

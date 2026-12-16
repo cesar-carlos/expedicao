@@ -4,9 +4,13 @@ O F12 da tela principal fecha a conferência e o percurso da separação. O F12 
 
 ## Antes da confirmação
 
+Confira o número da conferência, o percurso e a separação de origem. O F12 mostra o total de itens conferidos no documento. Cada linha conta uma vez, mesmo que tenha várias unidades ou leituras. Após a finalização, os carrinhos não poderão ser alterados na conferência.
+
 O botão e o teclado compartilham o bloqueio desde a primeira consulta. O coletor verifica empresa, documento, percurso, sessão, itens conferidos e carrinhos em aberto. Esc ou Não encerra a ação sem gravar nem perguntar se o operador quer fechar o formulário.
 
 Após a confirmação, o coletor relê o documento, o percurso único da origem SE e todas as páginas dos itens. Confere cadastro, histórico, estágios ativos em CONFERIDO ou AGRUPADO, leituras FN e vínculos. Os cancelamentos CO precisam de auditoria CP. O servidor repete as validações de negócio sob trava, inclusive as quantidades por carrinho, produto e unidade.
+
+Depois do sucesso, **Conferência finalizada** pergunta se o operador deseja fechar o formulário. Essa [segunda confirmação](./modais.md#fechar-modal) é independente da primeira. **Sim** encerra o aplicativo. **Não** mantém a conferência na tela para consulta. O documento continua finalizado em ambos os casos.
 
 ## Comando e recibo
 

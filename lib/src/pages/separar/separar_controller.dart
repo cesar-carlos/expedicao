@@ -743,12 +743,18 @@ class SepararController extends GetxController {
           'Finalize os carrinhos em aberto antes de concluir a separação.',
         );
       }
-      await _separarConsultaServices.validarTotaisDocumento();
+      final ativos = await _separarConsultaServices.validarTotaisDocumento();
       if (isClosed || _expedicaoSituacao != 'SEPARANDO') return;
+      final resumo = SeparadoCarrinhosController.resumoSalvamento(
+        ativos.map((registro) => registro.situacao),
+      );
       final confirmar = await ConfirmationDialogView.show(
         context: Get.context!,
         message: 'Finalizar a separação ${doc.codSepararEstoque}?',
-        detail: 'Após a finalização, os carrinhos não poderão ser alterados.',
+        detail:
+            '$resumo\n'
+            'Os carrinhos não poderão ser alterados.\n'
+            'Percurso ${servico.percurso}',
       );
       if (isClosed || confirmar != true) return;
       if (processo.codUsuario != servico.usuario ||

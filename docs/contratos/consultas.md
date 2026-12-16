@@ -180,7 +180,7 @@ QueryBuilder()
 
 Usar em `conferir.item.consulta` e `conferencia.item.consulta`. Sem `CodCarrinho`, o servidor responde `[INVALID_PAYLOAD] <evento> exige CodCarrinho no Where.` A consulta depois do `insert` (bipar item / Conferir tudo) também precisa do campo — filtrar só por `Item` não basta.
 
-`isComplete()` da conferência usa `conferir.item.select` (sem `CodCarrinho`), não a consulta da janela.
+`ConferirConsultaServices.validarTotaisDocumento()` usa `conferir.item.select` sem `CodCarrinho`. O F12 exibe o número de linhas do documento depois de verificar que há itens e que todas as quantidades foram conferidas.
 
 ## O que não é consulta de lista
 

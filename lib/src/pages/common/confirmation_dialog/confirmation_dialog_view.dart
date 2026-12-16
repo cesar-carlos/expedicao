@@ -17,15 +17,22 @@ class ConfirmationDialogView {
     bool lista = false,
     bool canCloseWindow = false,
   }) async {
+    final appEventState = Get.find<AppEventState>();
+    final permitirFecharAoSair = appEventState.canCloseWindow;
+    appEventState.canCloseWindow = canCloseWindow;
     return await showDialog<bool>(
       barrierDismissible: false,
       context: context,
       builder: (BuildContext context) {
-        final appEventState = Get.find<AppEventState>();
-        appEventState.canCloseWindow = canCloseWindow;
-
+        // Uma nova confirmação pode abrir durante a animação de saída da
+        // anterior. O foco e a trava de fechamento pertencem a cada rota.
         return GetBuilder<ConfirmationDialogController>(
-          init: ConfirmationDialogController(),
+          global: false,
+          autoRemove: false,
+          init: ConfirmationDialogController(
+            permitirFecharAoSair: permitirFecharAoSair,
+          ),
+          dispose: (state) => state.controller?.onDelete(),
           builder: (ConfirmationDialogController controller) {
             return AppKeyboardListener(
               focusNode: controller.formFocusNode,

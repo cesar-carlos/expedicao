@@ -98,6 +98,7 @@ void cenario({required bool semAviso}) {
         'Situacao': 'SEPARADO',
       };
       var consultas = 0;
+      var comFalta = false;
       socket.respond = (body) {
         final event = (socket.sent.last['event'] as String).split(' ').last;
         if (event == 'separacao.finalizar.recibo') {
@@ -137,10 +138,11 @@ void cenario({required bool semAviso}) {
               'NomeGrupoProduto': 'Grupo',
               'CodLocalArmazenagem': 1,
               'NomeLocaArmazenagem': 'Loja',
-              'Quantidade': '1',
-              'QuantidadeInterna': '1',
+              'Quantidade': comFalta ? '3' : '1',
+              'QuantidadeInterna': comFalta ? '3' : '1',
               'QuantidadeExterna': '0',
               'QuantidadeSeparacao': '1',
+              'QuantidadeFaltaEstoque': comFalta ? '2' : '0',
             },
           ],
           'separar.item.unidade.medida.consulta' ||
@@ -185,6 +187,19 @@ void cenario({required bool semAviso}) {
               'Quantidade': '1',
               'Situacao': 'FN',
             },
+            if (comFalta)
+              {
+                'CodEmpresa': 1,
+                'CodSepararEstoque': 71,
+                'CodCarrinhoPercurso': 10,
+                'CodCarrinho': 8,
+                'ItemCarrinhoPercurso': '00001',
+                'Item': '00002',
+                'CodProduto': 42,
+                'CodUnidadeMedida': 'UN',
+                'Quantidade': '2',
+                'Situacao': 'QE',
+              },
           ],
           _ => throw StateError(event),
         };
@@ -203,9 +218,30 @@ void cenario({required bool semAviso}) {
       await controller.btnFinalizarSeparacao();
       await tester.pumpAndSettle();
       expect(find.text('Finalizar a separação 71?'), findsOneWidget);
+      expect(
+        find.text(
+          '1 registro de separação\nNenhuma falta de estoque\n'
+          'Os carrinhos não poderão ser alterados.\nPercurso 10',
+        ),
+        findsOneWidget,
+      );
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       await primeira;
+      comFalta = true;
+      final segunda = controller.btnFinalizarSeparacao();
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          '1 registro de separação\n1 falta de estoque\n'
+          'Os carrinhos não poderão ser alterados.\nPercurso 10',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('0 - Não'));
+      await tester.pumpAndSettle();
+      await segunda;
+      comFalta = false;
       expect(find.byType(Dialog), findsNothing);
       expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
       documento['Situacao'] = 'SEPARADO';

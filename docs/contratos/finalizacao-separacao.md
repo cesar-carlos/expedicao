@@ -4,6 +4,8 @@ Exige a V000026 e a versão do servidor que grava o recibo também no fechamento
 
 ## Confirmação
 
+Confira o número da separação e o percurso. O F12 mostra os registros de separação e as faltas de estoque de todos os carrinhos do documento. Cada registro ativo conta uma vez, independentemente da quantidade. Leituras e estágios cancelados ficam fora do resumo. Após a finalização, os carrinhos não poderão ser alterados na separação.
+
 Na tela de separação, o botão e o teclado compartilham uma trava desde a primeira consulta até o fim da atualização. Esc desiste no modal. O documento deve estar `SEPARANDO` com um percurso SE em `EM SEPARACAO`. O desktop confere as páginas de produtos, as quantidades físicas e faltas, os estágios e as leituras. As quantidades usam quatro casas decimais. A soma física e a de QE são comparadas separadamente por produto e unidade. Depois da confirmação, valida novamente empresa, documento, origem, percurso, carrinhos e sessão. O servidor refaz as verificações dentro da transação.
 
 Um único pedido Socket.IO `separacao.finalizar`, prefixado pelo ID da conexão, leva `Session = socket.id`, `ResponseIn` exclusivo e uma lista `Mutation` com um objeto.

@@ -613,19 +613,23 @@ class ConferirController extends GetxController {
         codUsuario: processo.codUsuario,
         sessao: socket.sessionId ?? '',
       );
-      if (!await _conferirConsultaServices.isComplete()) {
-        throw AppError('Ainda há itens pendentes de conferência.');
-      }
+      final total = await _conferirConsultaServices.validarTotaisDocumento();
       if (await _conferirConsultaServices.existsOpenCart()) {
         throw AppError(
           'Finalize os carrinhos em aberto antes de concluir a conferência.',
         );
       }
       if (isClosed) return;
+      final resumo = total == 1
+          ? '1 item conferido'
+          : '$total itens conferidos';
       final confirmar = await ConfirmationDialogView.show(
         context: Get.context!,
         message: 'Finalizar a conferência ${doc.codConferir}?',
-        detail: 'Após a finalização, os carrinhos não poderão ser alterados.',
+        detail:
+            '$resumo\n'
+            'Os carrinhos não poderão ser alterados.\n'
+            'Percurso ${servico.codCarrinhoPercurso} · Separação ${servico.codSepararEstoque}',
       );
       if (confirmar != true || isClosed) return;
       await servico.execute(atualizarTelas: _atualizarFinalizacao);

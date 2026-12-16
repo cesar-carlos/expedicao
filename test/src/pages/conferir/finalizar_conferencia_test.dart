@@ -85,6 +85,7 @@ void main() {
       final conferidos = _Conferidos();
       Get.put<ConferirCarrinhosController>(pendentes);
       Get.put<ConferidoCarrinhosController>(conferidos);
+      var totalItens = 1;
       socket.respond = (body) {
         final event = (socket.sent.last['event'] as String).split(' ').last;
         final data = switch (event) {
@@ -102,17 +103,18 @@ void main() {
               },
           ],
           'conferir.item.select' => [
-            {
-              'CodEmpresa': 1,
-              'CodConferir': 71,
-              'Item': '00001',
-              'CodCarrinhoPercurso': 10,
-              'ItemCarrinhoPercurso': '00002',
-              'CodProduto': 42,
-              'CodUnidadeMedida': 'UN',
-              'Quantidade': '1',
-              'QuantidadeConferida': '1',
-            },
+            for (var i = 1; i <= totalItens; i++)
+              {
+                'CodEmpresa': 1,
+                'CodConferir': 71,
+                'Item': i.toString().padLeft(5, '0'),
+                'CodCarrinhoPercurso': 10,
+                'ItemCarrinhoPercurso': '00002',
+                'CodProduto': 41 + i,
+                'CodUnidadeMedida': 'UN',
+                'Quantidade': '3',
+                'QuantidadeConferida': '3',
+              },
           ],
           'carrinho.conferir.consulta' ||
           'carrinho.percurso.estagio.consulta' ||
@@ -136,9 +138,30 @@ void main() {
       await controller.btnFinalizarConferencia();
       await tester.pumpAndSettle();
       expect(find.text('Finalizar a conferência 71?'), findsOneWidget);
+      expect(
+        find.text(
+          '1 item conferido\nOs carrinhos não poderão ser alterados.\n'
+          'Percurso 10 · Separação 2',
+        ),
+        findsOneWidget,
+      );
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       await primeira;
+      totalItens = 2;
+      final segunda = controller.btnFinalizarConferencia();
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          '2 itens conferidos\nOs carrinhos não poderão ser alterados.\n'
+          'Percurso 10 · Separação 2',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('0 - Não'));
+      await tester.pumpAndSettle();
+      await segunda;
+      totalItens = 1;
       expect(find.byType(Dialog), findsNothing);
       expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
       documento['Situacao'] = 'CONFERIDO';
