@@ -1,0 +1,24 @@
+# Histórico do coletor Windows
+
+## [1.3.0+22](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B22) · 17/12/2026
+
+**Antes de atualizar**, confirme a V000032 e os eventos do servidor para os dois fluxos do F11. Siga o [roteiro de validação](docs/validacao-windows.md).
+
+- O coletor verifica a versão ao abrir e exibe o número completo no rodapé. A empresa pode recomendar uma atualização ou exigir uma versão mínima. Consulte o [guia de versões](docs/versoes.md).
+- O F11 permite iniciar a separação e recuperar itens de um carrinho cancelado. A grade mostra o que recuperar, ajustar ou retirar. A retomada preserva o progresso por produto e o aviso do supervisor até a leitura.
+- F7 e F8 respeitam o setor do operador na separação. A reabertura pelo F6 e a retomada após perda de conexão conferem o resultado no servidor.
+- Abertura, agrupamento, salvamento e cancelamento na conferência usam operações transacionais. O F12 dos dois documentos consulta recibos depois de uma queda.
+- As confirmações informam as quantidades e os diálogos consecutivos mantêm os botões e atalhos disponíveis.
+- Instalador Inno Setup em português para Windows x64, com pasta padrão `C:\Data7\Expedicao`, destino editável e substituição dos arquivos do pacote. Há também um ZIP portátil e os arquivos SHA-256.
+
+## [1.2.11+21](https://github.com/cesar-carlos/expedicao/releases/tag/v1.2.11%2B21) · 12/12/2026
+
+Cancelamento transacional do carrinho de separação e validação de versão na exclusão de uma falta.
+
+## [1.2.10+20](https://github.com/cesar-carlos/expedicao/releases/tag/v1.2.10%2B20) · 12/12/2026
+
+Registro de falta de estoque pelo F9 disponível em produção.
+
+## [1.2.9+19](https://github.com/cesar-carlos/expedicao/releases/tag/v1.2.9%2B19) · 12/12/2026
+
+Pacote para Windows x64.

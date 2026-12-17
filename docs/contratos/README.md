@@ -1,6 +1,6 @@
 # Contratos do coletor Windows
 
-O coletor não fala SQL direto com o banco. Toda lista passa pelo servidor: Socket.IO para expedição. O servidor oferece HTTP para login/usuários/versão; neste desktop, o uso HTTP confirmado é o `/health` na configuração da API. [Contrato HTTP](./consulta-http.md).
+O coletor usa Socket.IO para as operações de expedição. Por HTTP, testa `/health` na configuração da API e consulta `/expedicao/versaoapp` ao abrir. Consulte o [contrato HTTP](./consulta-http.md) e a [política de versões](../versoes.md).
 
 Esta pasta descreve o contrato **deste app**: o que montamos em Dart, o canal do pedido, a página que o servidor aplica e como o erro chega na tela.
 

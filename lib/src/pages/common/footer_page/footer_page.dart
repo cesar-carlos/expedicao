@@ -1,6 +1,6 @@
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:app_expedicao/src/model/versao_app.dart';
 
 import 'package:app_expedicao/src/app/app_helper.dart';
 import 'package:app_expedicao/src/model/processo_executavel_model.dart';
@@ -65,10 +65,7 @@ class FooterPage extends StatelessWidget {
                         ),
                         Text(
                           '${AppHelper.capitalize(processoExecutavel.origem)}: ${AppHelper.capitalize(processoExecutavel.codOrigem.toString())}',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 9,
-                          ),
+                          style: TextStyle(color: Colors.white, fontSize: 9),
                         ),
                         SizedBox(
                           height: 12,
@@ -80,10 +77,7 @@ class FooterPage extends StatelessWidget {
                         ),
                         Text(
                           AppHelper.capitalize(processoExecutavel.nomeUsuario),
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 9,
-                          ),
+                          style: TextStyle(color: Colors.white, fontSize: 9),
                         ),
                       ],
                     ),
@@ -101,7 +95,7 @@ class FooterPage extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         Text(
-                          'Versão: ${dotenv.get('APP_VERSION')}',
+                          'Versão: ${Get.find<VersaoApp>()}',
                           style: TextStyle(
                             color: Theme.of(context).secondaryHeaderColor,
                             fontSize: 9,

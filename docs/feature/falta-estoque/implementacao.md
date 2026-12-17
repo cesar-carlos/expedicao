@@ -31,7 +31,7 @@ Antes de distribuir, confira a [compatibilidade da API](./README.md#compatibilid
 | Bloqueio por ocorrência da linha | `FaltaEstoqueDialogController`: chave `CodEmpresa + CodSepararEstoque + Item`. Se `QuantidadeFaltaEstoque > 0`, não chama `separacao.falta.contexto` nem `separacao.falta.registro`. Com suporte à correção consulta `separacao.falta.correcao.contexto` e abre **Alterar falta**. Sem suporte à correção (`[NOT_FOUND]` / timeout): aviso “Linha já possui ocorrência.”; Enter/Confirmar/F12 só fecham. `[50090]` do contexto inicial (grade desatualizada) marca ocorrência e tenta a correção **uma** vez; **não** é `[50092]`. Outro `[50090]` (setor, autoria) **não** vira correção. **Não** bloqueia pelo produto/`QE` de outra linha |
 | Correção do total (V15) | `separacao.falta.correcao.contexto` + `separacao.falta.correcao`. Título **Alterar falta de estoque**. Quantidade = total atual (substitui, não soma). Destino da `QE` vem do contexto. Total igual não envia. Zero recusa (lixeira). `[50092]` recarrega o contexto de correção |
 
-Handshake Socket **sem** token. HTTP da falta **não** entra em `AppClientHttp` (só `GET /health`).
+Handshake Socket **sem** token. A falta usa Socket.IO. O HTTP do coletor atende a configuração da API e a [consulta de versões](../../versoes.md).
 
 ## Cancelamento com controle de versão
 
@@ -151,4 +151,4 @@ Os pontos abaixo distinguem o comportamento local das capacidades da API e dos t
 | Lixeira / reconferir | `SeparacaoRemoverItemService.prepararQuebras` e `cancelarQuebra` usam `CancelamentoQuebra`. `removeAllItensCart` preserva `QE` ao reconferir. |
 | Grade: linha `QE` âmbar + triângulo F9; só lixeira | `SeparacaoCarrinhoGridController.rowColor` / `SeparacaoCarrinhoGridSource._actions` |
 | Finalizar (não cria Conferir) | `SepararFinalizarService` |
-| HTTP atual | `AppClientHttp.ping` → `/health` |
+| HTTP atual | `/health` e `/expedicao/versaoapp` |

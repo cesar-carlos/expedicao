@@ -1,4 +1,7 @@
 import 'package:get/get.dart';
+import 'package:app_expedicao/src/app/app_client_http.dart';
+import 'package:app_expedicao/src/model/versao_app.dart';
+import 'package:app_expedicao/src/service/controle_versao.dart';
 
 import 'package:app_expedicao/src/routes/app_router.dart';
 import 'package:app_expedicao/src/model/error.message.dart';
@@ -18,6 +21,11 @@ import 'package:app_expedicao/src/app/app_setor_log.dart';
 
 class SplashController extends GetxController {
   final _socketClient = Get.find<AppSocketConfig>();
+  VersaoApp? instalada;
+  PoliticaVersao? politica;
+  bool falhaVersao = false;
+
+  bool get mostrarAviso => falhaVersao || politica != null;
 
   late ProcessoExecutavelModel? _processoExecutavel;
   late ExpedicaoSepararConsultaModel? _separarConsulta;
@@ -37,6 +45,45 @@ class SplashController extends GetxController {
       return;
     }
 
+    await _verificarVersao();
+  }
+
+  Future<void> _verificarVersao() async {
+    try {
+      final local = await VersaoApp.instalada();
+      if (isClosed) return;
+      instalada = local;
+      _putPermanent(local);
+      final regra = await ControleVersao(Get.find<AppClientHttp>()).consultar();
+      if (isClosed) return;
+      if (regra.bloqueia(local) || regra.recomenda(local)) {
+        politica = regra;
+        update();
+        return;
+      }
+    } catch (_) {
+      if (isClosed) return;
+      falhaVersao = true;
+      update();
+      return;
+    }
+    await _iniciarProcesso();
+  }
+
+  Future<void> responderAviso() async {
+    if (!mostrarAviso || isClosed) return;
+    final verificar = falhaVersao || politica!.bloqueia(instalada!);
+    politica = null;
+    falhaVersao = false;
+    update();
+    if (verificar) {
+      await _verificarVersao();
+    } else {
+      await _iniciarProcesso();
+    }
+  }
+
+  Future<void> _iniciarProcesso() async {
     final conectado = await _socketClient.ensureStarted();
     if (!conectado) {
       _leave(

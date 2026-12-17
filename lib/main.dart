@@ -1,6 +1,5 @@
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import 'package:app_expedicao/src/app/app_theme.dart';
 import 'package:app_expedicao/src/app/app_client_http.dart';
@@ -17,7 +16,6 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   await WindowManagerConfig().config();
   runApp(MyApp(args: args));
-  await dotenv.load();
 }
 
 class MyApp extends StatefulWidget {

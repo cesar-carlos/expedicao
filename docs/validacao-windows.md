@@ -6,7 +6,7 @@ Use um ambiente de homologação com servidor e coletores atualizados, V000032 a
 
 Para o [F12 do carrinho](./contratos/salvamento-carrinho.md), dispute o salvamento com outra sessão, cancelamento e alteração de quantidade. Simule perda de resposta após a gravação e falha na transação em ambiente isolado. Confira as quantidades físicas e a preservação das faltas nas duas sessões.
 
-Use o Flutter com suporte a Windows e um Dart compatível com o [pubspec.yaml](../pubspec.yaml). Na raiz do projeto, registre a revisão e as versões usadas. Para o desktop `1.2.11+21`, confira `APP_VERSION=1.2.11` no `.env` antes de compilar.
+Use o Flutter com suporte a Windows e um Dart compatível com o [pubspec.yaml](../pubspec.yaml). Na raiz do projeto, registre a revisão e as versões usadas. Confira se o executável e o rodapé mostram a mesma versão do manifesto, incluindo o build. Para gerar o instalador Inno Setup e o ZIP, consulte o [guia de versões](versoes.md).
 
 ```powershell
 git status --short --branch
@@ -28,6 +28,8 @@ Execute `build\windows\x64\runner\Release\app_expedicao.exe`. Para testar em out
 Na versão distribuída, verifique se o botão **Registrar falta** e a tecla F9 abrem o modal no carrinho em edição. Em consulta ou com separação encerrada, a ação deve ficar bloqueada.
 
 ## Roteiro manual em homologação
+
+Valide a abertura sem regra, com atualização opcional, com mínima superior à instalada e com a API indisponível. Confira se F12 só permite continuar no aviso opcional. Nos demais casos, verifique se a nova consulta mantém o bloqueio até uma resposta compatível. Teste o acesso à página de downloads e a chamada do executável pelo sistema de origem.
 
 Use documentos de teste independentes para os cenários que fecham carrinhos ou cancelam ocorrências. Confirme a [compatibilidade da base](./feature/falta-estoque/README.md) com a equipe da API. Registre a situação antes e depois de cada operação.
 

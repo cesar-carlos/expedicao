@@ -10,6 +10,8 @@ Revisado em 2026-12-01 contra `docs/contratos/consulta-http.md`, `docs/http/logi
 
 ## Query de página
 
+Desde a versão 1.3.0+22, a abertura do desktop usa `GET /expedicao/versaoapp` com `NomeApp=app_expedicao` e paginação explícita. O [controle de versões](../versoes.md) distingue a recomendação da exigência mínima.
+
 | Query | Padrão | Regra |
 | --- | --- | --- |
 | `Page` | 1 | Maior que 0 |

@@ -16,7 +16,7 @@ publish_to: "none" # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.2.11+21
+version: 1.3.0+22
 
 environment:
   sdk: ^3.14.0
@@ -42,7 +42,8 @@ dependencies:
   http: ^1.6.0
   media_kit: ^1.2.6
   media_kit_libs_audio: ^1.0.7
-  flutter_dotenv: ^6.0.2
+  package_info_plus: ^10.2.2
+  url_launcher: ^6.3.3
   material_ui: ^1.12.0
 
 dev_dependencies:
@@ -58,16 +59,12 @@ flutter_launcher_icons:
     image_path: "assets/icons/app_icon.png"
     icon_size: 48 # min:48, max:256, default: 48
 
-#create install msi
-#flutter pub run msix:create
+# Para MSIX, passe --version com os quatro componentes (consulte docs/versoes.md).
 msix_config:
   display_name: Data7 Expedicao
   publisher_display_name: Cesar Carlos
   identity_name: br.com.se7esistemassinop
-  msix_version: 1.2.11.21
-  certificate_password: MinhaSenha123
-  certificate_path: C:\path\myCertificate.pfx
-  logo_path: D:\Developer\Data7 Projetos\Expedicao\Logo\app_icon.ico.png
+  logo_path: assets/icons/app_icon.png
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -80,7 +77,6 @@ flutter:
   uses-material-design: true
 
   assets:
-    - .env
     - assets/images/
     - assets/icons/
     - assets/sounds/
