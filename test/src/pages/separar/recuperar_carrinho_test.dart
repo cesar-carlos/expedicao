@@ -582,6 +582,7 @@ void main() {
 
       final adiar = mostrar();
       await tester.pumpAndSettle();
+      expect(find.textContaining('Supervisão · Carrinho 4'), findsOneWidget);
       expect(find.text('Sobra'), findsOneWidget);
       expect(find.text('Retirar'), findsNothing);
       expect(find.text('Conferi o carrinho e o histórico'), findsOneWidget);
@@ -591,6 +592,7 @@ void main() {
       alterada = false;
       final conferir = mostrar();
       await tester.pumpAndSettle();
+      expect(find.textContaining('Supervisão · Carrinho'), findsNothing);
       expect(find.textContaining('Não há sobras'), findsOneWidget);
       await tester.tap(find.text('Conferi os produtos'));
       await tester.pumpAndSettle();

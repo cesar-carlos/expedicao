@@ -25,7 +25,7 @@ class SessaoRevisaoRecuperacao extends ChangeNotifier {
   bool get ocupada => _envio != null;
   String? _falha;
   String? get falha => _falha;
-  bool get supervisao => repositorio.supervisao;
+  bool get supervisao => repositorio.supervisao || atual.exigeSupervisao;
 
   final bool _retomada;
   final _contados = <ItemRecuperacao>{};

@@ -106,7 +106,11 @@ Enquanto houver revisão de sobras pendente, o servidor impede alterações inco
 
 ### Resposta da supervisão
 
-Antes de enviar `.revisar` em **Supervisão F11**, o desktop grava uma pendência `.f11.supervisao` no diretório do servidor, por empresa, documento e supervisor. Guarda o UUID, a origem, o destino e o plano com os itens gerados. O arquivo não contém a sessão nem a versão de gravação. O bloqueio de arquivo é compartilhado com as demais operações do carrinho.
+A regra vale para **Supervisão F11** e para o próprio autor quando o histórico mudou (`Alterada=true`), há pelo menos uma sobra prevista (`QuantidadeRetirar > 0`) e o servidor autoriza a revisão (`PodeRevisar=true`). Nos dois fluxos, o desktop usa a última consulta antes da ciência, inclusive ao retomar a revisão em outra estação. Uma revisão comum do autor ou uma ciência já concluída em outra estação sem tentativa local não gera aviso de supervisão.
+
+Antes de enviar `.revisar`, o desktop grava uma pendência `.f11.supervisao` no diretório do servidor, por empresa, documento e supervisor. Guarda o UUID, a origem, o destino e o plano com os itens gerados. O arquivo não contém a sessão nem a versão de gravação. O bloqueio de arquivo é compartilhado com as demais operações do carrinho.
+
+Se o próprio autor tem o registro `.f11.confirmado` da recuperação, o desktop o substitui pelo registro com `Supervisao=true` e o renomeia para `.f11.supervisao`. Uma interrupção entre essas etapas deixa um único arquivo. Na retomada, o marcador permite terminar a troca e consultar a revisão pelo UUID.
 
 Se a resposta se perder, a reconexão ou a reabertura do documento na mesma estação consulta `.revisao` com o UUID, `Supervisao=S` e o código do supervisor. O desktop verifica a identidade do carrinho e o plano. Se a revisão continua aberta, exige nova confirmação explícita. A falta de permissão, a ausência do histórico ou uma divergência mantêm o bloqueio. A consulta de supervisão não aciona `.resolver` em nome do autor nem reenvia o F11.
 

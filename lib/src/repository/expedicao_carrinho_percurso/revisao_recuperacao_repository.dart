@@ -58,6 +58,8 @@ class RevisaoRecuperacao {
   final int segundosReserva;
   bool get reservadaPorOutra => emUso && !minhaSessao;
   final Map<ItemRecuperacao, String> retiradas;
+  // Com histórico alterado e sobra, até o autor precisa de supervisão.
+  bool get exigeSupervisao => alterada && retiradas.isNotEmpty;
   bool get completa =>
       alterada || retiradas.entries.every((e) => e.key.retirar == e.value);
   RetiradaRecuperacao? progresso(ItemRecuperacao item) {

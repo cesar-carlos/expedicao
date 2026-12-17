@@ -26,6 +26,8 @@ class AvisoSupervisaoAdiado extends AppError {
       );
 }
 
+enum _ResultadoRevisao { adiada, comum, supervisionada }
+
 class PendenciaRecuperacao {
   final AppSocketConfig socket;
   final RevisarRecuperacao revisar;
@@ -95,7 +97,15 @@ class PendenciaRecuperacao {
       flush: true,
     );
     if (supervisao) {
-      await temporario.rename(arquivo.supervisao.path);
+      // A ciência do autor substitui o registro local do mesmo F11 sob trava.
+      // Se houver interrupção entre as renomeações, o marcador já identifica
+      // a supervisão e permite retomar sem criar duas pendências.
+      if (arquivo.recuperacaoConfirmada.existsSync()) {
+        await temporario.rename(arquivo.recuperacaoConfirmada.path);
+        await arquivo.recuperacaoConfirmada.rename(arquivo.supervisao.path);
+      } else {
+        await temporario.rename(arquivo.supervisao.path);
+      }
       return;
     }
     if (destino != null && arquivo.recuperacaoConfirmada.existsSync()) {
@@ -129,7 +139,7 @@ class PendenciaRecuperacao {
           resumo.destino!,
         );
         atual.conferir(resumo.itens, comIdentidade: true);
-        if (!await _revisar(atual)) _adiada();
+        if (await _revisar(atual) == _ResultadoRevisao.adiada) _adiada();
       }
     });
   }
@@ -164,20 +174,7 @@ class PendenciaRecuperacao {
       atual.conferir(escolha.itens, comIdentidade: true);
       if (atual.revisada) throw AppError('Esta revisão já foi concluída.');
       try {
-        await _revisar(
-          atual,
-          repositorio: repo,
-          antesDaCiencia: (ultima) => _gravar(
-            ultima.tentativa,
-            destino: ultima.destino,
-            plano: ultima.itens,
-            comIdentidade: true,
-            supervisao: true,
-          ),
-        );
-        if (arquivo.supervisao.existsSync()) {
-          await _registrarAviso(atual.tentativa, atual.destino!);
-        }
+        await _revisar(atual, repositorio: repo);
       } catch (_) {
         // A ciência pode ter sido concluída mesmo sem resposta.
         if (arquivo.temRecuperacao) agendar();
@@ -186,23 +183,45 @@ class PendenciaRecuperacao {
     });
   }
 
-  Future<bool> _revisar(
+  Future<_ResultadoRevisao> _revisar(
     RevisaoRecuperacao resultado, {
     RevisaoRecuperacaoRepository? repositorio,
-    Future<void> Function(RevisaoRecuperacao)? antesDaCiencia,
+    bool cienciaPendente = false,
     bool retomada = true,
   }) async {
     if (!_corresponde(resultado.tentativa)) {
       throw AppError('Confira o operador e a separação do F11.');
     }
-    if (resultado.revisada) return true;
+    if (resultado.revisada && !cienciaPendente) return _ResultadoRevisao.comum;
     final sessao = SessaoRevisaoRecuperacao(
       repositorio ?? _historico,
       resultado,
       retomada: retomada,
     );
+    var supervisionada = cienciaPendente;
     try {
-      return await sessao.executar(revisar, antesDaCiencia: antesDaCiencia);
+      if (!resultado.revisada) {
+        final confirmou = await sessao.executar(
+          revisar,
+          antesDaCiencia: (ultima) async {
+            // A última consulta já validou permissão, versão, reserva e plano.
+            // Só o operador que está enviando a ciência inicia um novo aviso.
+            if (supervisionada || !sessao.supervisao) return;
+            await _gravar(
+              ultima.tentativa,
+              destino: ultima.destino,
+              plano: ultima.itens,
+              comIdentidade: true,
+              supervisao: true,
+            );
+            supervisionada = true;
+          },
+        );
+        if (!confirmou) return _ResultadoRevisao.adiada;
+      }
+      if (!supervisionada) return _ResultadoRevisao.comum;
+      await _registrarAviso(resultado.tentativa, resultado.destino!);
+      return _ResultadoRevisao.supervisionada;
     } finally {
       sessao.dispose();
     }
@@ -245,7 +264,9 @@ class PendenciaRecuperacao {
                 plano: resultado.itens,
                 comIdentidade: true,
               );
-              if (!await _revisar(resultado, retomada: false)) {
+              final revisao = await _revisar(resultado, retomada: false);
+              if (revisao == _ResultadoRevisao.supervisionada) return;
+              if (revisao == _ResultadoRevisao.adiada) {
                 agendar();
                 return;
               }
@@ -255,6 +276,8 @@ class PendenciaRecuperacao {
                   !resultado.alterada &&
                   !resultado.revisada &&
                   !resultado.reservadaPorOutra;
+            } on AvisoSupervisaoAdiado {
+              agendar();
             } catch (_) {
               socket.recovery.mutationUncertain();
               rethrow;
@@ -332,8 +355,12 @@ class PendenciaRecuperacao {
       );
     }
     if (socket.recovery.revision != revisao) return;
-    if (!await _revisar(historico, repositorio: _supervisao)) _adiada();
-    await _registrarAviso(tentativa, etapa);
+    final resultado = await _revisar(
+      historico,
+      repositorio: _supervisao,
+      cienciaPendente: true,
+    );
+    if (resultado == _ResultadoRevisao.adiada) _adiada();
   }
 
   // Primeiro decidir o UUID sob trava no servidor. Só liberar após uma nova
@@ -346,10 +373,10 @@ class PendenciaRecuperacao {
       if (!arquivo.temRecuperacao) return;
       final confirmado = arquivo.recuperacaoConfirmada.existsSync();
       final aviso = arquivo.avisoSupervisao.existsSync();
-      final supervisao = aviso || arquivo.supervisao.existsSync();
+      final emSupervisao = arquivo.supervisao.existsSync();
       final arquivos = [
         if (aviso) arquivo.avisoSupervisao,
-        if (arquivo.supervisao.existsSync()) arquivo.supervisao,
+        if (emSupervisao) arquivo.supervisao,
         if (confirmado) arquivo.recuperacaoConfirmada,
         if (arquivo.recuperacao.existsSync()) arquivo.recuperacao,
       ];
@@ -377,6 +404,8 @@ class PendenciaRecuperacao {
           ? null
           : lerPlanoRecuperacao(dados['Itens'], comIdentidade: comIdentidade);
       final chave = tentativa.chave;
+      final supervisao =
+          aviso || emSupervisao || (confirmado && dados['Supervisao'] == true);
       id ??= chave['Operacao'];
       if (id != chave['Operacao'] ||
           dados['Servidor'] != servidor ||
@@ -389,6 +418,7 @@ class PendenciaRecuperacao {
         );
       }
       if (supervisao) {
+        if (confirmado) await arquivoAtual.rename(arquivo.supervisao.path);
         await _conferirSupervisao(
           tentativa,
           comIdentidade ? plano : null,
@@ -468,7 +498,9 @@ class PendenciaRecuperacao {
         }
       }
       if (socket.recovery.revision != revisao) return;
-      if (!await _revisar(resultadoRevisao)) _adiada();
+      final desfecho = await _revisar(resultadoRevisao);
+      if (desfecho == _ResultadoRevisao.adiada) _adiada();
+      if (desfecho == _ResultadoRevisao.supervisionada) return;
       await arquivoAtual.delete();
       socket.recovery.registrarResultadoLote(
         destino == null

@@ -39,6 +39,8 @@ Se o carrinho mudou, a coluna **Sobra** é histórica. Verifique o conteúdo atu
 
 **Supervisão F11** permite que um supervisor autorizado escolha uma revisão pendente da separação. Use **Consultar reserva** quando outra estação estiver revisando. Se houver sobras e o histórico mudou, somente um supervisor poderá concluir após conferir fisicamente o carrinho. Não use o plano antigo para repetir retiradas.
 
+Se você recuperou o carrinho e também tem permissão de supervisor, a tela identifica a **Supervisão** quando o histórico mudou e havia sobras previstas. Confira o carrinho antes de confirmar. O aviso de leitura vale tanto para a recuperação pela tela inicial quanto para a recuperação dentro do carrinho.
+
 Se a conexão cair ao confirmar a supervisão, reabra a mesma separação na estação em que confirmou, com seu usuário de supervisor. O aplicativo consulta a revisão original. Se a grade reaparecer, confira o carrinho antes de confirmar novamente.
 
 Quando aparecer **Revisão confirmada**, confira o carrinho, a separação, o percurso e o estágio. Use **Li o aviso** ou F12. Essa ação registra a leitura somente nesta estação. Não repita as retiradas. Se usar **Ler depois** ou Esc, o aviso ficará salvo mesmo se fechar o aplicativo. Use F11 ou reabra a mesma separação com seu usuário para confirmar a leitura antes de continuar.

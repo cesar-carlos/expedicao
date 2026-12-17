@@ -9,6 +9,8 @@ import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/revisao
 
 import 'dart:io';
 
+import 'package:app_expedicao/src/service/pendencia_carrinho.dart'
+    show ArquivoPendencia;
 import 'package:app_expedicao/src/service/pendencia_recuperacao.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -44,7 +46,18 @@ void main() {
     TentativaRecuperacao tentativa,
     DestinoRecuperado etapa,
   ) async {
-    expect(tentativa.chave['CodUsuario'], 8);
+    final usuario = tentativa.chave['CodUsuario'] as int;
+    expect(usuario, anyOf(7, 8));
+    final local = ArquivoPendencia.base(
+      'http://teste:1200',
+      1,
+      71,
+      usuario,
+      pasta,
+    );
+    expect(local.avisoSupervisao.existsSync(), isTrue);
+    expect(local.supervisao.existsSync(), isFalse);
+    expect(local.recuperacaoConfirmada.existsSync(), isFalse);
     expect(tentativa.chave['CodCarrinho'], 4);
     expect(etapa, (percurso: 31, item: '00010'));
     avisos.add(tentativa.chave['Operacao'] as String);
@@ -751,6 +764,203 @@ void main() {
     expect(jsonDecode(texto)['Chave']['Operacao'], recibo['Operacao']);
     perderCiencia = false;
   }
+
+  for (final interno in [false, true]) {
+    for (final perda in [false, true]) {
+      test(
+        'autor supervisor retoma histórico com sobras, interno=$interno perda=$perda',
+        () async {
+          if (interno) usos.add(destino);
+          aceitar = false;
+          await executar(interno);
+          final arquivo = registro().arquivo;
+          expect(arquivo.recuperacaoConfirmada.existsSync(), isTrue);
+          config.recovery.register(processo, () async {});
+          aceitar = true;
+          alterada = true;
+          perderCiencia = perda;
+          lerAviso = false;
+          if (perda) {
+            await expectLater(
+              config.recovery.refresh(),
+              throwsA(isA<AppError>()),
+            );
+            expect(revisada, isTrue);
+            expect(arquivo.recuperacaoConfirmada.existsSync(), isFalse);
+            final dados = jsonDecode(await arquivo.supervisao.readAsString());
+            expect(dados['Supervisao'], true);
+            expect(dados['Chave']['CodUsuario'], 7);
+            expect(dados['Chave']['Operacao'], recibo['Operacao']);
+            expect(avisos, isEmpty);
+            perderCiencia = false;
+            socket.onconnect('outra-sessao', null);
+          }
+          await expectLater(
+            config.recovery.refresh(),
+            throwsA(isA<AvisoSupervisaoAdiado>()),
+          );
+          if (perda) {
+            expect(
+              socket.sent.last['Where'],
+              containsAll([
+                {'key': 'Supervisao', 'value': 'S'},
+                {'key': 'CodUsuario', 'value': 7},
+                {'key': 'Operacao', 'value': recibo['Operacao']},
+              ]),
+            );
+          }
+          expect(avisos, [recibo['Operacao']]);
+          expect(arquivo.avisoSupervisao.existsSync(), isTrue);
+          expect(ciencias().single['Mutation'].single['CodUsuario'], 7);
+          expect(escritas(), hasLength(1));
+          expect(
+            socket.sent.where((e) => e['event'].endsWith('.progresso')),
+            isEmpty,
+          );
+
+          final responder = socket.respond;
+          Get.delete<AppSocketConfig>();
+          socket = MemorySocket()..respond = responder;
+          config = _Local(socket)..initSocket();
+          Get.put(config);
+          socket.onconnect('reinicio', null);
+          registro().agendar();
+          config.recovery.register(processo, () async {});
+          lerAviso = true;
+          await config.recovery.refresh();
+          expect(socket.sent, isEmpty);
+          expect(avisos, List.filled(2, recibo['Operacao']));
+          expect(arquivo.temRecuperacao, isFalse);
+        },
+      );
+    }
+    test(
+      'autor supervisor adia o aviso logo após o F11, interno=$interno',
+      () async {
+        if (interno) usos.add(destino);
+        alterada = true;
+        lerAviso = false;
+        await executar(interno);
+        expect(avisos, [recibo['Operacao']]);
+        expect(registro().arquivo.avisoSupervisao.existsSync(), isTrue);
+        expect(config.recovery.blocksMutation, isTrue);
+        config.recovery.register(processo, () async {});
+        lerAviso = true;
+        final inicio = socket.sent.length;
+        await config.recovery.refresh();
+        expect(socket.sent, hasLength(inicio));
+        expect(ciencias(), hasLength(1));
+        expect(escritas(), hasLength(1));
+        expect(registro().arquivo.temRecuperacao, isFalse);
+      },
+    );
+  }
+
+  test(
+    'retoma a troca do arquivo do autor interrompida antes da ciência',
+    () async {
+      aceitar = false;
+      await executar();
+      final arquivo = registro().arquivo;
+      final confirmado = arquivo.recuperacaoConfirmada;
+      final dados = jsonDecode(await confirmado.readAsString()) as Map;
+      // Interrupção após gravar o marcador, antes de renomear para .supervisao.
+      dados['Supervisao'] = true;
+      await confirmado.writeAsString(jsonEncode(dados), flush: true);
+      alterada = true;
+      config.recovery.register(processo, () async {});
+      await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+      expect(arquivo.supervisao.existsSync(), isTrue);
+      expect(confirmado.existsSync(), isFalse);
+      expect(ciencias(), isEmpty);
+      expect(avisos, isEmpty);
+      aceitar = true;
+      await config.recovery.refresh();
+      expect(
+        socket.sent.where((e) => e['event'].endsWith('.resolver')),
+        isEmpty,
+      );
+      expect(avisos, [recibo['Operacao']]);
+      expect(ciencias(), hasLength(1));
+      expect(escritas(), hasLength(1));
+      expect(arquivo.temRecuperacao, isFalse);
+    },
+  );
+
+  test(
+    'autor supervisor na outra estação retoma ciência sem resposta pelo UUID',
+    () async {
+      aceitar = false;
+      await executar();
+      // Simula a abertura do documento em outro processo sem registro do autor.
+      final responder = socket.respond;
+      Get.delete<AppSocketConfig>();
+      socket = MemorySocket()..respond = responder;
+      config = _Local(socket)..initSocket();
+      Get.put(config);
+      socket.onconnect('remota', null);
+      final remota = PendenciaRecuperacao(
+        config,
+        1,
+        71,
+        7,
+        revisar: revisar,
+        confirmarLeitura: (tentativa, destino) async {
+          expect(tentativa.chave['CodUsuario'], 7);
+          avisos.add(tentativa.chave['Operacao'] as String);
+          return true;
+        },
+        diretorio: Directory('${pasta.path}/remota'),
+      );
+      config.recovery.register(processo, () async {});
+      config.recovery.registerReview(processo, remota.revisarRemotas);
+      aceitar = true;
+      alterada = true;
+      perderCiencia = true;
+      await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+      expect(remota.arquivo.supervisao.existsSync(), isTrue);
+      perderCiencia = false;
+      socket.onconnect('nova-remota', null);
+      await config.recovery.refresh();
+      expect(avisos, [recibo['Operacao']]);
+      expect(ciencias(), hasLength(1));
+      expect(remota.arquivo.temRecuperacao, isFalse);
+      expect(registro().arquivo.recuperacaoConfirmada.existsSync(), isTrue);
+    },
+  );
+
+  test(
+    'autor não recebe aviso de ciência já registrada em outra estação',
+    () async {
+      aceitar = false;
+      await executar();
+      config.recovery.register(processo, () async {});
+      alterada = true;
+      revisada = true;
+      await config.recovery.refresh();
+      expect(avisos, isEmpty);
+      expect(ciencias(), isEmpty);
+      expect(registro().arquivo.temRecuperacao, isFalse);
+    },
+  );
+
+  test(
+    'histórico alterado sem sobras continua como revisão comum do autor',
+    () async {
+      alterada = true;
+      previa['Itens'] = [
+        for (final grupo in previa['Itens'])
+          {...grupo as Map<String, dynamic>, 'QuantidadeRetirar': '0.0000'},
+      ];
+      for (final grupo in historico) {
+        grupo['QuantidadeRetirar'] = '0.0000';
+      }
+      await executar();
+      expect(avisos, isEmpty);
+      expect(ciencias(), hasLength(1));
+      expect(registro().arquivo.temRecuperacao, isFalse);
+    },
+  );
 
   for (final reiniciar in [false, true]) {
     for (final interno in [false, true]) {
