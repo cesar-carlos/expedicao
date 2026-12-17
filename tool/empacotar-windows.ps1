@@ -40,15 +40,17 @@ try {
     $checks | ForEach-Object {
         "  ProcessarArquivo('$($_.Path)', '$($_.Hash)', ';$($_.Previous);');"
     } | Set-Content -LiteralPath 'build/verificacoes.iss' -Encoding ascii
-    $base = "Expedicao-$($version.Replace('+','-'))-Windows-x64"
+    $target = "$($version.Replace('+','-'))-Windows-x64"
+    $base = "Expedicao-$target"
+    $setup = "Expedicao-Coletor-Desktop-$target-Setup"
     $out = (New-Item -ItemType Directory -Path "build/dist/$base" -Force).FullName
-    & $ISCC --quiet --no-ide-signtools "--output-dir=$out" "--output-filename=$base-Setup" tool/setup.iss
+    & $ISCC --quiet --no-ide-signtools "--output-dir=$out" "--output-filename=$setup" tool/setup.iss
     if ($LASTEXITCODE) { throw "Inno Setup falhou ($LASTEXITCODE)" }
-    if ((Get-Item "$out/$base-Setup.exe").VersionInfo.ProductVersion.Trim() -ne $version) {
+    if ((Get-Item "$out/$setup.exe").VersionInfo.ProductVersion.Trim() -ne $version) {
         throw 'Versão incorreta no instalador.'
     }
     Compress-Archive -Path "$source/*" -DestinationPath "$out/$base.zip" -Force
-    foreach ($file in "$base.zip","$base-Setup.exe") {
+    foreach ($file in "$base.zip","$setup.exe") {
         $hash = (Get-FileHash "$out/$file" -Algorithm SHA256).Hash.ToLowerInvariant()
         Set-Content -Path "$out/$file.sha256" -Value "$hash  $file" -Encoding ascii
         Write-Output "$hash  $file"

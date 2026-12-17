@@ -31,7 +31,7 @@ UninstallLogMode=overwrite
 CloseApplications=yes
 RestartApplications=no
 OutputDir=..\build\dist
-OutputBaseFilename=Expedicao-{#AppBuild}-Windows-x64-Setup
+OutputBaseFilename=Expedicao-Coletor-Desktop-{#StringChange(AppBuild, "+", "-")}-Windows-x64-Setup
 Compression=lzma2
 SolidCompression=yes
 

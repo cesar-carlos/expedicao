@@ -18,10 +18,16 @@ function Confirmar-AmbienteLivre {
 }
 
 function Obter-Pacote([string]$Numero, [string]$Sufixo) {
-    $nome = "Expedicao-$($Numero.Replace('+','-'))-Windows-x64"
-    $arquivo = "$build\dist\$nome\$nome$Sufixo"
+    $alvo = "$($Numero.Replace('+','-'))-Windows-x64"
+    $nome = "Expedicao-$alvo"
+    $pacote = if ($Numero -eq $versao -and $Sufixo -eq '-Setup.exe') {
+        "Expedicao-Coletor-Desktop-$alvo"
+    } else {
+        $nome
+    }
+    $arquivo = "$build\dist\$nome\$pacote$Sufixo"
     $hash = (Get-FileHash -LiteralPath $arquivo).Hash
-    if ($hash -ne (Get-Content -LiteralPath "$arquivo.sha256").Split(' ')[0]) {
+    if ((Get-Content -LiteralPath "$arquivo.sha256" -Raw).Trim() -ne "$hash  $pacote$Sufixo") {
         throw "SHA-256 divergente em $arquivo"
     }
     return $arquivo
