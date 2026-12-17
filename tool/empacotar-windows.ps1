@@ -41,9 +41,9 @@ try {
         "  ProcessarArquivo('$($_.Path)', '$($_.Hash)', ';$($_.Previous);');"
     } | Set-Content -LiteralPath 'build/verificacoes.iss' -Encoding ascii
     $target = "$($version.Replace('+','-'))-Windows-x64"
-    $base = "Expedicao-$target"
-    $setup = "Expedicao-Coletor-Desktop-$target-Setup"
-    $out = (New-Item -ItemType Directory -Path "build/dist/$base" -Force).FullName
+    $base = "Expedicao-Coletor-Desktop-$target"
+    $setup = "$base-Setup"
+    $out = (New-Item -ItemType Directory -Path "build/dist/Expedicao-$target" -Force).FullName
     & $ISCC --quiet --no-ide-signtools "--output-dir=$out" "--output-filename=$setup" tool/setup.iss
     if ($LASTEXITCODE) { throw "Inno Setup falhou ($LASTEXITCODE)" }
     if ((Get-Item "$out/$setup.exe").VersionInfo.ProductVersion.Trim() -ne $version) {

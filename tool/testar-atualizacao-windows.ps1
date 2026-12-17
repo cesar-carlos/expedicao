@@ -20,7 +20,7 @@ function Confirmar-AmbienteLivre {
 function Obter-Pacote([string]$Numero, [string]$Sufixo) {
     $alvo = "$($Numero.Replace('+','-'))-Windows-x64"
     $nome = "Expedicao-$alvo"
-    $pacote = if ($Numero -eq $versao -and $Sufixo -eq '-Setup.exe') {
+    $pacote = if ($Numero -eq $versao) {
         "Expedicao-Coletor-Desktop-$alvo"
     } else {
         $nome
