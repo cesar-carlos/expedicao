@@ -31,13 +31,15 @@ Nos dois fluxos, a coluna **Situação** indica o que fazer com as unidades rest
 
 **Se a conexão cair**, reabra a separação de destino com o mesmo operador. A estação original pode resolver uma tentativa sem resposta. Recuperações já gravadas e ainda sem revisão também aparecem em outra estação do mesmo servidor. Confira a etiqueta, o percurso e o estágio. Se aparecer o tempo da reserva, use **Atualizar** ou F12 para consultar a disponibilidade. A outra estação pode renovar a reserva de até dois minutos. Aguarde a grade antes de movimentar produtos.
 
-**Ao retomar**, escolha **Contar** em cada linha com sobra. Informe quanto do excedente ainda está fisicamente no carrinho, inclusive zero. Deixe de fora os produtos que pertencem ao pedido. Confira o valor e use **Confirmar contagem**. Só depois de contar todas as sobras volte a retirar produtos e usar **Registrar**.
+**Ao retomar**, mesmo que outra estação tenha liberado o carrinho sem registrar nenhuma retirada, escolha **Contar** em cada linha com sobra. Informe quanto do excedente ainda está fisicamente no carrinho, inclusive zero. Deixe de fora os produtos que pertencem ao pedido. Confira o valor e use **Confirmar contagem**. Só depois de contar todas as sobras volte a retirar produtos e usar **Registrar**.
 
 Por exemplo, se a sobra era 10 e o sistema já registrou 4 retiradas, aparecem 6 pendentes. Se restam somente 3 de excesso no carrinho, informe **3** na contagem. O sistema registra o acumulado de 7 e ficam 3 para retirar. Se encontrar mais que as 6 pendentes, pare e solicite supervisão.
 
 Se o carrinho mudou, a coluna **Sobra** é histórica. Verifique o conteúdo atual e evite repetir retiradas. Se a recuperação não foi aplicada, não retire produtos por essa tentativa. Consulte o [diagnóstico de recusas e resposta perdida](../contratos/recuperar-carrinho.md#falha-e-revisão).
 
 **Supervisão F11** permite que um supervisor autorizado escolha uma revisão pendente da separação. Use **Consultar reserva** quando outra estação estiver revisando. Se houver sobras e o histórico mudou, somente um supervisor poderá concluir após conferir fisicamente o carrinho. Não use o plano antigo para repetir retiradas.
+
+Se a conexão cair ao confirmar a supervisão, reabra a mesma separação na estação em que confirmou, com seu usuário de supervisor. O aplicativo consulta a revisão original e avisa na próxima ação se ela já foi concluída. Se a grade reaparecer, confira o carrinho antes de confirmar novamente.
 
 ## Reabrir ou cancelar um carrinho
 

@@ -23,6 +23,13 @@ class PendenciaRecuperacao {
     documento,
     usuario,
   );
+  late final _supervisao = RevisaoRecuperacaoRepository(
+    socket,
+    empresa,
+    documento,
+    usuario,
+    supervisao: true,
+  );
   final int empresa, documento, usuario;
   final String servidor;
   final ArquivoPendencia arquivo;
@@ -54,11 +61,13 @@ class PendenciaRecuperacao {
     DestinoRecuperado? destino,
     required PlanoRecuperacao? plano,
     bool comIdentidade = false,
+    bool supervisao = false,
   }) async {
     final temporario = File('${arquivo.recuperacao.path}.tmp');
     await temporario.writeAsString(
       jsonEncode({
         'Servidor': servidor,
+        if (supervisao) 'Supervisao': true,
         'Chave': tentativa.chave,
         'Total': tentativa.total,
         if (plano != null) ...{
@@ -71,6 +80,10 @@ class PendenciaRecuperacao {
       }),
       flush: true,
     );
+    if (supervisao) {
+      await temporario.rename(arquivo.supervisao.path);
+      return;
+    }
     if (destino != null && arquivo.recuperacaoConfirmada.existsSync()) {
       await temporario.rename(arquivo.recuperacaoConfirmada.path);
       return;
@@ -114,13 +127,7 @@ class PendenciaRecuperacao {
   Future<void> supervisionar(
     Future<RevisaoRecuperacao?> Function(List<RevisaoRecuperacao>) escolher,
   ) async {
-    final repo = RevisaoRecuperacaoRepository(
-      socket,
-      empresa,
-      documento,
-      usuario,
-      supervisao: true,
-    );
+    final repo = _supervisao;
     final sessao = socket.sessionId;
     final revisao = socket.recovery.revision;
     final lista = await repo.pendentes();
@@ -142,13 +149,31 @@ class PendenciaRecuperacao {
       final atual = await repo.consultar(escolha.tentativa, escolha.destino!);
       atual.conferir(escolha.itens, comIdentidade: true);
       if (atual.revisada) throw AppError('Esta revisão já foi concluída.');
-      await _revisar(atual, repositorio: repo);
+      try {
+        await _revisar(
+          atual,
+          repositorio: repo,
+          antesDaCiencia: (ultima) => _gravar(
+            ultima.tentativa,
+            destino: ultima.destino,
+            plano: ultima.itens,
+            comIdentidade: true,
+            supervisao: true,
+          ),
+        );
+        if (arquivo.supervisao.existsSync()) await arquivo.supervisao.delete();
+      } catch (_) {
+        // A ciência pode ter sido concluída mesmo sem resposta.
+        if (arquivo.supervisao.existsSync()) agendar();
+        rethrow;
+      }
     });
   }
 
   Future<bool> _revisar(
     RevisaoRecuperacao resultado, {
     RevisaoRecuperacaoRepository? repositorio,
+    Future<void> Function(RevisaoRecuperacao)? antesDaCiencia,
     bool retomada = true,
   }) async {
     if (!_corresponde(resultado.tentativa)) {
@@ -161,7 +186,7 @@ class PendenciaRecuperacao {
       retomada: retomada,
     );
     try {
-      return await sessao.executar(revisar);
+      return await sessao.executar(revisar, antesDaCiencia: antesDaCiencia);
     } finally {
       sessao.dispose();
     }
@@ -238,6 +263,39 @@ class PendenciaRecuperacao {
     }
   }
 
+  // O UUID é do autor. O supervisor consulta a revisão com o próprio
+  // usuário, sem resolver ou reenviar a recuperação de outra pessoa.
+  Future<void> _conferirSupervisao(
+    TentativaRecuperacao tentativa,
+    PlanoRecuperacao? plano,
+    Object? destino,
+  ) async {
+    if (plano == null ||
+        destino is! Map ||
+        destino['Percurso'] is! int ||
+        destino['Item'] is! String) {
+      throw AppError('[50092] Registro de supervisão do F11 inválido.');
+    }
+    final revisao = socket.recovery.revision;
+    final historico = await _supervisao.consultar(tentativa, (
+      percurso: destino['Percurso'] as int,
+      item: destino['Item'] as String,
+    ));
+    historico.conferir(plano, comIdentidade: true);
+    if (!historico.teveReserva) {
+      throw AppError(
+        '[50092] A reserva da supervisão não consta no histórico do F11.',
+      );
+    }
+    if (socket.recovery.revision != revisao) return;
+    if (!await _revisar(historico, repositorio: _supervisao)) _adiada();
+    await arquivo.supervisao.delete();
+    final carrinho = tentativa.chave['CodCarrinho'];
+    socket.recovery.registrarResultadoLote(
+      'Revisão supervisionada do carrinho $carrinho confirmada na separação $documento.',
+    );
+  }
+
   // Primeiro decidir o UUID sob trava no servidor. Só liberar após uma nova
   // leitura das telas e dos validadores, inclusive após reiniciar o desktop.
   Future<void> Function() _verificacao(Object? id) {
@@ -247,14 +305,18 @@ class PendenciaRecuperacao {
     return () => arquivo.exclusivo(() async {
       if (!arquivo.temRecuperacao) return;
       final confirmado = arquivo.recuperacaoConfirmada.existsSync();
-      if (confirmado && arquivo.recuperacao.existsSync()) {
+      final supervisao = arquivo.supervisao.existsSync();
+      final arquivos = [
+        if (supervisao) arquivo.supervisao,
+        if (confirmado) arquivo.recuperacaoConfirmada,
+        if (arquivo.recuperacao.existsSync()) arquivo.recuperacao,
+      ];
+      if (arquivos.length != 1) {
         throw AppError(
           'Há duas pendências de recuperação. Confira a separação.',
         );
       }
-      final arquivoAtual = confirmado
-          ? arquivo.recuperacaoConfirmada
-          : arquivo.recuperacao;
+      final arquivoAtual = arquivos.single;
       final dados = jsonDecode(await arquivoAtual.readAsString()) as Map;
       final tentativa = TentativaRecuperacao(
         Map<String, Object>.from(dados['Chave']),
@@ -276,10 +338,21 @@ class PendenciaRecuperacao {
       id ??= chave['Operacao'];
       if (id != chave['Operacao'] ||
           dados['Servidor'] != servidor ||
+          (supervisao
+              ? dados['Supervisao'] != true
+              : dados.containsKey('Supervisao')) ||
           !_corresponde(tentativa)) {
         throw AppError(
           '[50092] A pendência não corresponde à recuperação original.',
         );
+      }
+      if (supervisao) {
+        await _conferirSupervisao(
+          tentativa,
+          comIdentidade ? plano : null,
+          dados['Destino'],
+        );
+        return;
       }
       final revisao = socket.recovery.revision;
       final atual = socket.sessionId;

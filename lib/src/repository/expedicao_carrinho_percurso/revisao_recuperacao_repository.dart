@@ -54,7 +54,7 @@ class RevisaoRecuperacao {
   final PlanoRecuperacao itens;
   final bool revisada, alterada;
   final String versao;
-  final bool emUso, minhaSessao, podeRevisar;
+  final bool emUso, minhaSessao, podeRevisar, teveReserva;
   final int segundosReserva;
   bool get reservadaPorOutra => emUso && !minhaSessao;
   final Map<ItemRecuperacao, String> retiradas;
@@ -79,6 +79,7 @@ class RevisaoRecuperacao {
     this.retiradas,
     this.podeRevisar,
     this.segundosReserva,
+    this.teveReserva,
   );
 
   // Decisão negativa ou operação antiga sem plano auditado.
@@ -97,6 +98,7 @@ class RevisaoRecuperacao {
         const {},
         true,
         0,
+        false,
       );
 
   void conferir(PlanoRecuperacao plano, {required bool comIdentidade}) {
@@ -158,7 +160,9 @@ class RevisaoRecuperacaoRepository {
     final lista = <RevisaoRecuperacao>[];
     for (final linha in dados) {
       if (linha is! Map ||
-          linha.length != 10 ||
+          linha.length != 11 ||
+          linha['TeveReserva'] is! bool ||
+          (linha['EmUso'] == true && linha['TeveReserva'] != true) ||
           linha['PodeRevisar'] is! bool ||
           linha['SegundosReserva'] is! int ||
           linha['SegundosReserva'] < 0 ||
@@ -203,8 +207,11 @@ class RevisaoRecuperacaoRepository {
         _retiradas(itens, linha['Retiradas']),
         linha['PodeRevisar'],
         linha['SegundosReserva'],
+        linha['TeveReserva'],
       );
-      if (total != id.total ||
+      if ((!revisao.teveReserva &&
+              revisao.retiradas.values.any((q) => q != '0.0000')) ||
+          total != id.total ||
           !vistos.add(revisao.operacao) ||
           !_chave(null).entries.every((e) => id.chave[e.key] == e.value)) {
         _invalida();
@@ -330,6 +337,7 @@ class RevisaoRecuperacaoRepository {
           : Map.unmodifiable({...revisao.retiradas, item: total!}),
       revisao.podeRevisar,
       reservada ? 120 : 0,
+      true,
     );
   }
 }

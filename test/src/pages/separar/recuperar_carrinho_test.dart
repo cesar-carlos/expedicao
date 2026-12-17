@@ -328,6 +328,39 @@ void main() {
     },
   );
 
+  testWidgets(
+    'reserva anterior sem progresso exige contar antes de registrar',
+    (tester) async {
+      final (socket, apoio, repo) = await abrirRevisao(tester);
+      apoio.itens = apoio.itens.take(1).toList();
+      apoio.reserva
+        ..dona = 'outra'
+        ..dona = null;
+      final sessao = SessaoRevisaoRecuperacao(
+        repo,
+        (await repo.pendentes()).single,
+        retomada: false,
+      );
+      addTearDown(sessao.dispose);
+      final fim = sessao.executar(RevisaoRecuperacaoDialog.mostrar);
+      await tester.pumpAndSettle();
+      expect(find.text('Registrar'), findsNothing);
+      await tester.tap(find.text('Contar'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '4');
+      await tester.tap(find.text('Confirmar contagem'));
+      await tester.pumpAndSettle();
+      expect(find.text('Registrar'), findsOneWidget);
+      expect(
+        socket.sent.where((e) => e['event'].endsWith('.progresso')),
+        isEmpty,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(await fim, isFalse);
+    },
+  );
+
   testWidgets('contagem de zero é obrigatória mesmo após a última retirada', (
     tester,
   ) async {
@@ -435,6 +468,7 @@ void main() {
             'MinhaSessao': true,
             'PodeRevisar': true,
             'SegundosReserva': 97,
+            'TeveReserva': true,
             'Retiradas': [
               if (alterada)
                 {

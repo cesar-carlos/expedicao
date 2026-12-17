@@ -44,10 +44,7 @@ class SessaoRevisaoRecuperacao extends ChangeNotifier {
     this.repositorio,
     this._atual, {
     bool retomada = true,
-  }) : _retomada =
-           retomada ||
-           _atual.emUso ||
-           _atual.retiradas.values.any((q) => q != '0.0000'),
+  }) : _retomada = retomada || _atual.teveReserva,
        _sessao = repositorio.socket.sessionId,
        _revisao = repositorio.socket.recovery.revision,
        _servidor = repositorio.socket.servidor;
@@ -167,8 +164,9 @@ class SessaoRevisaoRecuperacao extends ChangeNotifier {
   }
 
   Future<bool> executar(
-    Future<bool> Function(SessaoRevisaoRecuperacao) mostrar,
-  ) async {
+    Future<bool> Function(SessaoRevisaoRecuperacao) mostrar, {
+    Future<void> Function(RevisaoRecuperacao)? antesDaCiencia,
+  }) async {
     _validar();
     if (atual.itens.isEmpty) {
       final ok = await mostrar(this);
@@ -232,6 +230,10 @@ class SessaoRevisaoRecuperacao extends ChangeNotifier {
       throw AppError(
         'O carrinho ou a reserva mudou durante a revisão. Confira novamente pelo F11.',
       );
+    }
+    if (antesDaCiencia != null) {
+      await antesDaCiencia(ultima);
+      _validar();
     }
     await repositorio.registrarCiencia(ultima);
     _validar();
