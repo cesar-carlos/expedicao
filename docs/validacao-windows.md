@@ -34,6 +34,20 @@ Na versão distribuída, verifique se o botão **Registrar falta** e a tecla F9 
 3. No instalador, confira a sugestão `C:\Data7\Expedicao` e selecione uma pasta alternativa de teste. Instale duas vezes. Verifique a substituição do executável e dos arquivos em subpastas, inclusive quando estiverem marcados como somente leitura.
 4. Desinstale a cópia de teste e verifique se um arquivo extra criado antes da instalação permaneceu intacto. Remova os arquivos temporários da validação.
 
+### Testar atualizações do Inno Setup
+
+Use PowerShell 7 em uma estação de teste sem instalação registrada ou atalho do coletor. O [teste automatizado](../tool/testar-atualizacao-windows.ps1) executa os instaladores no modo de usuário atual, sem abrir o aplicativo ou acessar a API.
+
+1. Obtenha o instalador, o ZIP e os dois arquivos `.sha256` das versões [1.3.0+22](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B22) e [1.3.0+23](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B23). Guarde os quatro arquivos de cada versão em `build/dist/Expedicao-1.3.0-22-Windows-x64` e `build/dist/Expedicao-1.3.0-23-Windows-x64`, respectivamente.
+2. Gere os pacotes atuais conforme o [guia de distribuição](versoes.md#gerar-e-distribuir). Se houver um `native_assets.json` de teste na raiz de Release, gere uma compilação limpa antes de empacotar.
+3. Execute na raiz do repositório.
+
+```powershell
+./tool/testar-atualizacao-windows.ps1
+```
+
+O roteiro testa a atualização direta do build 22, a passagem pelo 23 e a atualização com uma imagem personalizada. Em cada cenário, reinstala o build atual e compara os arquivos com o ZIP. A cópia original em outro caminho e as preferências locais devem sobreviver à atualização e à desinstalação. O mesmo vale para a imagem personalizada. O teste remove os próprios arquivos de controle ao final.
+
 ## Roteiro manual em homologação
 
 Valide a abertura sem regra, com atualização opcional, com mínima superior à instalada e com a API indisponível. Confira se F12 só permite continuar no aviso opcional. Nos demais casos, verifique se a nova consulta mantém o bloqueio até uma resposta compatível. Teste o acesso à página de downloads e a chamada do executável pelo sistema de origem.

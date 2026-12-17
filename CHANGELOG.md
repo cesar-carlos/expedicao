@@ -1,5 +1,11 @@
 # Histórico do coletor Windows
 
+## [1.3.0+24](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B24) · 17/12/2026
+
+- Ao atualizar na mesma pasta, o Inno Setup remove os 11 recursos originais do build 22 que ficaram fora do build 23. Funciona tanto na atualização direta quanto em estações que já passaram pelo build 23.
+- A limpeza confere caminho e SHA-256. Preserva arquivos extras e cópias personalizadas dos recursos obsoletos. O desinstalador usa a lista do pacote atual.
+- O empacotamento exclui o manifesto de teste do Flutter com caminhos locais. O [guia de atualização](docs/versoes.md#limpeza-durante-a-atualização) explica como instalar o pacote e validar a limpeza.
+
 ## [1.3.0+23](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B23) · 17/12/2026
 
 - A distribuição para Windows x64 oferece apenas o instalador Inno Setup e o ZIP portátil, cada um com o respectivo SHA-256.

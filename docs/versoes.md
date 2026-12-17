@@ -21,10 +21,10 @@ O endpoint atual não tem um campo de versão mínima. O desktop diferencia duas
 
 | NomeApp | IdEmpresa | IdExecutavel | Ativo | Versao | Efeito |
 | --- | --- | --- | --- | --- | --- |
-| `app_expedicao` | `*` | `app_expedicao` | `S` | `1.3.0+23` | Recomenda a atualização a versões inferiores. |
+| `app_expedicao` | `*` | `app_expedicao` | `S` | `1.3.0+24` | Recomenda a atualização a versões inferiores. |
 | `app_expedicao.minima` | `*` | `app_expedicao` | `S` | `1.3.0+22` | Exige pelo menos esta versão. |
 
-Com os dois exemplos ativos, uma estação na versão `1.3.0+22` recebe o aviso e pode continuar. A versão `1.3.0+23` abre diretamente.
+Com os dois exemplos ativos, as estações nas versões `1.3.0+22` e `1.3.0+23` recebem o aviso e podem continuar. A versão `1.3.0+24` abre diretamente.
 
 Cadastre as regras na administração da base correspondente, com o código e a data da versão. A publicação no GitHub não grava esses dados. A API de consulta não implementa criação ou alteração. Desative com `Ativo=N` as regras substituídas. Cada chave usa a maior versão ativa. A mínima tem prioridade. Uma versão igual à mínima está liberada.
 
@@ -52,7 +52,23 @@ Há dois formatos oficiais para Windows x64. O instalador Inno Setup permite esc
 
 Baixe da [Release](https://github.com/cesar-carlos/expedicao/releases) o pacote escolhido e o arquivo `.sha256` correspondente. Confira o hash antes de abrir o pacote e feche o coletor.
 
-- **Inno Setup** — execute o arquivo terminado em `-Setup.exe`. A pasta inicial é `C:\Data7\Expedicao`. Para atualizar uma cópia existente, escolha a pasta onde está `app_expedicao.exe`, inclusive na reinstalação. O instalador substitui os arquivos do pacote no mesmo caminho, mesmo com versão igual ou superior. Preserva arquivos extras, inclusive recursos de versões anteriores que saíram do pacote.
+- **Inno Setup** — execute o arquivo terminado em `-Setup.exe`. A pasta inicial é `C:\Data7\Expedicao`. Para atualizar uma cópia existente, escolha a pasta onde está `app_expedicao.exe`, inclusive na reinstalação. Os arquivos que integram o pacote atual são substituídos, mesmo com versão igual ou superior.
 - **ZIP portátil** — extraia todo o conteúdo em uma pasta vazia para evitar sobras de versões anteriores. Mantenha o executável, as DLLs e a pasta `data` juntos.
 
 Confira o caminho configurado no sistema que chama o coletor com argumentos. Ao abrir um documento, verifique a versão completa no rodapé.
+
+## Limpeza durante a atualização
+
+Desde a versão `1.3.0+24`, o instalador verifica antes da cópia se a pasta escolhida já contém `app_expedicao.exe` e `data\app.so`. Após instalar o pacote, procura somente os 11 recursos abaixo em `data\flutter_assets\assets`. Isso também remove as sobras de uma atualização anterior do build 22 para o 23.
+
+| Subpasta | Arquivos obsoletos |
+| --- | --- |
+| `icons` | `cart_in_full.json`, `play_store.png` |
+| `images` | `background.png`, `data7-Icon.png`, `icons8-globo.gif`, `log_black_icon.ico`, `log_black_icon.png`, `log_se7e_white.png` |
+| `sounds` | `disconected.wav`, `fail.wav`, `notification.wav` |
+
+O instalador exclui o arquivo apenas se o SHA-256 coincidir com o original do ZIP `1.3.0+22`. Arquivos alterados nesses caminhos, cópias em outras pastas e arquivos pessoais extras são preservados. A limpeza ignora links e junções. Se o arquivo estiver inacessível, pode permanecer na pasta. Feche o coletor e repita a instalação para tentar novamente.
+
+O desinstalador passa a usar a lista do pacote atual para preservar as personalizações dos recursos descontinuados. A extração do ZIP não executa limpeza. Se mudar de pasta, a instalação anterior permanece no local de origem.
+
+Para descontinuar outros recursos, use os caminhos relativos e os hashes do último ZIP que os distribuiu. Mantenha os registros anteriores no [script do Inno Setup](../tool/setup.iss) para atender a quem pula versões. Execute o [teste de atualização](validacao-windows.md#testar-atualizações-do-inno-setup) antes de publicar.

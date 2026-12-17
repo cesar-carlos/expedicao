@@ -12,7 +12,7 @@ try {
         throw 'A versão compilada difere do pubspec.yaml.'
     }
     $files = Get-ChildItem -LiteralPath $source -Recurse -Force -File
-    if ($files | Where-Object { $_.Name -match '^\.env|[.](pfx|key|pdb|log|msix|msi|zip)$' }) {
+    if ($files | Where-Object { $_.Name -match '^\.env|^native_assets\.json$|[.](pfx|key|pdb|log|msix|msi|zip)$' }) {
         throw 'Arquivos indevidos na pasta Release. Gere uma compilação limpa.'
     }
     $base = "Expedicao-$($version.Replace('+','-'))-Windows-x64"
