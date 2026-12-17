@@ -71,9 +71,12 @@ Não existem `/versaoapp` na raiz nem `/expedicao/consult-login-app`. Login e at
 
 Senha do login-app: bcrypt 12 rounds. A consulta não devolve senha. Foto entra e sai em base64.
 
-Este coletor hoje autentica a tela de login localmente e usa Socket.IO para o restante. As rotas HTTP existem no servidor para o outro cliente e para cadastro.
+O desktop autentica a tela de configuração localmente e usa HTTP em dois momentos.
 
-Uso HTTP confirmado neste desktop: `AppClientHttp.ping` chama `GET /health` na configuração da API. O 200 confirma que o HTTP responde; **não** testa banco, handshake Socket.IO nem permissão de negócio. O cliente usa 8 s para conexão e 20 s para envio/leitura; o ping usa 8 s também para envio/leitura.
+- Na configuração da API, `AppClientHttp.ping` chama `GET /health`. O status 200 confirma a resposta HTTP. Banco, conexão Socket.IO e permissões precisam de verificações próprias.
+- Ao abrir, o [controle de versões](../versoes.md) consulta `GET /expedicao/versaoapp`. Se a consulta falhar ou a versão instalada estiver abaixo da mínima, a abertura dos documentos fica bloqueada até uma nova verificação bem-sucedida. Uma resposta válida sem regra aplicável permite continuar.
+
+O cliente usa 8 s para conexão e 20 s para envio e leitura. O teste de conexão usa 8 s também para envio e leitura.
 
 Carrinho, separação e conferência usam Socket.IO. `/expedicao/separacao` e `/expedicao/conferir`, sem `/notify`, respondem 501; não são fallback HTTP para falha do socket.
 

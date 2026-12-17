@@ -1,8 +1,8 @@
 # Coletor de expedição Data7
 
-**Windows x64 · 1.3.0+22** · [Instalador e ZIP](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B22) · [Histórico de versões](./CHANGELOG.md) · [Configurar aviso e versão mínima](./docs/versoes.md)
+**Windows x64 · 1.3.0+23** · [Inno Setup e ZIP](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B23) · [Histórico de versões](./CHANGELOG.md) · [Configurar aviso e versão mínima](./docs/versoes.md)
 
-Aplicativo Flutter para Windows usado na separação e na conferência de estoque por carrinho. O coletor consulta documentos, registra bipagens e acompanha mudanças de situação via Socket.IO. A configuração da API usa `GET /health` para testar a conexão.
+Aplicativo Flutter para Windows usado na separação e na conferência de estoque por carrinho. O coletor consulta documentos, registra bipagens e acompanha mudanças de situação via Socket.IO. Usa HTTP para testar a conexão em `GET /health` e verificar a versão ao abrir em `GET /expedicao/versaoapp`.
 
 **Esta revisão exige a V000032 na base atendida e o servidor com reserva e progresso por produto nos dois fluxos do F11.** Para distribuir, pause a operação, atualize o servidor e depois os dois coletores. Siga o [roteiro de validação no Windows](./docs/validacao-windows.md) antes de liberar a separação.
 

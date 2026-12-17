@@ -6,7 +6,7 @@ Se os demais carrinhos já cobrirem a demanda, o cancelamento do último aberto 
 
 ## Abertura e reabertura
 
-Na revisão local posterior ao desktop 1.2.11+21, o [controle de percurso](../../lib/src/service/percurso_separacao.dart) consulta empresa, origem `SE`, documento e situação `EM SEPARACAO`. Dois percursos abertos impedem a operação. O início admite cabeçalho `AGUARDANDO` ou `SEPARANDO`. Se a criação retornar `[50092]`, o coletor consulta novamente e só prossegue com um único percurso válido. O insert não se repete.
+O [controle de percurso](../../lib/src/service/percurso_separacao.dart) consulta empresa, origem `SE`, documento e situação `EM SEPARACAO`. Dois percursos abertos impedem a operação. O início admite cabeçalho `AGUARDANDO` ou `SEPARANDO`. Se a criação retornar `[50092]`, o coletor consulta novamente e só prossegue com um único percurso válido. O insert não se repete.
 
 - **F6 e Delete** atuam sobre a linha selecionada. A grade preserva empresa, documento, percurso, item do estágio e carrinho ao recarregar. Confira os identificadores na confirmação.
 - **F4** exige cadastro ativo e `LIBERADO`. O [F11 inicial](./recuperar-carrinho.md) abre e recupera em um único comando próprio.

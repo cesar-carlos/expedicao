@@ -1,5 +1,11 @@
 # Histórico do coletor Windows
 
+## [1.3.0+23](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B23) · 17/12/2026
+
+- A distribuição para Windows x64 oferece apenas o instalador Inno Setup e o ZIP portátil, cada um com o respectivo SHA-256.
+- O pacote inclui somente as imagens e os sons usados pelo coletor. A limpeza removeu 11 recursos, inclusive um logotipo duplicado.
+- O [guia de versões](docs/versoes.md) explica como atualizar uma pasta existente e o [contrato HTTP](docs/contratos/consulta-http.md) descreve as duas consultas do desktop. Os requisitos do servidor permanecem os da versão 1.3.0+22.
+
 ## [1.3.0+22](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B22) · 17/12/2026
 
 **Antes de atualizar**, confirme a V000032 e os eventos do servidor para os dois fluxos do F11. Siga o [roteiro de validação](docs/validacao-windows.md).

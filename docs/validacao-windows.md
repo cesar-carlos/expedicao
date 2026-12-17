@@ -27,6 +27,13 @@ Execute `build\windows\x64\runner\Release\app_expedicao.exe`. Para testar em out
 
 Na versão distribuída, verifique se o botão **Registrar falta** e a tecla F9 abrem o modal no carrinho em edição. Em consulta ou com separação encerrada, a ação deve ficar bloqueada.
 
+## Validar a distribuição
+
+1. Gere o [instalador Inno Setup e o ZIP](versoes.md#gerar-e-distribuir). Confira a versão do executável e do instalador e compare os dois hashes SHA-256 com os arquivos publicados.
+2. Extraia o ZIP em pasta vazia. Compare os caminhos e os hashes dos arquivos com a pasta Release. Confira se as imagens e os sons do coletor correspondem à lista do `pubspec.yaml`.
+3. No instalador, confira a sugestão `C:\Data7\Expedicao` e selecione uma pasta alternativa de teste. Instale duas vezes. Verifique a substituição do executável e dos arquivos em subpastas, inclusive quando estiverem marcados como somente leitura.
+4. Desinstale a cópia de teste e verifique se um arquivo extra criado antes da instalação permaneceu intacto. Remova os arquivos temporários da validação.
+
 ## Roteiro manual em homologação
 
 Valide a abertura sem regra, com atualização opcional, com mínima superior à instalada e com a API indisponível. Confira se F12 só permite continuar no aviso opcional. Nos demais casos, verifique se a nova consulta mantém o bloqueio até uma resposta compatível. Teste o acesso à página de downloads e a chamada do executável pelo sistema de origem.

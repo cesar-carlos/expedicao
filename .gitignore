@@ -9,6 +9,7 @@
 .history
 .svn/
 .env
+/.data7/analysis-cache.json
 migrate_working_dir/
 
 # IntelliJ related

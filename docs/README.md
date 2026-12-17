@@ -32,7 +32,7 @@ O **F9 está habilitado no desktop** desde 1.2.10+20. Abra um carrinho em ediç�
 
 ## Integração e limites
 
-O desktop usa Socket.IO na expedição e `GET /health` no teste da configuração da API. O handshake atual dispensa token. Os filtros seguem como lista em `Where`. O coletor escuta `servidor.emergencia.listen`. Consulte [proteções](./contratos/protecoes-servidor.md) e [eventos de situação](./contratos/listen-situacao.md).
+O desktop usa Socket.IO na expedição. As [consultas HTTP](./contratos/consulta-http.md) testam a conexão em `/health` e verificam a versão em `/expedicao/versaoapp`. O handshake atual dispensa token. Os filtros seguem como lista em `Where`. O coletor escuta `servidor.emergencia.listen`. Consulte [proteções](./contratos/protecoes-servidor.md) e [eventos de situação](./contratos/listen-situacao.md).
 
 Após a reconexão, o coletor recarrega o documento ativo e o carrinho aberto. Se uma gravação ficar sem resposta, confira os dados persistidos antes de repetir a operação. Os estudos de [concorrência](./contratos/concorrencia-idempotencia.md), [erros após gravação](./contratos/erros-pos-gravacao.md) e [recuperação de totais](./contratos/recuperacao-grades-totais.md) incluem propostas e limites dos testes. Os testes de integração do F7 e do F8 usaram dados sintéticos. A homologação manual com as duas telas na base de destino é uma etapa separada.
 
