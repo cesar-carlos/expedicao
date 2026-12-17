@@ -1,8 +1,8 @@
 # Coletor de expedição Data7
 
-**Windows x64 · 1.3.0+24** · [Inno Setup e ZIP](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B24) · [Histórico de versões](./CHANGELOG.md) · [Configurar aviso e versão mínima](./docs/versoes.md)
+**Windows x64 · 1.3.0+25** · [Inno Setup e ZIP](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B25) · [Histórico de versões](./CHANGELOG.md) · [Configurar aviso e versão mínima](./docs/versoes.md)
 
-Para atualizar uma instalação anterior e retirar os recursos obsoletos, execute o **Setup.exe** e escolha a pasta que contém `app_expedicao.exe`. Consulte [quais arquivos o instalador preserva](./docs/versoes.md#limpeza-durante-a-atualização).
+Para atualizar, feche o coletor, execute o **Setup.exe** e selecione a pasta do aplicativo. O assistente valida o destino e guarda as personalizações em `Backups` antes de substituir os arquivos do pacote. Consulte [como recuperar uma cópia](./docs/versoes.md#backup-e-restauração) e [quais arquivos são removidos](./docs/versoes.md#limpeza-durante-a-atualização).
 
 Aplicativo Flutter para Windows usado na separação e na conferência de estoque por carrinho. O coletor consulta documentos, registra bipagens e acompanha mudanças de situação via Socket.IO. Usa HTTP para testar a conexão em `GET /health` e verificar a versão ao abrir em `GET /expedicao/versaoapp`.
 

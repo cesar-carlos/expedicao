@@ -11,10 +11,35 @@ try {
     if (!$version -or $exe.VersionInfo.ProductVersion -ne $version) {
         throw 'A versão compilada difere do pubspec.yaml.'
     }
-    $files = Get-ChildItem -LiteralPath $source -Recurse -Force -File
+    $entries = Get-ChildItem -LiteralPath $source -Recurse -Force
+    if ($entries | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }) {
+        throw 'Remova links e junções da pasta Release antes de empacotar.'
+    }
+    $files = $entries | Where-Object { !$_.PSIsContainer } | Sort-Object FullName
     if ($files | Where-Object { $_.Name -match '^\.env|^native_assets\.json$|[.](pfx|key|pdb|log|msix|msi|zip)$' }) {
         throw 'Arquivos indevidos na pasta Release. Gere uma compilação limpa.'
     }
+    # A mesma lista alimenta a cópia e as conferências do instalador e do desinstalador.
+    $history = Get-Content -LiteralPath 'tool/hashes-anteriores.json' -Raw | ConvertFrom-Json
+    $checks = foreach ($file in $files) {
+        $relative = $file.FullName.Substring($source.Length + 1)
+        if ($relative -notmatch '^[a-zA-Z0-9._\\ -]+$') { throw "Caminho inválido no pacote: $relative" }
+        $hash = (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant()
+        $previous = $history.$relative -join ';'
+        if ($previous -and $previous -cnotmatch '^[0-9a-f]{64}(;[0-9a-f]{64})*$') {
+            throw "Histórico inválido para $relative"
+        }
+        [pscustomobject]@{ Path = $relative; Hash = $hash; Previous = $previous }
+    }
+    if ('data\app.so' -notin $checks.Path) { throw 'Pacote incompleto. Falta data\app.so.' }
+    $checks | ForEach-Object {
+        $dir = Split-Path $_.Path
+        if ($dir) { $dir = "\$dir" }
+        'Source: "{{#ReleaseDir}}\{0}"; DestDir: "{{app}}{1}"; Hash: "{2}"; Flags: ignoreversion overwritereadonly uninsneveruninstall' -f $_.Path, $dir, $_.Hash
+    } | Set-Content -LiteralPath 'build/arquivos.iss' -Encoding ascii
+    $checks | ForEach-Object {
+        "  ProcessarArquivo('$($_.Path)', '$($_.Hash)', ';$($_.Previous);');"
+    } | Set-Content -LiteralPath 'build/verificacoes.iss' -Encoding ascii
     $base = "Expedicao-$($version.Replace('+','-'))-Windows-x64"
     $out = (New-Item -ItemType Directory -Path "build/dist/$base" -Force).FullName
     & $ISCC --quiet --no-ide-signtools "--output-dir=$out" "--output-filename=$base-Setup" tool/setup.iss

@@ -21,10 +21,10 @@ O endpoint atual não tem um campo de versão mínima. O desktop diferencia duas
 
 | NomeApp | IdEmpresa | IdExecutavel | Ativo | Versao | Efeito |
 | --- | --- | --- | --- | --- | --- |
-| `app_expedicao` | `*` | `app_expedicao` | `S` | `1.3.0+24` | Recomenda a atualização a versões inferiores. |
+| `app_expedicao` | `*` | `app_expedicao` | `S` | `1.3.0+25` | Recomenda a atualização a versões inferiores. |
 | `app_expedicao.minima` | `*` | `app_expedicao` | `S` | `1.3.0+22` | Exige pelo menos esta versão. |
 
-Com os dois exemplos ativos, as estações nas versões `1.3.0+22` e `1.3.0+23` recebem o aviso e podem continuar. A versão `1.3.0+24` abre diretamente.
+Com os dois exemplos ativos, as estações do build 22 ao 24 recebem o aviso e podem continuar. A versão `1.3.0+25` abre diretamente.
 
 Cadastre as regras na administração da base correspondente, com o código e a data da versão. A publicação no GitHub não grava esses dados. A API de consulta não implementa criação ou alteração. Desative com `Ativo=N` as regras substituídas. Cada chave usa a maior versão ativa. A mínima tem prioridade. Uma versão igual à mínima está liberada.
 
@@ -48,18 +48,28 @@ Há dois formatos oficiais para Windows x64. O instalador Inno Setup permite esc
 
 4. Confira os pacotes e os arquivos `.sha256` em `build/dist`. O script recusa divergência entre o executável e o manifesto. Crie a tag `v<versão+build>` no commit testado e publique os quatro arquivos na mesma Release.
 
+Use sempre o [empacotador](../tool/empacotar-windows.ps1). Ele gera `build/arquivos.iss` e `build/verificacoes.iss` a partir da mesma lista de caminhos e hashes. Essas informações ficam incorporadas ao instalador e ao desinstalador. Antes de cada novo build, adicione ao [histórico por caminho](../tool/hashes-anteriores.json) os SHA-256 dos arquivos originais do ZIP publicado que serão substituídos por conteúdo diferente. O histórico serve apenas para reconhecer versões anteriores e evitar backups desnecessários.
+
 ## Instalar ou atualizar uma estação
 
 Baixe da [Release](https://github.com/cesar-carlos/expedicao/releases) o pacote escolhido e o arquivo `.sha256` correspondente. Confira o hash antes de abrir o pacote e feche o coletor.
 
 - **Inno Setup** — execute o arquivo terminado em `-Setup.exe`. A pasta inicial é `C:\Data7\Expedicao`. Para atualizar uma cópia existente, escolha a pasta onde está `app_expedicao.exe`, inclusive na reinstalação. Os arquivos que integram o pacote atual são substituídos, mesmo com versão igual ou superior.
-- **ZIP portátil** — extraia todo o conteúdo em uma pasta vazia para evitar sobras de versões anteriores. Mantenha o executável, as DLLs e a pasta `data` juntos.
+- **ZIP portátil** — extraia todo o conteúdo em uma pasta vazia. A extração não inclui validação, backup ou limpeza. Mantenha o executável, as DLLs e a pasta `data` juntos.
 
 Confira o caminho configurado no sistema que chama o coletor com argumentos. Ao abrir um documento, verifique a versão completa no rodapé.
 
+## Backup e restauração
+
+A partir do build 25, escolha uma pasta local nova, vazia ou com o coletor instalado. Para reconhecer a instalação, o assistente exige `app_expedicao.exe` e `data\app.so`. Pelo menos um deles deve corresponder pelo SHA-256 ao arquivo oficial daquele caminho. A verificação também ocorre em modo silencioso. Se ambos foram alterados ou só restaram arquivos pessoais após uma desinstalação, use uma nova pasta vazia. Evite links e junções no destino.
+
+1. Antes de substituir arquivos, o assistente compara cada arquivo existente com os originais conhecidos do mesmo caminho. Uma versão personalizada, inclusive somente leitura, ganha uma cópia em `Backups\AAAAMMDD-HHMMSS-N\` na pasta do coletor. A cópia mantém as subpastas e recebe a extensão adicional `.bak`.
+2. O assistente confere o SHA-256 da cópia e do arquivo de origem. Se não conseguir salvar ou verificar, interrompe a instalação antes da substituição. Confira espaço, permissões e se já existe um arquivo chamado `Backups` impedindo a criação da pasta. Cópias já feitas podem permanecer.
+3. Ao concluir, consulte o caminho mostrado pelo assistente. Para restaurar uma imagem, feche o aplicativo, copie o arquivo desejado para o caminho original e retire apenas o final `.bak`. Por exemplo, `data\flutter_assets\assets\images\log_white.png.bak` volta a se chamar `log_white.png`. Guarde o backup. Evite restaurar executáveis ou bibliotecas de outra versão.
+
 ## Limpeza durante a atualização
 
-Desde a versão `1.3.0+24`, o instalador verifica antes da cópia se a pasta escolhida já contém `app_expedicao.exe` e `data\app.so`. Após instalar o pacote, procura somente os 11 recursos abaixo em `data\flutter_assets\assets`. Isso também remove as sobras de uma atualização anterior do build 22 para o 23.
+Ao atualizar uma instalação reconhecida, após a cópia do pacote o instalador procura somente os 11 recursos abaixo em `data\flutter_assets\assets`. Isso também remove as sobras de uma atualização anterior do build 22 para o 23.
 
 | Subpasta | Arquivos obsoletos |
 | --- | --- |
@@ -69,6 +79,6 @@ Desde a versão `1.3.0+24`, o instalador verifica antes da cópia se a pasta esc
 
 O instalador exclui o arquivo apenas se o SHA-256 coincidir com o original do ZIP `1.3.0+22`. Arquivos alterados nesses caminhos, cópias em outras pastas e arquivos pessoais extras são preservados. A limpeza ignora links e junções. Se o arquivo estiver inacessível, pode permanecer na pasta. Feche o coletor e repita a instalação para tentar novamente.
 
-O desinstalador passa a usar a lista do pacote atual para preservar as personalizações dos recursos descontinuados. A extração do ZIP não executa limpeza. Se mudar de pasta, a instalação anterior permanece no local de origem.
+Na **desinstalação pelo build 25**, cada arquivo do pacote só é excluído se o caminho e o SHA-256 corresponderem ao build instalado. Arquivos modificados após a instalação, extras e backups permanecem no disco. Arquivos idênticos aos originais no mesmo caminho são considerados parte do pacote. Os desinstaladores antigos continuam com as regras anteriores. Se mudar de pasta, a instalação anterior permanece no local de origem.
 
 Para descontinuar outros recursos, use os caminhos relativos e os hashes do último ZIP que os distribuiu. Mantenha os registros anteriores no [script do Inno Setup](../tool/setup.iss) para atender a quem pula versões. Execute o [teste de atualização](validacao-windows.md#testar-atualizações-do-inno-setup) antes de publicar.

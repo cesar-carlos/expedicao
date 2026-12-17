@@ -1,4 +1,4 @@
-#define ReleaseDir "..\build\windows\x64\runner\Release"
+﻿#define ReleaseDir "..\build\windows\x64\runner\Release"
 #define ExeName "app_expedicao.exe"
 #define ExePath ReleaseDir + "\" + ExeName
 #define AppBuild GetFileProductVersionString(ExePath)
@@ -39,14 +39,15 @@ SolidCompression=yes
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Files]
-Source: "{#ReleaseDir}\*"; DestDir: "{app}"; Flags: ignoreversion overwritereadonly recursesubdirs createallsubdirs
+#include "..\build\arquivos.iss"
 
 [Icons]
 Name: "{autoprograms}\Data7 Expedicao"; Filename: "{app}\{#ExeName}"; WorkingDir: "{app}"
 
 [Code]
 var
-  Atualizando: Boolean;
+  Destino, PastaBackup: String;
+  Identificando, Reconhecido, Atualizando: Boolean;
 
 function AtributosDoArquivo(Nome: String): Cardinal;
   external 'GetFileAttributesW@kernel32.dll stdcall';
@@ -55,66 +56,204 @@ function CaminhoLocalSeguro(Nome: String): Boolean;
 var
   Pai: String;
   Atributos: Cardinal;
+  Erro: Integer;
 begin
   Result := False;
   repeat
     Atributos := AtributosDoArquivo(Nome);
-    { Ignorar caminhos inacessíveis, junções e links simbólicos. }
-    if (Atributos = $FFFFFFFF) or ((Atributos and $400) <> 0) then
-      Exit;
+    if Atributos = $FFFFFFFF then begin
+      Erro := DLLGetLastError;
+      { Só aceitar arquivo ou pasta inexistente, nunca acesso negado. }
+      if (Erro <> 2) and (Erro <> 3) then Exit;
+    end else if (Atributos and $400) <> 0 then Exit;
     Pai := ExtractFileDir(Nome);
-    if (Pai = Nome) or (Pai = '') then
-      Exit;
+    if (Pai = Nome) or (Pai = '') then Break;
     Nome := Pai;
-  until CompareText(Nome, ExpandConstant('{app}')) = 0;
-  Result := (AtributosDoArquivo(Nome) and $400) = 0;
+  until False;
+  Result := True;
 end;
 
 procedure RemoverOriginal(Relativo, HashOriginal: String);
 var
-  Nome: String;
+  Nome, Pasta: String;
 begin
-  Nome := ExpandConstant('{app}\data\flutter_assets\assets\') + Relativo;
+  Nome := AddBackslash(Destino) + Relativo;
   try
-    if not FileExists(Nome) then
-      Exit;
-    if not CaminhoLocalSeguro(Nome) then begin
-      Log('Caminho ignorado na limpeza: ' + Nome);
-      Exit;
-    end;
+    if not CaminhoLocalSeguro(Nome) or not FileExists(Nome) then Exit;
     if CompareText(GetSHA256OfFile(Nome), HashOriginal) <> 0 then begin
-      Log('Recurso modificado preservado: ' + Nome);
+      Log('Arquivo modificado preservado: ' + Nome);
       Exit;
     end;
-    if DeleteFile(Nome) then
-      Log('Recurso obsoleto removido: ' + Nome)
-    else
-      Log('Não foi possível remover o recurso obsoleto: ' + Nome);
+    if not DeleteFile(Nome) then begin
+      Log('Não foi possível remover o arquivo original: ' + Nome);
+      Exit;
+    end;
+    Log('Arquivo original removido: ' + Nome);
+    if IsUninstaller then begin
+      Pasta := ExtractFileDir(Nome);
+      while (CompareText(Pasta, Destino) <> 0) and (Length(Pasta) > Length(Destino)) do begin
+        if not RemoveDir(Pasta) then Break;
+        Pasta := ExtractFileDir(Pasta);
+      end;
+    end;
   except
-    Log('Recurso preservado por falha na limpeza: ' + Nome + ' - ' + GetExceptionMessage);
+    Log('Arquivo preservado por falha na limpeza: ' + Nome + ' - ' + GetExceptionMessage);
+  end;
+end;
+
+procedure FazerBackup(Relativo, HashLocal: String);
+var
+  Origem, Copia, Raiz, Nova: String;
+  Tentativa: Integer;
+begin
+  Origem := AddBackslash(Destino) + Relativo;
+  if PastaBackup = '' then begin
+    Raiz := AddBackslash(Destino) + 'Backups';
+    if not CaminhoLocalSeguro(Raiz) or not ForceDirectories(Raiz) then
+      RaiseException('Não foi possível criar a pasta de backup em ' + Raiz);
+    Raiz := AddBackslash(Raiz) + GetDateTimeString('yyyymmdd-hhnnss', '-', '-');
+    for Tentativa := 1 to 100 do begin
+      Nova := Raiz + '-' + IntToStr(Tentativa);
+      if CreateDir(Nova) then begin
+        PastaBackup := Nova;
+        Break;
+      end;
+      if not DirExists(Nova) then Break;
+    end;
+    if PastaBackup = '' then
+      RaiseException('Não foi possível reservar uma nova pasta de backup.');
+    Log('Backup das personalizações em ' + PastaBackup);
+  end;
+  Copia := AddBackslash(PastaBackup) + Relativo + '.bak';
+  if not CaminhoLocalSeguro(Copia) or not ForceDirectories(ExtractFileDir(Copia)) or
+     not CopyFile(Origem, Copia, True) then
+    RaiseException('Não foi possível copiar ' + Origem + ' para ' + Copia);
+  if (CompareText(GetSHA256OfFile(Copia), HashLocal) <> 0) or
+     (CompareText(GetSHA256OfFile(Origem), HashLocal) <> 0) then
+    RaiseException('A cópia de segurança não pôde ser confirmada para ' + Origem);
+end;
+
+procedure ProcessarArquivo(Relativo, HashAtual, Anteriores: String);
+var
+  Nome, HashLocal: String;
+  Original: Boolean;
+begin
+  if IsUninstaller then begin
+    { Na remoção vale exclusivamente o hash deste build. }
+    RemoverOriginal(Relativo, HashAtual);
+    Exit;
+  end;
+  if Identificando and (Relativo <> '{#ExeName}') and (Relativo <> 'data\app.so') then Exit;
+  Nome := AddBackslash(Destino) + Relativo;
+  if not CaminhoLocalSeguro(Nome) or DirExists(Nome) then
+    RaiseException('Caminho inacessível ou redirecionado: ' + Nome);
+  if not FileExists(Nome) then Exit;
+  HashLocal := Lowercase(GetSHA256OfFile(Nome));
+  Original := (HashLocal = HashAtual) or (Pos(';' + HashLocal + ';', Anteriores) > 0);
+  if Identificando then
+    Reconhecido := Reconhecido or Original
+  else if not Original then
+    FazerBackup(Relativo, HashLocal);
+end;
+
+procedure PercorrerPacote;
+begin
+#include "..\build\verificacoes.iss"
+end;
+
+function PastaVazia: Boolean;
+var
+  Busca: TFindRec;
+begin
+  Result := False;
+  if not FindFirst(AddBackslash(Destino) + '*', Busca) then Exit;
+  try
+    repeat
+      if (Busca.Name <> '.') and (Busca.Name <> '..') then Exit;
+    until not FindNext(Busca);
+    Result := True;
+  finally
+    FindClose(Busca);
+  end;
+end;
+
+function ValidarDestino(Pasta: String): String;
+begin
+  Destino := RemoveBackslashUnlessRoot(Pasta);
+  Atualizando := False;
+  Result := 'Escolha uma pasta local vazia ou a pasta de uma instalação reconhecida do Data7 Expedição.';
+  try
+    if (Length(Destino) <= 3) or (Copy(Destino, 2, 2) <> ':\') or
+       not CaminhoLocalSeguro(Destino) or FileExists(Destino) then Exit;
+    if DirExists(Destino) and not PastaVazia then begin
+      Identificando := True;
+      Reconhecido := False;
+      PercorrerPacote;
+      if not Reconhecido or not FileExists(AddBackslash(Destino) + '{#ExeName}') or
+         not FileExists(AddBackslash(Destino) + 'data\app.so') then Exit;
+      Atualizando := True;
+    end;
+    Result := '';
+  except
+    Result := Result + #13#10 + GetExceptionMessage;
+  end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Erro: String;
+begin
+  Result := True;
+  if (CurPageID = wpSelectDir) and not WizardSilent then begin
+    Erro := ValidarDestino(WizardDirValue);
+    Result := Erro = '';
+    if not Result then MsgBox(Erro, mbError, MB_OK);
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  { Validar novamente inclusive em modo silencioso, antes de substituir qualquer arquivo. }
+  Result := ValidarDestino(ExpandConstant('{app}'));
+  if Result <> '' then Exit;
+  PastaBackup := '';
+  Identificando := False;
+  try
+    PercorrerPacote;
+  except
+    Result := 'Instalação interrompida para proteger seus arquivos.' + #13#10 + GetExceptionMessage;
+  end;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpFinished) and (PastaBackup <> '') then
+    WizardForm.FinishedLabel.Caption := 'Instalação concluída. Os arquivos personalizados foram salvos em:' + #13#10 + PastaBackup;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then begin
+    Destino := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
+    PercorrerPacote;
   end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if CurStep = ssInstall then
-    Atualizando := FileExists(ExpandConstant('{app}\{#ExeName}')) and
-                   FileExists(ExpandConstant('{app}\data\app.so'));
-
   { Só limpar após instalar o novo pacote. Manter a lista para saltos de versão. }
-  if (CurStep <> ssPostInstall) or not Atualizando then
-    Exit;
+  if (CurStep <> ssPostInstall) or not Atualizando then Exit;
 
   { Caminhos e SHA-256 do ZIP 1.3.0+22, retirados no build 23. }
-  RemoverOriginal('icons\cart_in_full.json', '562a7da0296f510c2175a06258b0cf7e02f50de63b7d7ac65858306597d20d38');
-  RemoverOriginal('icons\play_store.png', '20d7e43e4a2314d6b72fe4a3b35752b3911c6c42674d00a40e7788a5e9480488');
-  RemoverOriginal('images\background.png', 'ff9db5bce7314508a2eec652eba572932645dd991d0c15895f342d8ad8467819');
-  RemoverOriginal('images\data7-Icon.png', 'e2165b66e0a9714a25fd5be9f867b5673875e3fcf3f2aee07d55dce17c519554');
-  RemoverOriginal('images\icons8-globo.gif', 'f55f488ff1d8d6e9244fa56e24b92e9aaecf90bf7ce8cb065a2ff41d0ae4b53b');
-  RemoverOriginal('images\log_black_icon.ico', '4ede39490594b0c3e40879674c9aec0d7674436478221a76c88f8d73a021d6cc');
-  RemoverOriginal('images\log_black_icon.png', 'f67a1eff309772319b89981893671cde9f4c090bee1a77604c6652c742295334');
-  RemoverOriginal('images\log_se7e_white.png', 'a18f6a08548055dd6cd20ef5dc7534b7fbe57325eaf2910d7aafdd48b93003ae');
-  RemoverOriginal('sounds\disconected.wav', '1ce44ef43d39d5aefd8b25d96926848c569c1b7c0bfa029dfc8310c2e1f7d50f');
-  RemoverOriginal('sounds\fail.wav', 'f690a8a57f9852cf596e155c91f2f9b461cd97925afa1d5f0958b3f74f0de39a');
-  RemoverOriginal('sounds\notification.wav', 'f5c3fc75ba70b1c5f1080bd08d30892382447dfcc28654c7c1b50c3486bb1464');
+  RemoverOriginal('data\flutter_assets\assets\icons\cart_in_full.json', '562a7da0296f510c2175a06258b0cf7e02f50de63b7d7ac65858306597d20d38');
+  RemoverOriginal('data\flutter_assets\assets\icons\play_store.png', '20d7e43e4a2314d6b72fe4a3b35752b3911c6c42674d00a40e7788a5e9480488');
+  RemoverOriginal('data\flutter_assets\assets\images\background.png', 'ff9db5bce7314508a2eec652eba572932645dd991d0c15895f342d8ad8467819');
+  RemoverOriginal('data\flutter_assets\assets\images\data7-Icon.png', 'e2165b66e0a9714a25fd5be9f867b5673875e3fcf3f2aee07d55dce17c519554');
+  RemoverOriginal('data\flutter_assets\assets\images\icons8-globo.gif', 'f55f488ff1d8d6e9244fa56e24b92e9aaecf90bf7ce8cb065a2ff41d0ae4b53b');
+  RemoverOriginal('data\flutter_assets\assets\images\log_black_icon.ico', '4ede39490594b0c3e40879674c9aec0d7674436478221a76c88f8d73a021d6cc');
+  RemoverOriginal('data\flutter_assets\assets\images\log_black_icon.png', 'f67a1eff309772319b89981893671cde9f4c090bee1a77604c6652c742295334');
+  RemoverOriginal('data\flutter_assets\assets\images\log_se7e_white.png', 'a18f6a08548055dd6cd20ef5dc7534b7fbe57325eaf2910d7aafdd48b93003ae');
+  RemoverOriginal('data\flutter_assets\assets\sounds\disconected.wav', '1ce44ef43d39d5aefd8b25d96926848c569c1b7c0bfa029dfc8310c2e1f7d50f');
+  RemoverOriginal('data\flutter_assets\assets\sounds\fail.wav', 'f690a8a57f9852cf596e155c91f2f9b461cd97925afa1d5f0958b3f74f0de39a');
+  RemoverOriginal('data\flutter_assets\assets\sounds\notification.wav', 'f5c3fc75ba70b1c5f1080bd08d30892382447dfcc28654c7c1b50c3486bb1464');
 end;

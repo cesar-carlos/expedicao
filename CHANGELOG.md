@@ -1,5 +1,12 @@
 # Histórico do coletor Windows
 
+## [1.3.0+25](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B25) · 17/12/2026
+
+- O Inno Setup aceita uma pasta nova, vazia ou reconhecida como instalação do coletor. A validação também vale no modo silencioso.
+- Antes de substituir um arquivo personalizado, o instalador [salva e verifica uma cópia](docs/versoes.md#backup-e-restauração). Uma falha no backup interrompe a atualização antes da substituição.
+- O desinstalador confere o SHA-256 dos arquivos do pacote atual. Preserva arquivos modificados, extras e backups.
+- O [teste integrado](docs/validacao-windows.md#testar-atualizações-do-inno-setup) cobre destino incorreto, personalização somente leitura, falha de backup, reinstalação e alteração após a instalação.
+
 ## [1.3.0+24](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B24) · 17/12/2026
 
 - Ao atualizar na mesma pasta, o Inno Setup remove os 11 recursos originais do build 22 que ficaram fora do build 23. Funciona tanto na atualização direta quanto em estações que já passaram pelo build 23.
