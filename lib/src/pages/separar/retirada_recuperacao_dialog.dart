@@ -52,19 +52,29 @@ class _RetiradaState extends State<RetiradaRecuperacaoDialog> {
       final numero = RetiradaRecuperacao.exibir;
       final unidade = widget.item.unidade;
       final falha = widget.sessao.falha;
+      final contar = widget.sessao.contando;
+      final acumulado = contar
+          ? progresso.totalPelaContagem(_total.text)
+          : null;
       final ativo = !widget.sessao.ocupada && falha == null;
       void fechar() => _fechar.close<String>(context: context);
       void confirmar() {
         if (!ativo) return;
-        final valor = progresso.normalizarTotal(_total.text);
+        final valor = contar
+            ? progresso.totalPelaContagem(_total.text)
+            : progresso.normalizarTotal(_total.text);
         if (valor == null) {
           setState(
-            () => _erro =
-                'Informe mais de ${numero(progresso.retirada)} e até ${numero(progresso.prevista)}, com até 4 casas decimais.',
+            () => _erro = contar
+                ? 'Confira a sobra. Informe de 0 a ${numero(progresso.pendente)} $unidade, com até 4 casas decimais. Se houver mais, solicite supervisão.'
+                : 'Informe mais de ${numero(progresso.retirada)} e até ${numero(progresso.prevista)}, com até 4 casas decimais.',
           );
           return;
         }
-        _fechar.close<String>(context: context, result: valor);
+        _fechar.close<String>(
+          context: context,
+          result: contar ? _total.text : valor,
+        );
       }
 
       return AppKeyboardListener(
@@ -89,7 +99,9 @@ class _RetiradaState extends State<RetiradaRecuperacaoDialog> {
           return KeyEventResult.ignored;
         },
         child: AlertDialog(
-          title: const Text('Registrar retirada'),
+          title: Text(
+            contar ? 'Conferir a sobra física' : 'Registrar retirada',
+          ),
           content: SizedBox(
             width: 430,
             child: SingleChildScrollView(
@@ -109,19 +121,28 @@ class _RetiradaState extends State<RetiradaRecuperacaoDialog> {
                       'Sobra de ${numero(progresso.prevista)} $unidade · Já registrado ${numero(progresso.retirada)} $unidade',
                     ),
                     const SizedBox(height: 10),
-                    const Text(
-                      'Confira o carrinho. Informe o total já retirado, incluindo o que registrou antes.',
+                    Text(
+                      contar
+                          ? 'Restam ${numero(progresso.pendente)} $unidade pelo sistema. Conte somente o excesso que ainda está no carrinho. Mantenha os produtos do pedido no lugar.'
+                          : 'Confira o carrinho. Informe o total já retirado, incluindo o que registrou antes.',
                     ),
                     const SizedBox(height: 16),
                     TextField(
                       controller: _total,
                       autofocus: true,
+                      onChanged: (_) => setState(() => _erro = null),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
                       decoration: InputDecoration(
-                        labelText: 'Total retirado ($unidade)',
+                        labelText: contar
+                            ? 'Sobra ainda no carrinho ($unidade)'
+                            : 'Total retirado ($unidade)',
                         border: const OutlineInputBorder(),
+                        helperText: acumulado == null
+                            ? null
+                            : 'Ao confirmar, o total retirado será de ${numero(acumulado)} $unidade.',
+                        helperMaxLines: 2,
                         errorText: _erro,
                         errorMaxLines: 3,
                       ),
@@ -134,7 +155,10 @@ class _RetiradaState extends State<RetiradaRecuperacaoDialog> {
           actions: [
             ButtonFormElement(name: 'Voltar', onPressed: fechar),
             if (ativo)
-              ButtonFormElement(name: 'Registrar total', onPressed: confirmar),
+              ButtonFormElement(
+                name: contar ? 'Confirmar contagem' : 'Registrar total',
+                onPressed: confirmar,
+              ),
           ],
         ),
       );

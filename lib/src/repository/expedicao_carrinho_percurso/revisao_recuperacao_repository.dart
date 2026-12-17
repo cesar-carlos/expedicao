@@ -54,7 +54,9 @@ class RevisaoRecuperacao {
   final PlanoRecuperacao itens;
   final bool revisada, alterada;
   final String versao;
-  final bool emUso, minhaSessao;
+  final bool emUso, minhaSessao, podeRevisar;
+  final int segundosReserva;
+  bool get reservadaPorOutra => emUso && !minhaSessao;
   final Map<ItemRecuperacao, String> retiradas;
   bool get completa =>
       alterada || retiradas.entries.every((e) => e.key.retirar == e.value);
@@ -75,6 +77,8 @@ class RevisaoRecuperacao {
     this.emUso,
     this.minhaSessao,
     this.retiradas,
+    this.podeRevisar,
+    this.segundosReserva,
   );
 
   // Decisão negativa ou operação antiga sem plano auditado.
@@ -91,6 +95,8 @@ class RevisaoRecuperacao {
         false,
         false,
         const {},
+        true,
+        0,
       );
 
   void conferir(PlanoRecuperacao plano, {required bool comIdentidade}) {
@@ -152,7 +158,12 @@ class RevisaoRecuperacaoRepository {
     final lista = <RevisaoRecuperacao>[];
     for (final linha in dados) {
       if (linha is! Map ||
-          linha.length != 8 ||
+          linha.length != 10 ||
+          linha['PodeRevisar'] is! bool ||
+          linha['SegundosReserva'] is! int ||
+          linha['SegundosReserva'] < 0 ||
+          linha['SegundosReserva'] > 120 ||
+          (linha['SegundosReserva'] > 0) != linha['EmUso'] ||
           linha['EmUso'] is! bool ||
           linha['MinhaSessao'] is! bool ||
           (linha['MinhaSessao'] == true && linha['EmUso'] != true) ||
@@ -190,6 +201,8 @@ class RevisaoRecuperacaoRepository {
         linha['EmUso'],
         linha['MinhaSessao'],
         _retiradas(itens, linha['Retiradas']),
+        linha['PodeRevisar'],
+        linha['SegundosReserva'],
       );
       if (total != id.total ||
           !vistos.add(revisao.operacao) ||
@@ -252,7 +265,10 @@ class RevisaoRecuperacaoRepository {
             .every((e) => revisao.tentativa.chave[e.key] == e.value)) {
       _invalida();
     }
-    if (revisao.emUso && !revisao.minhaSessao) {
+    if (!revisao.podeRevisar && acao != 'liberar') {
+      throw AppError('Solicite a conferência física a um supervisor.');
+    }
+    if (revisao.reservadaPorOutra) {
       throw AppError(
         'A revisão deste carrinho está aberta em outra estação. Aguarde a liberação antes de retirar produtos.',
       );
@@ -312,6 +328,8 @@ class RevisaoRecuperacaoRepository {
       item == null
           ? revisao.retiradas
           : Map.unmodifiable({...revisao.retiradas, item: total!}),
+      revisao.podeRevisar,
+      reservada ? 120 : 0,
     );
   }
 }

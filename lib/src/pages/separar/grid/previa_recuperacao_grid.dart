@@ -233,7 +233,11 @@ class _FontePrevia extends DataGridSource {
         final valor = controle.atual.progresso(item)!;
         if (controle.falha != null) return const Center(child: Text('—'));
         if (coluna == 'Retirada') {
-          if (valor.concluida) {
+          final contar = controle.contando;
+          if (contar && controle.contado(item)) {
+            return const Center(child: Text('Conferida'));
+          }
+          if (!contar && valor.concluida) {
             return const Center(
               child: Text(
                 'Concluída',
@@ -253,10 +257,14 @@ class _FontePrevia extends DataGridSource {
                         produto,
                       );
                       if (total != null && controle.falha == null) {
-                        await controle.registrar(item, total);
+                        if (contar) {
+                          await controle.contar(item, total);
+                        } else {
+                          await controle.registrar(item, total);
+                        }
                       }
                     },
-              child: const Text('Registrar'),
+              child: Text(contar ? 'Contar' : 'Registrar'),
             ),
           );
         }

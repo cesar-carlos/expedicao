@@ -7,6 +7,8 @@ class ReservaF11Fake {
   String get versao =>
       sequencia.toRadixString(16).padLeft(64, '0').toUpperCase();
   String? dona;
+  bool podeRevisar = true;
+  int segundos = 120;
   bool perderProgresso = false;
   bool rejeitarReserva = false;
   final retiradas = <(int, String), String>{};
@@ -16,6 +18,8 @@ class ReservaF11Fake {
     String? sessao,
     bool revisada,
   ) => {
+    'PodeRevisar': podeRevisar,
+    'SegundosReserva': !revisada && dona != null ? segundos : 0,
     'VersaoRevisao': versao,
     'EmUso': !revisada && dona != null,
     'MinhaSessao': !revisada && dona != null && dona == sessao,

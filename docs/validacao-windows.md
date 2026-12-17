@@ -117,6 +117,12 @@ Use duas sessões do desktop com o mesmo documento de homologação. Registre em
 
 Nos dois fluxos, teste a revisão da V000032 com o mesmo operador em duas estações.
 
+- Confira o tempo restante na segunda estação. Renove na primeira e use **Atualizar** na segunda. Mesmo em zero, exija nova consulta. Libere e confira a retomada sem fechar a separação.
+- Com sobra 10 e retirada registrada 4, simule a queda após retirar outras 3 unidades fisicamente. Na retomada, recuse 7 de sobra, confirme 3 e confira o total retirado 7 e o pendente 3. Interrompa novamente. Contar 3 outra vez não deve emitir progresso.
+- Inclua uma linha com retirada concluída. Exija a contagem de zero. Antes de conferir todas as linhas, não permita retirar mais unidades nem concluir com F12.
+- No histórico alterado com sobras, confira que o autor sem permissão não recebe o botão de conclusão nem reserva o carrinho. Verifique também a perda de permissão antes da confirmação.
+- Envie em ambiente isolado um novo pedido sem prévia na própria separação. Confirme a recusa antes da abertura de um estágio ou inserção de itens.
+
 - Confira o plano completo após o sucesso. Um código de barras seguido de Enter não pode confirmar a retirada. Use Esc e reabra pelo F11. A revisão deve reaparecer antes de qualquer nova gravação.
 - Adie e reinicie o aplicativo. Confira o mesmo UUID, destino, produtos, unidades, quantidades e itens gerados. Confirme em outra estação. Na original, verifique que não se pede a mesma retirada outra vez ao consultar o recibo revisado.
 - Interrompa a conexão antes e depois da gravação da ciência. Se o servidor a registrou, a pendência deve desaparecer após consulta. Se não a registrou, o operador deve revisar de novo, sem repetir retiradas já feitas.

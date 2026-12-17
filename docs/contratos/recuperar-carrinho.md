@@ -51,6 +51,8 @@ O envelope usa `Session = socket.id` e `ResponseIn` exclusivo. O desktop interro
 - `VersaoCarrinho` e `VersaoPrevia` intactas, `Operacao` UUID v4 novo por confirmação e `SessionId` igual ao `Session` do envelope.
 - `ItemCarrinhoPercursoOrigem` com cinco dígitos e valor positivo. Apenas o F11 interno acrescenta `ItemCarrinhoPercurso` do destino no mesmo formato.
 
+Os dois comandos exigem `CodSepararEstoqueOrigem` e `VersaoPrevia` para novas gravações, inclusive na mesma separação. A compatibilidade com recibos antigos não autoriza uma nova cópia. O desktop nunca repete a gravação para buscar um recibo.
+
 O pedido não aceita campos extras, inclusive produtos, quantidades e setor. O F11 usa `VersaoCarrinho` do contexto de abertura. A `VersaoEdicao` pertence a outras operações.
 
 O recibo exige uma linha em `Mutation` com a empresa, documento, carrinho, percurso de destino, `ItemCarrinhoPercurso`, `Situacao = SEPARANDO`, `Operacao` original, as três chaves de origem e `ItensRecuperados` entre 1 e 99999. Esse inteiro deve corresponder à contagem de grupos com quantidade positiva a recuperar. O percurso de destino sempre vem como inteiro positivo, inclusive quando omitido no pedido. Se enviado, deve coincidir com o solicitado. O par percurso e estágio de destino deve ser diferente da origem.
@@ -71,13 +73,17 @@ Na reconexão ou reabertura do documento pelo mesmo operador na mesma estação,
 
 O [repositório de revisão](../../lib/src/repository/expedicao_carrinho_percurso/revisao_recuperacao_repository.dart) consulta `separacao.carrinho.recuperar.revisao` com `Where` em lista de pares `key` e `value`. Usa `CodEmpresa`, `CodSepararEstoque` de destino e `CodUsuario` para listar as pendências do operador. Com `Operacao` adicional, exige o histórico daquele UUID, mesmo após a ciência. A tela consulta as revisões ao abrir o documento e nas releituras após reconexão ou aviso, depois das decisões locais.
 
-Cada linha de `Data` contém `Recibo`, `Itens`, `Revisada`, `Alterada`, `VersaoRevisao`, `EmUso`, `MinhaSessao` e `Retiradas`. O desktop verifica o recibo e compara a prévia salva por produto, unidade e ambas as quantidades textuais com quatro casas, independentemente da ordem. A revisão inclui todos os grupos, inclusive produtos ausentes no destino e linhas zeradas. O servidor comprova cada leitura gerada com o histórico. O campo `Item` deve ser único, positivo e ter cinco dígitos para cada grupo recuperado. Com quantidade recuperada zero, exige-se `Item: null`. Uma divergência mantém o bloqueio, mesmo com a contagem correta.
+Cada linha de `Data` contém `Recibo`, `Itens`, `Revisada`, `Alterada`, `VersaoRevisao`, `EmUso`, `MinhaSessao`, `SegundosReserva`, `PodeRevisar` e `Retiradas`. O desktop verifica o recibo e compara a prévia salva por produto, unidade e ambas as quantidades textuais com quatro casas, independentemente da ordem. A revisão inclui todos os grupos, inclusive produtos ausentes no destino e linhas zeradas. O servidor comprova cada leitura gerada com o histórico. O campo `Item` deve ser único, positivo e ter cinco dígitos para cada grupo recuperado. Com quantidade recuperada zero, exige-se `Item: null`. Uma divergência mantém o bloqueio, mesmo com a contagem correta.
 
 A [grade de revisão](../../lib/src/pages/separar/revisao_recuperacao_dialog.dart) aparece depois do sucesso ou da resolução positiva. Com `Alterada=true`, apresenta os dados como históricos. Uma edição posterior, por exemplo a exclusão pelo F8, não autoriza repetir a recuperação nem retirar fisicamente as sobras da operação antiga. Adiar mantém a pendência e bloqueia novas gravações. O F11 volta à revisão.
 
 ### Reserva e retiradas na V000032
 
 A [sessão de revisão](../../lib/src/service/sessao_revisao_recuperacao.dart) reserva a operação antes de exibir o plano, inclusive quando não há sobras. Uma reserva de outra sessão impede a abertura da grade de retiradas. A reserva dura 120 segundos. O desktop tenta renová-la a cada 40 segundos enquanto o diálogo está aberto. Falha na renovação, troca de sessão, alteração do documento ou perda de conexão interrompem a revisão. Ao adiar, o coletor libera a reserva e conserva o progresso. Uma queda pode exigir esperar o vencimento da reserva anterior.
+
+O servidor informa `SegundosReserva` inteiro de 1 a 120 durante a reserva e zero quando livre. O [diálogo de espera](../../lib/src/pages/separar/reserva_recuperacao_dialog.dart) exibe uma estimativa. **Atualizar** ou F12 consulta o UUID original na sessão atual, confere o plano e só solicita a reserva quando o servidor a libera. O relógio local nunca libera o carrinho. Se outra estação já confirmou, nenhuma retirada é repetida.
+
+`PodeRevisar` é a permissão do operador, independente da reserva e do progresso. A consulta é obrigatória nos dois fluxos. Sem autorização, a tela orienta solicitar supervisão e não oferece confirmação. Se a autorização mudar antes da ciência, o coletor libera a própria reserva quando possível. O servidor revalida a operação mesmo após a consulta.
 
 Os quatro canais abaixo usam o prefixo `separacao.carrinho.recuperar.`, a sessão Socket.IO atual e uma linha em `Mutation` com `CodEmpresa`, `CodSepararEstoque`, `CodUsuario`, `Operacao` e a última `VersaoRevisao` de 64 dígitos hexadecimais maiúsculos. A versão identifica o estado conferido pelo servidor dentro da transação. Nunca substituir pela versão da prévia.
 
@@ -89,6 +95,10 @@ Os quatro canais abaixo usam o prefixo `separacao.carrinho.recuperar.`, a sessã
 | `revisar` | Registrar a ciência explícita depois de consultar novamente o UUID | Quatro chaves e `Revisada=true` |
 
 `Retiradas` contém esses três campos do progresso para cada grupo com sobra, inclusive com quantidade inicial `0.0000`. O [cálculo exato](../../lib/src/model/retirada_recuperacao.dart) usa quatro casas decimais, sem ponto flutuante. O novo total deve aumentar e respeitar a sobra planejada. A tela exibe o restante após o retorno da gravação. Uma resposta perdida exige nova consulta antes de continuar. Nunca repetir o avanço automaticamente. A ciência exige a mesma reserva, versão, plano e progresso e todas as sobras registradas. A ciência e o progresso não criam leituras SP.
+
+### Contagem física na retomada
+
+Na retomada local, remota ou supervisionada de uma revisão com sobras e histórico intacto, cada produto e unidade exige **Contar** antes de novas retiradas ou da ciência. O operador informa somente a sobra ainda presente, inclusive zero. O desktop calcula o total já retirado subtraindo essa contagem da sobra prevista. Uma contagem acima do pendente é recusada. Se o total não mudou, a conferência é local. Se aumentou, o desktop envia apenas o novo acumulado por `.progresso` e aguarda o retorno válido. A conferência vale apenas para a revisão aberta. Uma nova interrupção exige outra contagem. O servidor guarda o progresso, sem inventar movimentos físicos ou criar leituras adicionais.
 
 Enquanto houver revisão de sobras pendente, o servidor impede alterações incompatíveis no carrinho e o encerramento da separação por outros operadores. **Supervisão F11** consulta `.revisao` com `Supervisao=S` no `Where`, inclusive na releitura por UUID. A autorização exige editar e salvar carrinhos de outros usuários na empresa. O supervisor assume uma reserva livre ou vencida com o próprio `CodUsuario`. Se `Alterada=true` e houver sobras, a grade é histórica, sem registro de progresso. A ciência exige conferência física supervisionada.
 

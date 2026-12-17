@@ -149,6 +149,7 @@ class PendenciaRecuperacao {
   Future<bool> _revisar(
     RevisaoRecuperacao resultado, {
     RevisaoRecuperacaoRepository? repositorio,
+    bool retomada = true,
   }) async {
     if (!_corresponde(resultado.tentativa)) {
       throw AppError('Confira o operador e a separação do F11.');
@@ -157,6 +158,7 @@ class PendenciaRecuperacao {
     final sessao = SessaoRevisaoRecuperacao(
       repositorio ?? _historico,
       resultado,
+      retomada: retomada,
     );
     try {
       return await sessao.executar(revisar);
@@ -202,12 +204,16 @@ class PendenciaRecuperacao {
                 plano: resultado.itens,
                 comIdentidade: true,
               );
-              if (!await _revisar(resultado)) {
+              if (!await _revisar(resultado, retomada: false)) {
                 agendar();
                 return;
               }
               await arquivo.recuperacaoConfirmada.delete();
-              editar = !resultado.alterada && !resultado.revisada;
+              // Outra estação pode ter concluído e editado o estágio durante a espera.
+              editar =
+                  !resultado.alterada &&
+                  !resultado.revisada &&
+                  !resultado.reservadaPorOutra;
             } catch (_) {
               socket.recovery.mutationUncertain();
               rethrow;

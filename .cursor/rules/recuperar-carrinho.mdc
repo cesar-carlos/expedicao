@@ -1,6 +1,6 @@
 ---
 description: Recuperar carrinho (F11 tela) e Recuperar itens (F11 no carrinho)
-globs: "**/{separar_controller.dart,separacao_controller.dart,percurso_separacao.dart,abertura_carrinho_repository.dart,recuperacao_carrinho_repository.dart,revisao_recuperacao_repository.dart,revisao_recuperacao_dialog.dart,retirada_recuperacao_dialog.dart,retirada_recuperacao.dart,sessao_revisao_recuperacao.dart,supervisao_recuperacao_dialog.dart,previa_recuperacao_grid.dart,pendencia_recuperacao.dart,previa_recuperacao_dialog.dart,carrinho_recovery_validation.dart}"
+globs: "**/{separar_controller.dart,separacao_controller.dart,percurso_separacao.dart,abertura_carrinho_repository.dart,recuperacao_carrinho_repository.dart,revisao_recuperacao_repository.dart,revisao_recuperacao_dialog.dart,reserva_recuperacao_dialog.dart,retirada_recuperacao_dialog.dart,retirada_recuperacao.dart,sessao_revisao_recuperacao.dart,supervisao_recuperacao_dialog.dart,previa_recuperacao_grid.dart,pendencia_recuperacao.dart,previa_recuperacao_dialog.dart,carrinho_recovery_validation.dart}"
 alwaysApply: false
 ---
 
@@ -23,3 +23,6 @@ Contrato: `docs/contratos/recuperar-carrinho.md`.
 - Verificar também pendências do mesmo operador/documento em outra estação. Exibir a grade após a confirmação do servidor. Alterada indica histórico, sem orientar nova retirada. Adiar mantém a pendência. Só registrar `separacao.carrinho.recuperar.revisar` após ciência explícita e nova consulta. Se a resposta se perder, conferir Revisada antes de pedir ciência novamente. Nunca reenviar o F11.
 - V000032. Antes de abrir a grade, reservar pela sessão e VersaoRevisao. Renovar a cada 40 s e liberar ao adiar. Não reutilizar uma reserva de outra sessão. Bloquear retiradas após queda até reconsultar.
 - Registrar QuantidadeRetirada acumulada por produto e unidade com quatro casas. Usar a nova versão em cada gravação. Proibir ciência incompleta e reenvio automático. Com Alterada e sobras, exigir conferência física supervisionada sem progresso. Supervisao=S somente no Where e sempre com o operador do processo.
+- Exigir prévia em novas recuperações, mesmo dentro da mesma separação. A compatibilidade histórica não permite novas cópias sem plano.
+- Conferir SegundosReserva de 0 a 120 e PodeRevisar na lista e na consulta por UUID. Contagem regressiva apenas informativa. Atualizar por consulta, sem renovar ou gravar em nome de outra sessão. Não reservar nem confirmar sem autorização.
+- Na retomada, inclusive por supervisão, exigir a contagem de cada sobra de plano intacto antes de novas retiradas. Subtrair o excesso fisicamente presente da sobra prevista. Recusar redução do total anterior e enviar progresso apenas quando aumentar. Refazer a conferência se interrompida. Histórico alterado continua sem progresso.

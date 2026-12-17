@@ -6,7 +6,7 @@ Para integrar o desktop à API, comece pelos [contratos](./contratos/README.md).
 
 **Confirme a migração V000032 na base de destino e a compatibilidade SQL 130 ou superior.** A V000029 permite [resolver tentativas de F7, F8, salvamento e cancelamento](./contratos/separar-conferir-tudo.md#resolução-de-uma-tentativa-na-v000029). O [F11](./contratos/recuperar-carrinho.md) exige prévia e resolução da V000030, plano e ciência da V000031 e revisão exclusiva da V000032 nos dois fluxos, inclusive ao recuperar na mesma separação.
 
-Com a operação pausada, atualize o servidor e depois os coletores. A versão do instalador e a resposta do `/health` sozinhas não comprovam que a base e os eventos estão prontos. Valide [F7 e F8](./validacao-windows.md#f7-e-f8-por-setor) e [F11 no desktop](./validacao-windows.md#recuperação-atômica-por-f11) antes de liberar o uso.
+Com a operação pausada, atualize o servidor e depois todos os coletores. A consulta do F11 deve devolver `SegundosReserva` e `PodeRevisar`. Não misture versões durante a troca. O servidor recusa novas recuperações sem prévia. A versão do instalador e a resposta do `/health` sozinhas não comprovam que a base e os eventos estão prontos. Valide [F7 e F8](./validacao-windows.md#f7-e-f8-por-setor) e [F11 no desktop](./validacao-windows.md#recuperação-atômica-por-f11) antes de liberar o uso.
 
 O desktop consulta `separacao.carrinho.edicao` antes de preparar F7, F8, [salvamento](./contratos/salvamento-carrinho.md) ou [cancelamento](./contratos/cancelamento-carrinho.md). A [compatibilidade do F9](./feature/falta-estoque/README.md#compatibilidade-do-f9-por-base) inclui requisitos próprios de registro e correção de faltas.
 

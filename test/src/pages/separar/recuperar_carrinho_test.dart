@@ -213,72 +213,162 @@ class _Revisao {
 void main() {
   tearDown(() => Get.reset());
 
+  Future<(MemorySocket, _Revisao, RevisaoRecuperacaoRepository)> abrirRevisao(
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Get.testMode = true;
+    final socket = MemorySocket();
+    final config = _Local(socket)..initSocket();
+    Get.put<AppSocketConfig>(config);
+    Get.put(AppEventState());
+    Get.put(
+      ProcessoExecutavelModel.empty().copyWith(
+        codUsuario: 7,
+        codEmpresa: 1,
+        codOrigem: 71,
+        origem: 'SE',
+      ),
+    );
+    Get.put<SepararGridController>(_Itens());
+    socket.onconnect('supervisor', null);
+    await tester.pumpWidget(
+      GetMaterialApp(
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: const Scaffold(body: Text('Separação')),
+      ),
+    );
+    final apoio = _Revisao()
+      ..recibo = {
+        'CodEmpresa': 1,
+        'CodSepararEstoque': 71,
+        'CodCarrinho': 4,
+        'CodCarrinhoPercurso': 31,
+        'ItemCarrinhoPercurso': '00001',
+        'CodSepararEstoqueOrigem': 70,
+        'CodCarrinhoPercursoOrigem': 30,
+        'ItemCarrinhoPercursoOrigem': '00009',
+        'Operacao': '02e0fb08-69b7-4886-a08a-4ff5f52edac3',
+        'Situacao': 'SEPARANDO',
+        'ItensRecuperados': 1,
+      }
+      ..itens = [
+        for (int i = 1; i <= 500; i++)
+          {
+            'CodProduto': i,
+            'CodUnidadeMedida': 'UN',
+            'Item': i == 1 ? '00001' : null,
+            'QuantidadeRecuperar': i == 1 ? '2.0000' : '0.0000',
+            'QuantidadeRetirar': '4.0000',
+          },
+      ];
+    socket.respond = (body) =>
+        apoio.responder(socket, body, socket.sent.last['event']);
+    final repo = RevisaoRecuperacaoRepository(
+      config,
+      1,
+      71,
+      7,
+      supervisao: true,
+    );
+    return (socket, apoio, repo);
+  }
+
+  testWidgets(
+    'prazo não autoriza retirada e a consulta manual detecta renovação e liberação',
+    (tester) async {
+      final (socket, apoio, repo) = await abrirRevisao(tester);
+      apoio.itens = apoio.itens.take(1).toList();
+      apoio.reserva
+        ..dona = 'anterior'
+        ..segundos = 2;
+      final sessao = SessaoRevisaoRecuperacao(
+        repo,
+        (await repo.pendentes()).single,
+      );
+      addTearDown(sessao.dispose);
+      final fim = sessao.executar(RevisaoRecuperacaoDialog.mostrar);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('mais 2 s'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.textContaining('prazo estimado terminou'), findsOneWidget);
+      expect(find.text('Contar'), findsNothing);
+      apoio.reserva.segundos = 115;
+      await tester.tap(find.text('Atualizar'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('mais 115 s'), findsOneWidget);
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+      apoio.reserva.dona = null;
+      apoio.reserva.retiradas[(1, 'UN')] = '1.0000';
+      await tester.sendKeyEvent(LogicalKeyboardKey.f12);
+      await tester.pumpAndSettle();
+      expect(find.text('Registrar'), findsNothing);
+      await tester.tap(find.text('Contar'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '3.01');
+      await tester.sendKeyEvent(LogicalKeyboardKey.f12);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Informe de 0 a 3'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '2,5');
+      await tester.pump();
+      expect(
+        find.textContaining('total retirado será de 1,5 UN'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Confirmar contagem'));
+      await tester.pumpAndSettle();
+      expect(apoio.reserva.retiradas[(1, 'UN')], '1.5000');
+      expect(find.text('Registrar'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(await fim, isFalse);
+      expect(apoio.reserva.dona, isNull);
+      expect(apoio.revisada, isFalse);
+    },
+  );
+
+  testWidgets('contagem de zero é obrigatória mesmo após a última retirada', (
+    tester,
+  ) async {
+    final (socket, apoio, repo) = await abrirRevisao(tester);
+    apoio.itens = apoio.itens.take(1).toList();
+    apoio.reserva.retiradas[(1, 'UN')] = '4.0000';
+    final sessao = SessaoRevisaoRecuperacao(
+      repo,
+      (await repo.pendentes()).single,
+    );
+    addTearDown(sessao.dispose);
+    final fim = sessao.executar(RevisaoRecuperacaoDialog.mostrar);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.f12);
+    await tester.pumpAndSettle();
+    expect(apoio.revisada, isFalse);
+    await tester.tap(find.text('Contar'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '0');
+    await tester.sendKeyEvent(LogicalKeyboardKey.f12);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Conferi e retirei as sobras'));
+    await tester.pumpAndSettle();
+    expect(await fim, isTrue);
+    expect(
+      socket.sent.where((e) => e['event'].endsWith('.progresso')),
+      isEmpty,
+    );
+  });
+
   testWidgets(
     'supervisor escolhe somente a revisão disponível e a queda interrompe a retirada',
     (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1280, 720));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      Get.testMode = true;
-      final socket = MemorySocket();
-      final config = _Local(socket)..initSocket();
-      Get.put<AppSocketConfig>(config);
-      Get.put(AppEventState());
-      Get.put(
-        ProcessoExecutavelModel.empty().copyWith(
-          codUsuario: 7,
-          codEmpresa: 1,
-          codOrigem: 71,
-          origem: 'SE',
-        ),
-      );
-      Get.put<SepararGridController>(_Itens());
-      socket.onconnect('supervisor', null);
-      await tester.pumpWidget(
-        GetMaterialApp(
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          home: const Scaffold(body: Text('Separação')),
-        ),
-      );
-      final apoio = _Revisao()
-        ..recibo = {
-          'CodEmpresa': 1,
-          'CodSepararEstoque': 71,
-          'CodCarrinho': 4,
-          'CodCarrinhoPercurso': 31,
-          'ItemCarrinhoPercurso': '00001',
-          'CodSepararEstoqueOrigem': 70,
-          'CodCarrinhoPercursoOrigem': 30,
-          'ItemCarrinhoPercursoOrigem': '00009',
-          'Operacao': '02e0fb08-69b7-4886-a08a-4ff5f52edac3',
-          'Situacao': 'SEPARANDO',
-          'ItensRecuperados': 1,
-        }
-        ..itens = [
-          for (int i = 1; i <= 500; i++)
-            {
-              'CodProduto': i,
-              'CodUnidadeMedida': 'UN',
-              'Item': i == 1 ? '00001' : null,
-              'QuantidadeRecuperar': i == 1 ? '2.0000' : '0.0000',
-              'QuantidadeRetirar': '4.0000',
-            },
-        ];
-      socket.respond = (body) =>
-          apoio.responder(socket, body, socket.sent.last['event']);
-      final repo = RevisaoRecuperacaoRepository(
-        config,
-        1,
-        71,
-        7,
-        supervisao: true,
-      );
+      final (socket, apoio, repo) = await abrirRevisao(tester);
       apoio.reserva.dona = 'outra';
       final ocupada = (await repo.pendentes()).single;
       apoio.reserva.dona = null;
       final livre = (await repo.pendentes()).single;
       final escolha = SupervisaoRecuperacaoDialog.escolher([ocupada, livre]);
       await tester.pumpAndSettle();
-      expect(find.text('Em outra estação'), findsOneWidget);
+      expect(find.text('Consultar reserva'), findsOneWidget);
       await tester.tap(find.text('Revisar'));
       await tester.pumpAndSettle();
       expect(await escolha, same(livre));
@@ -290,13 +380,13 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('Supervisão · Carrinho'), findsOneWidget);
-      await tester.tap(find.text('Registrar').hitTestable().first);
+      await tester.tap(find.text('Contar').hitTestable().first);
       await tester.pumpAndSettle();
-      expect(find.text('Registrar total'), findsOneWidget);
+      expect(find.text('Confirmar contagem'), findsOneWidget);
       socket.onclose('transport close');
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
-      expect(find.text('Registrar total'), findsNothing);
+      expect(find.text('Confirmar contagem'), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(find.text('Fechar'), findsOneWidget);
@@ -343,6 +433,8 @@ void main() {
             'VersaoRevisao': 'F' * 64,
             'EmUso': true,
             'MinhaSessao': true,
+            'PodeRevisar': true,
+            'SegundosReserva': 97,
             'Retiradas': [
               if (alterada)
                 {

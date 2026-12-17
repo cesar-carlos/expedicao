@@ -27,10 +27,30 @@ class SessaoRevisaoRecuperacao extends ChangeNotifier {
   String? get falha => _falha;
   bool get supervisao => repositorio.supervisao;
 
-  SessaoRevisaoRecuperacao(this.repositorio, this._atual)
-    : _sessao = repositorio.socket.sessionId,
-      _revisao = repositorio.socket.recovery.revision,
-      _servidor = repositorio.socket.servidor;
+  final bool _retomada;
+  final _contados = <ItemRecuperacao>{};
+  bool get contando =>
+      _retomada && !atual.alterada && _contados.length < atual.retiradas.length;
+  bool contado(ItemRecuperacao item) => _contados.contains(item);
+  int get faltamContar => atual.retiradas.length - _contados.length;
+  bool get disponivel =>
+      !ocupada &&
+      falha == null &&
+      !contando &&
+      atual.podeRevisar &&
+      atual.completa;
+
+  SessaoRevisaoRecuperacao(
+    this.repositorio,
+    this._atual, {
+    bool retomada = true,
+  }) : _retomada =
+           retomada ||
+           _atual.emUso ||
+           _atual.retiradas.values.any((q) => q != '0.0000'),
+       _sessao = repositorio.socket.sessionId,
+       _revisao = repositorio.socket.recovery.revision,
+       _servidor = repositorio.socket.servidor;
 
   void _validar() {
     final socket = repositorio.socket;
@@ -85,7 +105,56 @@ class SessaoRevisaoRecuperacao extends ChangeNotifier {
     }
   }
 
+  // O relógio da tela é informativo. Só uma nova consulta pode liberar a espera.
+  Future<bool> atualizarReserva() async {
+    _validar();
+    final nova = await repositorio.consultar(atual.tentativa, atual.destino!);
+    _validar();
+    nova.conferir(atual.itens, comIdentidade: true);
+    _atual = nova;
+    return nova.revisada || !nova.reservadaPorOutra;
+  }
+
+  Future<void> contar(ItemRecuperacao item, String restante) async {
+    if (_renovando) {
+      try {
+        await _envio;
+      } catch (_) {
+        return;
+      }
+    }
+    final progresso = atual.progresso(item);
+    final total = progresso?.totalPelaContagem(restante);
+    if (ocupada ||
+        !contando ||
+        contado(item) ||
+        total == null ||
+        !atual.minhaSessao ||
+        !atual.podeRevisar) {
+      return;
+    }
+    try {
+      _validar();
+      if (progresso!.retirada != total) {
+        await _registrar(item: item, total: total);
+        _validar();
+      }
+      if (atual.progresso(item)?.retirada == total) {
+        _contados.add(item);
+        notifyListeners();
+      }
+    } catch (erro) {
+      _interromper(erro);
+    }
+  }
+
   Future<void> registrar(ItemRecuperacao item, String total) async {
+    if (contando ||
+        !atual.podeRevisar ||
+        atual.alterada ||
+        !atual.minhaSessao) {
+      return;
+    }
     if (_renovando) {
       try {
         await _envio;
@@ -105,6 +174,21 @@ class SessaoRevisaoRecuperacao extends ChangeNotifier {
       final ok = await mostrar(this);
       _validar();
       return ok;
+    }
+    if (atual.reservadaPorOutra) {
+      final continuar = await mostrar(this);
+      _validar();
+      if (!continuar) return false;
+      if (atual.revisada) return true;
+      if (atual.reservadaPorOutra) {
+        throw AppError('A revisão continua reservada em outra estação.');
+      }
+    }
+    if (!atual.podeRevisar) {
+      if (atual.minhaSessao) await repositorio.liberar(atual);
+      throw AppError(
+        'O carrinho mudou. Solicite a um supervisor que confira o conteúdo físico e o histórico pelo menu Supervisão F11.',
+      );
     }
     await _enviar();
     var proximaRenovacao = 40;
@@ -128,7 +212,7 @@ class SessaoRevisaoRecuperacao extends ChangeNotifier {
       await repositorio.liberar(atual);
       return false;
     }
-    if (!atual.completa) {
+    if (!disponivel) {
       throw AppError(
         'Ainda há sobras pendentes. Confira os produtos antes de concluir.',
       );
@@ -137,6 +221,10 @@ class SessaoRevisaoRecuperacao extends ChangeNotifier {
     ultima.conferir(atual.itens, comIdentidade: true);
     _validar();
     if (ultima.revisada) return true;
+    if (!ultima.podeRevisar) {
+      if (ultima.minhaSessao) await repositorio.liberar(ultima);
+      throw AppError('Solicite a revisão a um supervisor.');
+    }
     if (!ultima.minhaSessao ||
         ultima.versao != atual.versao ||
         ultima.alterada != atual.alterada ||

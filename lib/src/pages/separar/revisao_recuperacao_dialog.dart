@@ -11,6 +11,7 @@ import '../common/confirmation_dialog/confirmation_dialog_controller.dart';
 import '../common/form_element/button_form_element.dart';
 import '../common/message_dialog/message_dialog_view.dart';
 import 'grid/previa_recuperacao_grid.dart';
+import 'reserva_recuperacao_dialog.dart';
 import 'grid/separar_grid_controller.dart';
 
 class RevisaoRecuperacaoDialog extends StatelessWidget {
@@ -50,6 +51,15 @@ class RevisaoRecuperacaoDialog extends StatelessWidget {
 
     if (!confere() || Get.context == null) return false;
     sessao.contextoValido = confere;
+    if (revisao.reservadaPorOutra) {
+      final continuar = await showAppDialog<bool>(
+        context: Get.context!,
+        canCloseWindow: false,
+        exclusivo: ReservaRecuperacaoDialog,
+        builder: (_) => ReservaRecuperacaoDialog(sessao),
+      );
+      return continuar == true && confere();
+    }
     late final controller = ConfirmationDialogController();
     final ok = await showAppDialog<bool>(
       context: Get.context!,
@@ -69,8 +79,7 @@ class RevisaoRecuperacaoDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final revisao = sessao.atual;
-    final disponivel =
-        !sessao.ocupada && sessao.falha == null && revisao.completa;
+    final disponivel = sessao.disponivel;
     final chave = revisao.tentativa.chave;
     final destino = revisao.destino;
     final itens = revisao.itens.keys.toList();
@@ -82,6 +91,8 @@ class RevisaoRecuperacaoDialog extends StatelessWidget {
         sobra
             ? 'O carrinho mudou. Esta grade é histórica. Não repita retiradas. Um supervisor deve conferir o conteúdo físico antes de concluir.'
             : 'O carrinho mudou depois da recuperação. Confira a situação atual antes de movimentar produtos.',
+      (_, _, _, true) when sessao.contando =>
+        'Antes de retirar produtos, conte a sobra que ainda está no carrinho. Confirme a contagem de cada linha, inclusive quando for zero. Linhas a conferir (${sessao.faltamContar}).',
       (_, _, _, true) =>
         revisao.completa
             ? 'Todas as sobras foram registradas. Confira o conteúdo do carrinho antes de concluir.'

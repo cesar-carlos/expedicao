@@ -21,7 +21,7 @@ Repositórios em `lib/src/repository/`. Listen em `*_event_repository.dart` — 
 | `separacao.carrinho.contexto` | `AberturaCarrinhoRepository.consultarVersao` | F4, F6 e F11 consultam por `CodEmpresa` e `CodCarrinho`. A única linha de `Data` devolve as duas chaves e `VersaoCarrinho` com 64 dígitos hexadecimais maiúsculos. |
 | `separacao.carrinho.recuperar.previa` | `PreviaRecuperacao.consultar` | `Where` com a empresa, o operador, ambas as separações, a etiqueta identificada por código, o estágio de origem, o destino conforme a tela e `VersaoCarrinho`. Retorna `VersaoPrevia` e `Itens`. |
 | `separacao.carrinho.recuperar.resolver` | `TentativaRecuperacao.resolver` | [Decisão da V000030](./recuperar-carrinho.md#falha-e-revisão) para ambos os comandos, com `Aplicada` e `Recibo`. |
-| `separacao.carrinho.recuperar.revisao` | `RevisaoRecuperacaoRepository` | [Revisões da V000032](./recuperar-carrinho.md#revisão-dos-produtos) pendentes no documento ou histórico pelo UUID. |
+| `separacao.carrinho.recuperar.revisao` | `RevisaoRecuperacaoRepository` | [Revisões da V000032](./recuperar-carrinho.md#revisão-dos-produtos) pendentes no documento ou histórico pelo UUID. Cada linha traz `SegundosReserva` e `PodeRevisar`. |
 | `separacao.carrinho.recuperar.reservar` | `RevisaoRecuperacaoRepository.reservar` | Reserva a revisão ou renova a sessão por 120 segundos. |
 | `separacao.carrinho.recuperar.progresso` | `RevisaoRecuperacaoRepository.progresso` | Registra o total retirado por produto e unidade com a versão atual. |
 | `separacao.carrinho.recuperar.liberar` | `RevisaoRecuperacaoRepository.liberar` | Libera a reserva ao adiar e mantém o progresso. |

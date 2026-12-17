@@ -39,10 +39,21 @@ void main() {
   Future<void> Function(SessaoRevisaoRecuperacao)? registrar;
   Future<bool> revisar(SessaoRevisaoRecuperacao sessao) async {
     final revisao = sessao.atual;
+    if (revisao.reservadaPorOutra) {
+      if (!await sessao.atualizarReserva()) {
+        throw AppError('Outra estação está revisando.');
+      }
+      return true;
+    }
     vistas.add(revisao);
     if (registrar != null) {
       await registrar!(sessao);
     } else if (aceitar && !revisao.alterada) {
+      if (sessao.contando) {
+        for (final item in revisao.retiradas.keys) {
+          await sessao.contar(item, revisao.progresso(item)!.pendente);
+        }
+      }
       for (final item in revisao.retiradas.keys) {
         if (!revisao.progresso(item)!.concluida) {
           await sessao.registrar(item, item.retirar);
@@ -488,6 +499,82 @@ void main() {
     );
   }
 
+  for (final interno in [false, true]) {
+    test(
+      'retomada exige recontagem de todas as sobras e corrige só o avanço físico, interno=$interno',
+      () async {
+        if (interno) usos.add(destino);
+        aceitar = false;
+        registrar = (sessao) async {
+          expect(sessao.contando, isFalse);
+          await sessao.registrar(sessao.atual.itens.keys.first, '0.2500');
+        };
+        await executar(interno);
+        config.recovery.register(processo, () async {});
+        aceitar = true;
+        registrar = (sessao) async {
+          expect(sessao.faltamContar, 2);
+          final itens = sessao.atual.itens.keys.toList();
+          await sessao.registrar(itens.first, '1.2500');
+          await sessao.contar(itens.first, '1.0001');
+          expect(sessao.faltamContar, 2);
+          await sessao.contar(itens.first, '0,75');
+          expect(sessao.atual.progresso(itens.first)!.retirada, '0.5000');
+          await sessao.contar(itens.first, '0');
+          await sessao.registrar(itens.first, '1.2500');
+          expect(sessao.faltamContar, 1);
+          expect(sessao.atual.progresso(itens.first)!.retirada, '0.5000');
+          await sessao.contar(itens.last, '1,25');
+          expect(sessao.contando, isFalse);
+          for (final item in itens) {
+            await sessao.registrar(item, '1.2500');
+          }
+        };
+        await config.recovery.refresh();
+        expect(
+          socket.sent
+              .where((e) => e['event'].endsWith('.progresso'))
+              .map((e) => e['Mutation'].single['QuantidadeRetirada']),
+          ['0.2500', '0.5000', '1.2500', '1.2500'],
+        );
+        expect(escritas(), hasLength(1));
+        expect(ciencias(), hasLength(1));
+      },
+    );
+    test(
+      'histórico alterado sem autorização não abre retirada nem reserva, interno=$interno',
+      () async {
+        if (interno) usos.add(destino);
+        alterada = true;
+        reserva.podeRevisar = false;
+        await expectLater(executar(interno), throwsA(isA<AppError>()));
+        expect(vistas, isEmpty);
+        expect(registro().arquivo.temRecuperacao, isTrue);
+        expect(
+          socket.sent.where((e) => e['event'].endsWith('.reservar')),
+          isEmpty,
+        );
+        config.recovery.register(processo, () async {});
+        revisada = true;
+        await config.recovery.refresh();
+        expect(registro().arquivo.temRecuperacao, isFalse);
+        expect(ciencias(), isEmpty);
+      },
+    );
+  }
+
+  test(
+    'perda de autorização na releitura libera a própria reserva sem concluir',
+    () async {
+      alterada = true;
+      aoRevisar = () => reserva.podeRevisar = false;
+      await expectLater(executar(), throwsA(isA<AppError>()));
+      expect(socket.sent.last['event'], endsWith('.liberar'));
+      expect(ciencias(), isEmpty);
+      expect(registro().arquivo.temRecuperacao, isTrue);
+    },
+  );
+
   test('reserva anterior ou concorrente impede mostrar retiradas', () async {
     reserva.dona = 'outra';
     await expectLater(executar(), throwsA(isA<AppError>()));
@@ -560,6 +647,13 @@ void main() {
 
   for (final alteracao in [
     {'VersaoRevisao': 'a' * 64},
+    {'SegundosReserva': 1},
+    {'SegundosReserva': -1},
+    {'SegundosReserva': '0'},
+    {'SegundosReserva': 121, 'EmUso': true},
+    {'SegundosReserva': 0, 'EmUso': true},
+    {'PodeRevisar': 1},
+    {'PodeRevisar': null},
     {'EmUso': false, 'MinhaSessao': true},
     {'Retiradas': []},
     for (final qtd in ['1.2501', '0', '-1.0000', '0.00001'])

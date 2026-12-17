@@ -69,7 +69,10 @@ class _SupervisaoState extends State<SupervisaoRecuperacaoDialog> {
                     : "Com sobras"}',
               ),
               trailing: indisponivel
-                  ? const Text('Em outra estação')
+                  ? ButtonFormElement(
+                      name: 'Consultar reserva',
+                      onPressed: () => _fechar(r),
+                    )
                   : ButtonFormElement(
                       name: 'Revisar',
                       onPressed: () => _fechar(r),

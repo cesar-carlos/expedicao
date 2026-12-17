@@ -27,14 +27,26 @@ class RetiradaRecuperacao {
 
   /// A quantidade informada já inclui o que foi registrado em outra sessão.
   String? normalizarTotal(String entrada) {
+    final n = _entrada(entrada);
+    if (n == null || n <= _valor(retirada) || n > _valor(prevista)) return null;
+    return _texto(n);
+  }
+
+  /// Na retomada o operador conta apenas a sobra ainda presente.
+  /// O acumulado já registrado nunca pode diminuir.
+  String? totalPelaContagem(String restante) {
+    final n = _entrada(restante);
+    if (n == null || n > _valor(pendente)) return null;
+    return _texto(_valor(prevista) - n);
+  }
+
+  static BigInt? _entrada(String entrada) {
     final valor = entrada.trim().replaceFirst(',', '.');
     if (!RegExp(r'^[0-9]{1,24}(?:\.[0-9]{1,4})?$').hasMatch(valor)) return null;
     final partes = valor.split('.');
-    final n = BigInt.parse(
+    return BigInt.parse(
       partes.first + (partes.length == 1 ? '' : partes.last).padRight(4, '0'),
     );
-    if (n <= _valor(retirada) || n > _valor(prevista)) return null;
-    return _texto(n);
   }
 
   static String exibir(String valor) =>
