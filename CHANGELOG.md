@@ -1,5 +1,11 @@
 # Histórico do coletor Windows
 
+## [1.3.0+26](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B26) · 17/12/2026
+
+- O instalador e o ZIP incluem os [seis sons compartilhados do Data7](docs/versoes.md#sons-compartilhados-do-data7) em `som`, ao lado do executável. Os sons internos do Flutter continuam separados.
+- Ao detectar `C:\Data7\bin\Data7.exe`, o instalador mantém os sons em `C:\Data7\Expedicao\som` mesmo que o coletor esteja em outra pasta. As cópias de segurança distinguem as personalizações dos dois locais.
+- A instalação aceita um destino que contém apenas a subpasta `som`. A desinstalação preserva os WAV, os demais arquivos dessa pasta e os backups.
+
 ## [1.3.0+25](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B25) · 17/12/2026
 
 - O Inno Setup aceita uma pasta nova, vazia ou reconhecida como instalação do coletor. A validação também vale no modo silencioso.

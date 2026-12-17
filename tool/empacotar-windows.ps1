@@ -19,23 +19,38 @@ try {
     if ($files | Where-Object { $_.Name -match '^\.env|^native_assets\.json$|[.](pfx|key|pdb|log|msix|msi|zip)$' }) {
         throw 'Arquivos indevidos na pasta Release. Gere uma compilação limpa.'
     }
+    # Recusar sobras de builds anteriores e WAVs diferentes da cópia versionada.
+    $sounds = @('Alert','BarcodeScan','Disconected','Error','Fail','Notification') |
+        ForEach-Object { "som\$_.wav" }
+    $soundFiles = @($entries | Where-Object { $_.FullName.StartsWith("$source\som\", [StringComparison]::OrdinalIgnoreCase) })
+    if ($soundFiles.Count -ne $sounds.Count) { throw 'Conteúdo inesperado na pasta som.' }
     # A mesma lista alimenta a cópia e as conferências do instalador e do desinstalador.
     $history = Get-Content -LiteralPath 'tool/hashes-anteriores.json' -Raw | ConvertFrom-Json
     $checks = foreach ($file in $files) {
         $relative = $file.FullName.Substring($source.Length + 1)
         if ($relative -notmatch '^[a-zA-Z0-9._\\ -]+$') { throw "Caminho inválido no pacote: $relative" }
         $hash = (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant()
+        if ($relative -like 'som\*' -and ($relative -cnotin $sounds -or
+            $hash -ne (Get-FileHash -LiteralPath "windows\$relative").Hash)) {
+            throw "Som ausente ou divergente na compilação: $relative"
+        }
         $previous = $history.$relative -join ';'
         if ($previous -and $previous -cnotmatch '^[0-9a-f]{64}(;[0-9a-f]{64})*$') {
             throw "Histórico inválido para $relative"
         }
         [pscustomobject]@{ Path = $relative; Hash = $hash; Previous = $previous }
     }
-    if ('data\app.so' -notin $checks.Path) { throw 'Pacote incompleto. Falta data\app.so.' }
+    foreach ($required in @('data\app.so') + $sounds) {
+        if ($required -cnotin $checks.Path) { throw "Pacote incompleto. Falta $required." }
+    }
     $checks | ForEach-Object {
         $dir = Split-Path $_.Path
         if ($dir) { $dir = "\$dir" }
-        'Source: "{{#ReleaseDir}}\{0}"; DestDir: "{{app}}{1}"; Hash: "{2}"; Flags: ignoreversion overwritereadonly uninsneveruninstall' -f $_.Path, $dir, $_.Hash
+        $entry = 'Source: "{{#ReleaseDir}}\{0}"; DestDir: "{1}"; Hash: "{2}"; Flags: ignoreversion overwritereadonly uninsneveruninstall'
+        $entry -f $_.Path, "{app}$dir", $_.Hash
+        if ($_.Path -in $sounds) {
+            ($entry -f $_.Path, '{#RaizData7}\Expedicao\som', $_.Hash) + '; Check: InstalarSonsData7'
+        }
     } | Set-Content -LiteralPath 'build/arquivos.iss' -Encoding ascii
     $checks | ForEach-Object {
         "  ProcessarArquivo('$($_.Path)', '$($_.Hash)', ';$($_.Previous);');"

@@ -30,15 +30,15 @@ Na versão distribuída, verifique se o botão **Registrar falta** e a tecla F9 
 ## Validar a distribuição
 
 1. Gere o [instalador Inno Setup e o ZIP](versoes.md#gerar-e-distribuir). Confira a versão do executável e do instalador e compare os dois hashes SHA-256 com os arquivos publicados.
-2. Extraia o ZIP em pasta vazia. Compare os caminhos e os hashes dos arquivos com a pasta Release. Confira se as imagens e os sons do coletor correspondem à lista do `pubspec.yaml`.
+2. Extraia o ZIP em pasta vazia. Compare os caminhos e os hashes dos arquivos com a pasta Release. Confira os recursos do Flutter com o `pubspec.yaml` e os seis sons compartilhados com [windows/som](../windows/som).
 3. No instalador, confira a sugestão `C:\Data7\Expedicao` e selecione uma pasta alternativa de teste. Instale duas vezes. Verifique a substituição do executável e dos arquivos em subpastas, inclusive quando estiverem marcados como somente leitura.
 4. Personalize uma imagem do pacote, reinstale e confira o caminho de backup na tela final. Verifique a cópia antes de personalizar novamente a imagem. Desinstale e confira se a última alteração, os arquivos extras e o backup permaneceram intactos.
 
 ### Testar atualizações do Inno Setup
 
-Use PowerShell 7 em uma estação de teste sem instalação registrada ou atalho do coletor. O [teste automatizado](../tool/testar-atualizacao-windows.ps1) executa os instaladores no modo de usuário atual, sem abrir o aplicativo ou acessar a API.
+Use PowerShell 7 e Inno Setup 7. Por padrão, o [teste automatizado](../tool/testar-atualizacao-windows.ps1) compila uma cópia do instalador com identificador de teste e raiz Data7 temporária. Executa em modo de usuário atual, sem abrir o aplicativo ou acessar a API. O teste usa o conteúdo dos ZIP anteriores para simular cada atualização.
 
-1. Obtenha o instalador, o ZIP e os dois arquivos `.sha256` das versões [1.3.0+22](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B22), [1.3.0+23](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B23) e [1.3.0+24](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B24). Guarde cada conjunto em `build/dist/Expedicao-1.3.0-<build>-Windows-x64`, substituindo `<build>` por 22, 23 ou 24.
+1. Obtenha o ZIP e o respectivo `.sha256` das versões [1.3.0+22](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B22), [1.3.0+23](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B23), [1.3.0+24](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B24) e [1.3.0+25](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B25). Guarde cada conjunto em `build/dist/Expedicao-1.3.0-<build>-Windows-x64`, mantendo os nomes publicados.
 2. Gere os pacotes atuais conforme o [guia de distribuição](versoes.md#gerar-e-distribuir). Se houver um `native_assets.json` de teste na raiz de Release, gere uma compilação limpa antes de empacotar.
 3. Execute na raiz do repositório.
 
@@ -50,7 +50,9 @@ O roteiro executa o instalador em modo silencioso e confere o SHA-256 de cada ar
 
 | Cenário | Resultado esperado |
 | --- | --- |
-| Pasta nova ou vazia | Instalação completa e desinstalação sem arquivos residuais. |
+| Pasta nova ou vazia | Instalação completa. Após desinstalar, apenas os seis WAV permanecem. |
+| Só existe a pasta `som` | Instalação e reinstalação após desinstalar são aceitas. Um arquivo alheio ao lado de `som` bloqueia a operação. |
+| Build 25, destino alternativo e Data7 simulado | Os seis WAV são instalados nos dois caminhos. As duas personalizações de `Alert.wav` geram backups distintos. O WAV extra, os backups e os sons permanecem após desinstalar. |
 | Pasta de outro programa com os mesmos nomes de arquivos | Recusa antes da cópia, com inventário e hashes intactos. |
 | Build 22 diretamente ou passando pelo 23 | Limpeza dos 11 obsoletos originais. Preservação de cópias em outro caminho, preferências locais e imagem obsoleta personalizada. |
 | Build 24 com imagem personalizada somente leitura | Backup confirmado antes de substituir. Reinstalar sem novas alterações não duplica a cópia. |
@@ -58,6 +60,8 @@ O roteiro executa o instalador em modo silencioso e confere o SHA-256 de cada ar
 | Nova alteração após a reinstalação | A imagem alterada, o backup anterior e as preferências sobrevivem à desinstalação. |
 
 Ao final, o roteiro confere e remove os próprios arquivos de controle e as pastas vazias de teste. Qualquer arquivo inesperado reprova a validação.
+
+Em uma estação descartável sem `C:\Data7`, atalho ou instalação registrada, use `-InstaladoresReais` para testar também os executáveis de distribuição. Guarde os instaladores históricos com os respectivos arquivos SHA-256 junto dos ZIP. A simulação da raiz Data7 e o teste de dois destinos são exclusivos do modo isolado.
 
 ## Roteiro manual em homologação
 

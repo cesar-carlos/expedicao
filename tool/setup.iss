@@ -2,15 +2,24 @@
 #define ExeName "app_expedicao.exe"
 #define ExePath ReleaseDir + "\" + ExeName
 #define AppBuild GetFileProductVersionString(ExePath)
+#ifdef TesteIsolado
+  #define RaizData7 "{src}\Data7"
+#else
+  #define RaizData7 "C:\Data7"
+#endif
 
 [Setup]
+#ifdef TesteIsolado
+AppId={{D5119442-4ADB-4FFB-BA09-6825E089B595}
+#else
 AppId={{B66D04CC-CA3A-443C-81E0-EF461B7EED1B}
+#endif
 AppName=Data7 Expedicao
 AppVersion={#AppBuild}
 AppPublisher=Data7
 VersionInfoVersion={#GetVersionNumbersString(ExePath)}
 VersionInfoProductTextVersion={#AppBuild}
-DefaultDirName=C:\Data7\Expedicao
+DefaultDirName={#RaizData7}\Expedicao
 DisableDirPage=no
 UsePreviousAppDir=no
 AppendDefaultDirName=no
@@ -47,7 +56,7 @@ Name: "{autoprograms}\Data7 Expedicao"; Filename: "{app}\{#ExeName}"; WorkingDir
 [Code]
 var
   Destino, PastaBackup: String;
-  Identificando, Reconhecido, Atualizando: Boolean;
+  Identificando, Reconhecido, Atualizando, CopiarParaData7: Boolean;
 
 function AtributosDoArquivo(Nome: String): Cardinal;
   external 'GetFileAttributesW@kernel32.dll stdcall';
@@ -101,12 +110,11 @@ begin
   end;
 end;
 
-procedure FazerBackup(Relativo, HashLocal: String);
+procedure FazerBackup(Origem, Relativo, HashLocal: String);
 var
-  Origem, Copia, Raiz, Nova: String;
+  Copia, Raiz, Nova: String;
   Tentativa: Integer;
 begin
-  Origem := AddBackslash(Destino) + Relativo;
   if PastaBackup = '' then begin
     Raiz := AddBackslash(Destino) + 'Backups';
     if not CaminhoLocalSeguro(Raiz) or not ForceDirectories(Raiz) then
@@ -133,18 +141,17 @@ begin
     RaiseException('A cópia de segurança não pôde ser confirmada para ' + Origem);
 end;
 
-procedure ProcessarArquivo(Relativo, HashAtual, Anteriores: String);
+function InstalarSonsData7: Boolean;
+begin
+  { O destino da cópia deve ser exatamente o que passou pela verificação de backup. }
+  Result := CopiarParaData7;
+end;
+
+procedure ConferirArquivo(Nome, Relativo, HashAtual, Anteriores: String);
 var
-  Nome, HashLocal: String;
+  HashLocal: String;
   Original: Boolean;
 begin
-  if IsUninstaller then begin
-    { Na remoção vale exclusivamente o hash deste build. }
-    RemoverOriginal(Relativo, HashAtual);
-    Exit;
-  end;
-  if Identificando and (Relativo <> '{#ExeName}') and (Relativo <> 'data\app.so') then Exit;
-  Nome := AddBackslash(Destino) + Relativo;
   if not CaminhoLocalSeguro(Nome) or DirExists(Nome) then
     RaiseException('Caminho inacessível ou redirecionado: ' + Nome);
   if not FileExists(Nome) then Exit;
@@ -153,7 +160,24 @@ begin
   if Identificando then
     Reconhecido := Reconhecido or Original
   else if not Original then
-    FazerBackup(Relativo, HashLocal);
+    FazerBackup(Nome, Relativo, HashLocal);
+end;
+
+procedure ProcessarArquivo(Relativo, HashAtual, Anteriores: String);
+var
+  Som: Boolean;
+begin
+  Som := CompareText(Copy(Relativo, 1, 4), 'som\') = 0;
+  if IsUninstaller then begin
+    { Os módulos Data7 continuam usando os sons depois de remover o coletor. }
+    if not Som then RemoverOriginal(Relativo, HashAtual);
+    Exit;
+  end;
+  if Identificando and (Relativo <> '{#ExeName}') and (Relativo <> 'data\app.so') then Exit;
+  ConferirArquivo(AddBackslash(Destino) + Relativo, Relativo, HashAtual, Anteriores);
+  if Som and InstalarSonsData7 then
+    ConferirArquivo(ExpandConstant('{#RaizData7}\Expedicao\') + Relativo,
+      'Data7\Expedicao\' + Relativo, HashAtual, Anteriores);
 end;
 
 procedure PercorrerPacote;
@@ -161,7 +185,7 @@ begin
 #include "..\build\verificacoes.iss"
 end;
 
-function PastaVazia: Boolean;
+function PastaVaziaOuSom: Boolean;
 var
   Busca: TFindRec;
 begin
@@ -169,7 +193,10 @@ begin
   if not FindFirst(AddBackslash(Destino) + '*', Busca) then Exit;
   try
     repeat
-      if (Busca.Name <> '.') and (Busca.Name <> '..') then Exit;
+      if (Busca.Name <> '.') and (Busca.Name <> '..') then begin
+        if (CompareText(Busca.Name, 'som') <> 0) or
+           ((Busca.Attributes and $10) = 0) or ((Busca.Attributes and $400) <> 0) then Exit;
+      end;
     until not FindNext(Busca);
     Result := True;
   finally
@@ -181,11 +208,11 @@ function ValidarDestino(Pasta: String): String;
 begin
   Destino := RemoveBackslashUnlessRoot(Pasta);
   Atualizando := False;
-  Result := 'Escolha uma pasta local vazia ou a pasta de uma instalação reconhecida do Data7 Expedição.';
+  Result := 'Escolha uma pasta local vazia, uma que contenha apenas a pasta som ou uma instalação reconhecida do Data7 Expedição.';
   try
     if (Length(Destino) <= 3) or (Copy(Destino, 2, 2) <> ':\') or
        not CaminhoLocalSeguro(Destino) or FileExists(Destino) then Exit;
-    if DirExists(Destino) and not PastaVazia then begin
+    if DirExists(Destino) and not PastaVaziaOuSom then begin
       Identificando := True;
       Reconhecido := False;
       PercorrerPacote;
@@ -218,6 +245,8 @@ begin
   if Result <> '' then Exit;
   PastaBackup := '';
   Identificando := False;
+  CopiarParaData7 := (CompareText(Destino, ExpandConstant('{#RaizData7}\Expedicao')) <> 0) and
+    FileExists(ExpandConstant('{#RaizData7}\bin\Data7.exe'));
   try
     PercorrerPacote;
   except

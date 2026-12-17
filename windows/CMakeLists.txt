@@ -108,3 +108,14 @@ install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
 install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release
   COMPONENT Runtime)
+
+# Recursos compartilhados pelos módulos Data7, fora dos assets do Flutter.
+install(FILES
+  som/Alert.wav
+  som/BarcodeScan.wav
+  som/Disconected.wav
+  som/Error.wav
+  som/Fail.wav
+  som/Notification.wav
+  DESTINATION "${CMAKE_INSTALL_PREFIX}/som"
+  COMPONENT Runtime)
