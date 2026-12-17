@@ -135,6 +135,7 @@ class PercursoSeparacao {
 
   Future<RecuperacaoPreparada> prepararRecuperacao({
     required RevisarRecuperacao revisar,
+    required ConfirmarLeituraSupervisao confirmarLeitura,
     required AppSocketConfig socket,
     required int carrinho,
     required int usuario,
@@ -225,6 +226,7 @@ class PercursoSeparacao {
         documento,
         usuario,
         revisar: revisar,
+        confirmarLeitura: confirmarLeitura,
         diretorio: diretorio,
       );
       return registro.executar(previa, antesDeEnviar, (recibo) async {

@@ -14,9 +14,22 @@ typedef RevisarRecuperacao = Future<bool> Function(
   SessaoRevisaoRecuperacao sessao,
 );
 
+typedef ConfirmarLeituraSupervisao = Future<bool> Function(
+  TentativaRecuperacao tentativa,
+  DestinoRecuperado destino,
+);
+
+class AvisoSupervisaoAdiado extends AppError {
+  AvisoSupervisaoAdiado()
+    : super(
+        'Aviso da supervisão salvo. Use F11 para confirmar a leitura antes de continuar.',
+      );
+}
+
 class PendenciaRecuperacao {
   final AppSocketConfig socket;
   final RevisarRecuperacao revisar;
+  final ConfirmarLeituraSupervisao confirmarLeitura;
   late final _historico = RevisaoRecuperacaoRepository(
     socket,
     empresa,
@@ -40,6 +53,7 @@ class PendenciaRecuperacao {
     this.documento,
     this.usuario, {
     required this.revisar,
+    required this.confirmarLeitura,
     Directory? diretorio,
   }) : servidor = socket.servidor,
        arquivo = ArquivoPendencia.base(
@@ -161,10 +175,12 @@ class PendenciaRecuperacao {
             supervisao: true,
           ),
         );
-        if (arquivo.supervisao.existsSync()) await arquivo.supervisao.delete();
+        if (arquivo.supervisao.existsSync()) {
+          await _registrarAviso(atual.tentativa, atual.destino!);
+        }
       } catch (_) {
         // A ciência pode ter sido concluída mesmo sem resposta.
-        if (arquivo.supervisao.existsSync()) agendar();
+        if (arquivo.temRecuperacao) agendar();
         rethrow;
       }
     });
@@ -263,24 +279,52 @@ class PendenciaRecuperacao {
     }
   }
 
+  // O mesmo arquivo passa de ciência incerta a aviso de leitura local.
+  // Se o processo terminar antes da troca, a retomada ainda consulta o UUID.
+  Future<void> _registrarAviso(
+    TentativaRecuperacao tentativa,
+    DestinoRecuperado destino,
+  ) async {
+    await arquivo.supervisao.rename(arquivo.avisoSupervisao.path);
+    await _lerAviso(tentativa, destino);
+  }
+
+  Future<void> _lerAviso(
+    TentativaRecuperacao tentativa,
+    DestinoRecuperado destino,
+  ) async {
+    if (!_corresponde(tentativa) ||
+        !await confirmarLeitura(tentativa, destino) ||
+        !_corresponde(tentativa)) {
+      throw AvisoSupervisaoAdiado();
+    }
+    await arquivo.avisoSupervisao.delete();
+  }
+
   // O UUID é do autor. O supervisor consulta a revisão com o próprio
   // usuário, sem resolver ou reenviar a recuperação de outra pessoa.
   Future<void> _conferirSupervisao(
     TentativaRecuperacao tentativa,
     PlanoRecuperacao? plano,
-    Object? destino,
-  ) async {
+    Object? destino, {
+    required bool aviso,
+  }) async {
     if (plano == null ||
+        plano.values.whereType<String>().length != tentativa.total ||
         destino is! Map ||
         destino['Percurso'] is! int ||
-        destino['Item'] is! String) {
+        (destino['Percurso'] as int) <= 0 ||
+        destino['Item'] is! String ||
+        !RegExp(r'^(?!00000)\d{5}$').hasMatch(destino['Item'] as String)) {
       throw AppError('[50092] Registro de supervisão do F11 inválido.');
     }
-    final revisao = socket.recovery.revision;
-    final historico = await _supervisao.consultar(tentativa, (
+    final etapa = (
       percurso: destino['Percurso'] as int,
       item: destino['Item'] as String,
-    ));
+    );
+    if (aviso) return _lerAviso(tentativa, etapa);
+    final revisao = socket.recovery.revision;
+    final historico = await _supervisao.consultar(tentativa, etapa);
     historico.conferir(plano, comIdentidade: true);
     if (!historico.teveReserva) {
       throw AppError(
@@ -289,11 +333,7 @@ class PendenciaRecuperacao {
     }
     if (socket.recovery.revision != revisao) return;
     if (!await _revisar(historico, repositorio: _supervisao)) _adiada();
-    await arquivo.supervisao.delete();
-    final carrinho = tentativa.chave['CodCarrinho'];
-    socket.recovery.registrarResultadoLote(
-      'Revisão supervisionada do carrinho $carrinho confirmada na separação $documento.',
-    );
+    await _registrarAviso(tentativa, etapa);
   }
 
   // Primeiro decidir o UUID sob trava no servidor. Só liberar após uma nova
@@ -305,9 +345,11 @@ class PendenciaRecuperacao {
     return () => arquivo.exclusivo(() async {
       if (!arquivo.temRecuperacao) return;
       final confirmado = arquivo.recuperacaoConfirmada.existsSync();
-      final supervisao = arquivo.supervisao.existsSync();
+      final aviso = arquivo.avisoSupervisao.existsSync();
+      final supervisao = aviso || arquivo.supervisao.existsSync();
       final arquivos = [
-        if (supervisao) arquivo.supervisao,
+        if (aviso) arquivo.avisoSupervisao,
+        if (arquivo.supervisao.existsSync()) arquivo.supervisao,
         if (confirmado) arquivo.recuperacaoConfirmada,
         if (arquivo.recuperacao.existsSync()) arquivo.recuperacao,
       ];
@@ -351,6 +393,7 @@ class PendenciaRecuperacao {
           tentativa,
           comIdentidade ? plano : null,
           dados['Destino'],
+          aviso: aviso,
         );
         return;
       }

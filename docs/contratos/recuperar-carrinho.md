@@ -108,7 +108,11 @@ Enquanto houver revisão de sobras pendente, o servidor impede alterações inco
 
 Antes de enviar `.revisar` em **Supervisão F11**, o desktop grava uma pendência `.f11.supervisao` no diretório do servidor, por empresa, documento e supervisor. Guarda o UUID, a origem, o destino e o plano com os itens gerados. O arquivo não contém a sessão nem a versão de gravação. O bloqueio de arquivo é compartilhado com as demais operações do carrinho.
 
-Se a resposta se perder, a reconexão ou a reabertura do documento na mesma estação consulta `.revisao` com o UUID, `Supervisao=S` e o código do supervisor. O desktop verifica a identidade do carrinho e o plano. Com `Revisada=true`, remove a pendência e informa o resultado na próxima tentativa de gravação. Se a revisão continua aberta, exige nova confirmação explícita. A falta de permissão, a ausência do histórico ou uma divergência mantêm o bloqueio. A consulta de supervisão não aciona `.resolver` em nome do autor nem reenvia o F11.
+Se a resposta se perder, a reconexão ou a reabertura do documento na mesma estação consulta `.revisao` com o UUID, `Supervisao=S` e o código do supervisor. O desktop verifica a identidade do carrinho e o plano. Se a revisão continua aberta, exige nova confirmação explícita. A falta de permissão, a ausência do histórico ou uma divergência mantêm o bloqueio. A consulta de supervisão não aciona `.resolver` em nome do autor nem reenvia o F11.
+
+Quando recebe a confirmação de `.revisar` ou encontra `Revisada=true` após uma interrupção, o desktop renomeia o arquivo para `.f11.supervisao.aviso` antes de exibir **Revisão confirmada**. A troca ocorre sob o mesmo bloqueio de arquivo. Se o aplicativo fechar antes da troca, ainda poderá consultar o UUID. Depois da troca, o resultado já está confirmado e a leitura do aviso é local. A reabertura do aviso não repete a reserva, a retirada, a ciência nem o F11.
+
+Nos dois fluxos do F11, somente **Li o aviso** ou F12 no contexto do mesmo supervisor, empresa, servidor e separação remove o arquivo do aviso. **Ler depois**, Esc, o fechamento do aplicativo e a troca de operador preservam o arquivo. Antes de uma nova gravação, retome pelo F11 ou reabra a separação na mesma estação. A leitura não apaga a pendência do autor em outra estação.
 
 Após perda da resposta de `.revisar`, conferir `Revisada` pelo UUID antes de pedir nova confirmação. A retirada física feita antes de registrar o total não é detectável pelo sistema. Contar o conteúdo real antes de continuar.
 

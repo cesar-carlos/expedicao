@@ -6,6 +6,8 @@ import '../../app/app_dialog_route.dart';
 import '../../app/app_socket_config.dart';
 import '../../app/app_raw_keyboard.dart';
 import '../../model/processo_executavel_model.dart';
+import '../../repository/expedicao_carrinho_percurso/recuperacao_carrinho_repository.dart';
+import '../../service/pendencia_recuperacao.dart';
 import '../../service/sessao_revisao_recuperacao.dart';
 import '../common/confirmation_dialog/confirmation_dialog_controller.dart';
 import '../common/form_element/button_form_element.dart';
@@ -26,6 +28,8 @@ class RevisaoRecuperacaoDialog extends StatelessWidget {
     if (recovery.isRefreshing) return true;
     try {
       await recovery.beforeMutation();
+    } on AvisoSupervisaoAdiado {
+      return true;
     } catch (erro) {
       if (Get.context != null) {
         await MessageDialogView.showError(context: Get.context!, error: erro);
@@ -34,21 +38,84 @@ class RevisaoRecuperacaoDialog extends StatelessWidget {
     return true;
   }
 
+  static bool _confere(TentativaRecuperacao tentativa) {
+    final chave = tentativa.chave;
+    if (!Get.isRegistered<ProcessoExecutavelModel>() ||
+        !Get.isRegistered<SepararGridController>()) {
+      return false;
+    }
+    final p = Get.find<ProcessoExecutavelModel>();
+    return p.codEmpresa == chave['CodEmpresa'] &&
+        p.codOrigem == chave['CodSepararEstoque'] &&
+        p.codUsuario == chave['CodUsuario'] &&
+        p.origem == 'SE';
+  }
+
+  static Future<bool> confirmarLeitura(
+    TentativaRecuperacao tentativa,
+    DestinoRecuperado destino,
+  ) async {
+    if (!_confere(tentativa) || Get.context == null) return false;
+    final chave = tentativa.chave;
+    late final controller = ConfirmationDialogController();
+    final leu = await showAppDialog<bool>(
+      context: Get.context!,
+      canCloseWindow: false,
+      exclusivo: RevisaoRecuperacaoDialog,
+      builder: (_) => LocalDialogBuilder<ConfirmationDialogController>(
+        init: controller,
+        builder: (c) => AppKeyboardListener(
+          focusNode: c.formFocusNode,
+          onKey: (event) {
+            if (event.logicalKey == LogicalKeyboardKey.escape ||
+                event.logicalKey == LogicalKeyboardKey.f12) {
+              return c.handleKeyEvent(event);
+            }
+            return KeyEventResult.ignored;
+          },
+          child: Focus(
+            skipTraversal: true,
+            onKeyEvent: (_, event) =>
+                event.logicalKey == LogicalKeyboardKey.enter ||
+                    event.logicalKey == LogicalKeyboardKey.numpadEnter
+                ? KeyEventResult.handled
+                : KeyEventResult.ignored,
+            child: AlertDialog(
+              title: const Text('Revisão confirmada'),
+              content: SizedBox(
+                width: 420,
+                child: SingleChildScrollView(
+                  child: Text(
+                    'O servidor confirmou a revisão do carrinho ${chave['CodCarrinho']} '
+                    'na separação ${chave['CodSepararEstoque']}.\n'
+                    'Percurso ${destino.percurso} · Estágio ${destino.item}\n\n'
+                    'Não repita as retiradas. Se escolher ler depois, use F11 para voltar a este aviso.',
+                  ),
+                ),
+              ),
+              actions: [
+                ButtonFormElement(
+                  name: 'Ler depois',
+                  focusNode: c.notConfirmationFocusNode,
+                  onPressed: c.notConfirmationOnPressed,
+                ),
+                ButtonFormElement(
+                  name: 'Li o aviso',
+                  focusNode: c.confirmationFocusNode,
+                  onPressed: c.confirmationOnPressed,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    return leu == true && _confere(tentativa);
+  }
+
   static Future<bool> mostrar(SessaoRevisaoRecuperacao sessao) async {
     final revisao = sessao.atual;
-    final chave = revisao.tentativa.chave;
-    bool confere() {
-      if (!Get.isRegistered<ProcessoExecutavelModel>() ||
-          !Get.isRegistered<SepararGridController>()) {
-        return false;
-      }
-      final p = Get.find<ProcessoExecutavelModel>();
-      return p.codEmpresa == chave['CodEmpresa'] &&
-          p.codOrigem == chave['CodSepararEstoque'] &&
-          p.codUsuario == chave['CodUsuario'] &&
-          p.origem == 'SE';
-    }
-
+    bool confere() => _confere(revisao.tentativa);
     if (!confere() || Get.context == null) return false;
     sessao.contextoValido = confere;
     if (revisao.reservadaPorOutra) {

@@ -196,10 +196,12 @@ class ArquivoPendencia {
   File get recuperacao => File('${_arquivo.path}.f11');
   File get recuperacaoConfirmada => File('${recuperacao.path}.confirmado');
   File get supervisao => File('${recuperacao.path}.supervisao');
+  File get avisoSupervisao => File('${supervisao.path}.aviso');
   bool get temRecuperacao =>
       recuperacao.existsSync() ||
       recuperacaoConfirmada.existsSync() ||
-      supervisao.existsSync();
+      supervisao.existsSync() ||
+      avisoSupervisao.existsSync();
   File get loteConfirmado => File('${lote.path}.confirmado');
   bool get temLote => lote.existsSync() || loteConfirmado.existsSync();
   bool get temCarrinho =>

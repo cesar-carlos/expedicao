@@ -237,6 +237,7 @@ class SepararController extends GetxController {
           _processoExecutavel.codUsuario,
           diretorio: diretorioPendencias,
           revisar: RevisaoRecuperacaoDialog.mostrar,
+          confirmarLeitura: RevisaoRecuperacaoDialog.confirmarLeitura,
         )..agendar();
         socket.recovery.registerReview(this, recuperacao.revisarRemotas);
         PendenciaLoteSeparacao(
@@ -267,6 +268,8 @@ class SepararController extends GetxController {
           conferencia: false,
         );
       }
+    } on AvisoSupervisaoAdiado {
+      return;
     } catch (error) {
       Get.find<AppSocketConfig>().recovery.invalidate();
       if (!isClosed) {
@@ -625,6 +628,7 @@ class SepararController extends GetxController {
         _processoExecutavel.codUsuario,
         diretorio: diretorioPendencias,
         revisar: RevisaoRecuperacaoDialog.mostrar,
+        confirmarLeitura: RevisaoRecuperacaoDialog.confirmarLeitura,
       );
       await runSocketMutation(
         () => pendencias.supervisionar((lista) async {
@@ -632,6 +636,8 @@ class SepararController extends GetxController {
           return SupervisaoRecuperacaoDialog.escolher(lista);
         }),
       );
+    } on AvisoSupervisaoAdiado {
+      return;
     } catch (erro) {
       if (!isClosed) {
         await MessageDialogView.showError(context: Get.context!, error: erro);
@@ -692,6 +698,7 @@ class SepararController extends GetxController {
               }
               return contexto.prepararRecuperacao(
                 revisar: RevisaoRecuperacaoDialog.mostrar,
+                confirmarLeitura: RevisaoRecuperacaoDialog.confirmarLeitura,
                 socket: Get.find<AppSocketConfig>(),
                 carrinho: escolhido.codCarrinho,
                 usuario: usuario,

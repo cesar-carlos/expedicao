@@ -275,6 +275,74 @@ void main() {
     return (socket, apoio, repo);
   }
 
+  testWidgets('aviso da supervisão exige clique ou F12 e ignora o leitor', (
+    tester,
+  ) async {
+    final (socket, _, repo) = await abrirRevisao(tester);
+    final registro = (await repo.pendentes()).single;
+    Future<bool> mostrar() => RevisaoRecuperacaoDialog.confirmarLeitura(
+      registro.tentativa,
+      registro.destino!,
+    );
+    for (final acao in ['Esc', 'Ler depois', 'Li o aviso', 'F12']) {
+      final resposta = mostrar();
+      await tester.pumpAndSettle();
+      expect(find.text('Revisão confirmada'), findsOneWidget);
+      expect(find.textContaining('carrinho 4 na separação 71'), findsOneWidget);
+      expect(
+        find.textContaining('Percurso 31 · Estágio 00001'),
+        findsOneWidget,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+      await tester.pumpAndSettle();
+      expect(find.text('Li o aviso'), findsOneWidget);
+      if (acao == 'Esc' || acao == 'F12') {
+        await tester.sendKeyEvent(
+          acao == 'Esc' ? LogicalKeyboardKey.escape : LogicalKeyboardKey.f12,
+        );
+      } else {
+        await tester.tap(find.text(acao));
+      }
+      await tester.pumpAndSettle();
+      expect(await resposta, acao == 'F12' || acao == 'Li o aviso');
+      expect(find.text('Separação'), findsOneWidget);
+    }
+    expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+  });
+
+  testWidgets('troca de operador não dá leitura ao aviso em aberto', (
+    tester,
+  ) async {
+    final (_, _, repo) = await abrirRevisao(tester);
+    final registro = (await repo.pendentes()).single;
+    final resposta = RevisaoRecuperacaoDialog.confirmarLeitura(
+      registro.tentativa,
+      registro.destino!,
+    );
+    await tester.pumpAndSettle();
+    Get.delete<ProcessoExecutavelModel>();
+    Get.put(
+      ProcessoExecutavelModel.empty().copyWith(
+        codUsuario: 8,
+        codEmpresa: 1,
+        codOrigem: 71,
+        origem: 'SE',
+      ),
+    );
+    await tester.tap(find.text('Li o aviso'));
+    await tester.pumpAndSettle();
+    expect(await resposta, isFalse);
+    expect(
+      await RevisaoRecuperacaoDialog.confirmarLeitura(
+        registro.tentativa,
+        registro.destino!,
+      ),
+      isFalse,
+    );
+  });
+
   testWidgets(
     'prazo não autoriza retirada e a consulta manual detecta renovação e liberação',
     (tester) async {

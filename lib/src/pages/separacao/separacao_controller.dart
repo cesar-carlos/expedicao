@@ -883,6 +883,7 @@ class SeparacaoController extends GetxController {
             context: Get.context!,
             process: () => contexto.prepararRecuperacao(
               revisar: RevisaoRecuperacaoDialog.mostrar,
+              confirmarLeitura: RevisaoRecuperacaoDialog.confirmarLeitura,
               socket: Get.find<AppSocketConfig>(),
               usuario: usuario,
               carrinho: alvo.codCarrinho,

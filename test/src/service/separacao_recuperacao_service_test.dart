@@ -4,6 +4,7 @@ import 'reserva_f11_fake.dart';
 
 import 'dart:convert';
 
+import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/recuperacao_carrinho_repository.dart';
 import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/revisao_recuperacao_repository.dart';
 
 import 'dart:io';
@@ -37,6 +38,19 @@ void main() {
   late List<Map<String, dynamic>> historico;
   late ReservaF11Fake reserva;
   Future<void> Function(SessaoRevisaoRecuperacao)? registrar;
+  late List<String> avisos;
+  late bool lerAviso;
+  Future<bool> confirmarLeitura(
+    TentativaRecuperacao tentativa,
+    DestinoRecuperado etapa,
+  ) async {
+    expect(tentativa.chave['CodUsuario'], 8);
+    expect(tentativa.chave['CodCarrinho'], 4);
+    expect(etapa, (percurso: 31, item: '00010'));
+    avisos.add(tentativa.chave['Operacao'] as String);
+    return lerAviso;
+  }
+
   Future<bool> revisar(SessaoRevisaoRecuperacao sessao) async {
     final revisao = sessao.atual;
     if (revisao.reservadaPorOutra) {
@@ -122,6 +136,8 @@ void main() {
       .toList();
 
   setUp(() {
+    avisos = [];
+    lerAviso = true;
     reserva = ReservaF11Fake();
     registrar = null;
     Get.testMode = true;
@@ -282,6 +298,7 @@ void main() {
   Future<RecuperacaoPreparada> preparar([bool interno = false]) =>
       processo.prepararRecuperacao(
         revisar: revisar,
+        confirmarLeitura: confirmarLeitura,
         socket: config,
         carrinho: 4,
         usuario: 7,
@@ -302,6 +319,7 @@ void main() {
     71,
     7,
     revisar: revisar,
+    confirmarLeitura: confirmarLeitura,
     diretorio: pasta,
   );
 
@@ -636,6 +654,7 @@ void main() {
         71,
         8,
         revisar: revisar,
+        confirmarLeitura: confirmarLeitura,
         diretorio: pasta,
       );
       final inicio = socket.sent.length;
@@ -650,6 +669,8 @@ void main() {
       expect(comandos.where((e) => e['event'].endsWith('.progresso')), isEmpty);
       expect(ciencias().last['Mutation'].single['CodUsuario'], 8);
       expect(controle.arquivo.temRecuperacao, isFalse);
+      expect(avisos, [recibo['Operacao']]);
+      expect(supervisor.arquivo.temRecuperacao, isFalse);
     },
   );
 
@@ -696,6 +717,7 @@ void main() {
     71,
     8,
     revisar: revisar,
+    confirmarLeitura: confirmarLeitura,
     diretorio: pasta,
   );
 
@@ -763,20 +785,106 @@ void main() {
           expect(vistas, hasLength(telas));
           expect(supervisao().arquivo.temRecuperacao, isFalse);
           expect(registro().arquivo.temRecuperacao, isTrue);
-          await expectLater(
-            config.recovery.beforeMutation(),
-            throwsA(
-              predicate(
-                (e) => AppError.display(
-                  e!,
-                ).contains('Revisão supervisionada do carrinho 4 confirmada'),
-              ),
-            ),
-          );
+          expect(avisos, [recibo['Operacao']]);
         },
       );
     }
   }
+
+  for (final interno in [false, true]) {
+    test(
+      'aviso persiste após reconexão e novo reinício, interno=$interno',
+      () async {
+        await perderRespostaSupervisor(interno: interno);
+        final arquivo = supervisao().arquivo;
+        expect(avisos, isEmpty);
+        lerAviso = false;
+        config.recovery.register(processo, () async {});
+        config.recovery.registerReview(processo, supervisao().revisarRemotas);
+        socket.onconnect('apos-queda', null);
+        await expectLater(
+          config.recovery.refresh(),
+          throwsA(isA<AvisoSupervisaoAdiado>()),
+        );
+        expect(avisos, [recibo['Operacao']]);
+        expect(arquivo.supervisao.existsSync(), isFalse);
+        expect(arquivo.avisoSupervisao.existsSync(), isTrue);
+        expect(arquivo.temRecuperacao, isTrue);
+        expect(config.recovery.blocksMutation, isTrue);
+        expect(ciencias(), hasLength(1));
+
+        final responder = socket.respond;
+        Get.delete<AppSocketConfig>();
+        socket = MemorySocket()..respond = responder;
+        config = _Local(socket)..initSocket();
+        Get.put(config);
+        socket.onconnect('reinicio', null);
+        final pendente = supervisao()..agendar();
+        config.recovery.register(processo, () async {});
+        config.recovery.registerReview(processo, pendente.revisarRemotas);
+        await expectLater(
+          config.recovery.refresh(),
+          throwsA(isA<AvisoSupervisaoAdiado>()),
+        );
+        expect(arquivo.avisoSupervisao.existsSync(), isTrue);
+        expect(socket.sent, isEmpty);
+        lerAviso = true;
+        await config.recovery.refresh();
+        expect(avisos, List.filled(3, recibo['Operacao']));
+        expect(arquivo.temRecuperacao, isFalse);
+        expect(registro().arquivo.temRecuperacao, isTrue);
+        expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+        expect(socket.sent.single['Where'], hasLength(3));
+        config.recovery.invalidate();
+        await config.recovery.refresh();
+        expect(avisos, hasLength(3));
+      },
+    );
+  }
+
+  test('encerra durante o aviso após ciência imediata e retoma sem repetir a operação', () async {
+    aceitar = false;
+    await executar();
+    config.recovery.register(processo, () async {});
+    aceitar = true;
+    await config.recovery.refresh();
+    await expectLater(
+      config.recovery.beforeMutation(),
+      throwsA(isA<AppError>()),
+    );
+    revisada = false;
+    alterada = true;
+    final supervisor = PendenciaRecuperacao(
+      config,
+      1,
+      71,
+      8,
+      revisar: revisar,
+      diretorio: pasta,
+      confirmarLeitura: (_, _) async {
+        expect(supervisao().arquivo.avisoSupervisao.existsSync(), isTrue);
+        throw StateError('tela interrompida');
+      },
+    );
+    await expectLater(
+      supervisor.supervisionar((lista) async => lista.single),
+      throwsStateError,
+    );
+    final total = ciencias().length;
+    final responder = socket.respond;
+    Get.delete<AppSocketConfig>();
+    socket = MemorySocket()..respond = responder;
+    config = _Local(socket)..initSocket();
+    Get.put(config);
+    socket.onconnect('volta', null);
+    supervisao().agendar();
+    config.recovery.register(processo, () async {});
+    await config.recovery.refresh();
+    expect(avisos, [recibo['Operacao']]);
+    expect(total, 2);
+    expect(socket.sent, isEmpty);
+    expect(supervisao().arquivo.temRecuperacao, isFalse);
+  });
 
   test(
     'supervisão sem histórico ou com plano divergente mantém a pendência',
@@ -913,6 +1021,7 @@ void main() {
         71,
         7,
         revisar: revisar,
+        confirmarLeitura: confirmarLeitura,
         diretorio: Directory('${pasta.path}/outra'),
       );
       config.recovery.register(processo, () async {});
@@ -1273,6 +1382,7 @@ void main() {
     await expectLater(
       processo.prepararRecuperacao(
         revisar: revisar,
+        confirmarLeitura: confirmarLeitura,
         socket: config,
         carrinho: 4,
         usuario: 7,
