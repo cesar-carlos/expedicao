@@ -30,7 +30,7 @@ Na versão distribuída, verifique se o botão **Registrar falta** e a tecla F9 
 ## Validar a distribuição
 
 1. Gere o [instalador Inno Setup e o ZIP](versoes.md#gerar-e-distribuir). Confira a versão do executável e do instalador e compare os dois hashes SHA-256 com os arquivos publicados.
-2. Extraia o ZIP em pasta vazia. Compare os caminhos e os hashes dos arquivos com a pasta Release. Confira os recursos do Flutter com o `pubspec.yaml` e os seis sons compartilhados com [windows/som](../windows/som).
+2. Extraia o ZIP em pasta vazia. Confira o aviso `LEIA-ME-ANTES-DE-ATUALIZAR.txt`, exclusivo do ZIP. Compare os demais caminhos e hashes com a pasta Release. Confira os recursos do Flutter com o `pubspec.yaml` e os seis sons compartilhados com [windows/som](../windows/som).
 3. No instalador, confira a sugestão `C:\Data7\Expedicao` e selecione uma pasta alternativa de teste. Instale duas vezes. Verifique a substituição do executável e dos arquivos em subpastas, inclusive quando estiverem marcados como somente leitura.
 4. Personalize uma imagem do pacote, reinstale e confira o caminho de backup na tela final. Verifique a cópia antes de personalizar novamente a imagem. Desinstale e confira se a última alteração, os arquivos extras e o backup permaneceram intactos.
 
@@ -50,6 +50,10 @@ O roteiro executa o instalador em modo silencioso e confere o SHA-256 de cada ar
 
 | Cenário | Resultado esperado |
 | --- | --- |
+| ZIP portátil | O aviso coincide com o guia versionado e os seis WAV conferem com o projeto. |
+| Som bloqueado no ERP | A preparação é interrompida. Uma nova tentativa aceita o backup parcial. |
+| Edição do WAV do ERP enquanto o instalador copia arquivos | Código 27 em modo silencioso. A nova edição permanece e recebe backup na tentativa seguinte. |
+| Reinstalação com `som` e `Backups` | Preserva as cópias antigas. Arquivo alheio diretamente em `Backups` bloqueia a instalação sem aplicativo. |
 | Pasta nova ou vazia | Instalação completa. Após desinstalar, apenas os seis WAV permanecem. |
 | Só existe a pasta `som` | Instalação e reinstalação após desinstalar são aceitas. Um arquivo alheio ao lado de `som` bloqueia a operação. |
 | Build 25, destino alternativo e Data7 simulado | Os seis WAV são instalados nos dois caminhos. As duas personalizações de `Alert.wav` geram backups distintos. O WAV extra, os backups e os sons permanecem após desinstalar. |

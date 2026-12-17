@@ -1,0 +1,20 @@
+COLETOR DESKTOP DATA7 PARA WINDOWS
+
+ATENÇÃO! Extraia o ZIP em uma pasta nova e vazia.
+Se o Windows perguntar se deseja substituir arquivos, cancele a extração.
+O ZIP não faz backup. Substituir pode apagar seus sons personalizados.
+
+Para atualizar uma instalação existente, prefira o instalador Setup.exe.
+Feche o coletor, os módulos Data7 e os editores de áudio antes de começar.
+
+Para continuar usando a versão portátil com segurança
+
+1. Guarde uma cópia da pasta anterior e de C:\Data7\Expedicao\som em outro
+   local. Se o ERP estiver em outra unidade, confira a pasta som dessa instalação.
+2. Confira o SHA-256 do ZIP publicado. Extraia todo o pacote em uma pasta
+   vazia. Mantenha o executável, as DLLs e as pastas data e som juntos.
+3. Copie apenas os WAV personalizados da versão antiga para a nova pasta som.
+   Preserve também seus arquivos extras e os backups. Não misture DLLs de versões
+   diferentes. O ZIP não altera automaticamente a pasta de sons do ERP.
+4. Ajuste o caminho do executável no sistema de origem. Confira a versão no
+   rodapé e teste os sons antes de retirar a pasta anterior.

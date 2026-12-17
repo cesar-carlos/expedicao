@@ -1,5 +1,11 @@
 # Histórico do coletor Windows
 
+## [1.3.0+27](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B27) · 17/12/2026
+
+- O instalador verifica novamente o destino e a cópia de segurança antes de cada substituição. Uma divergência interrompe as próximas cópias. Feche os módulos e repita a instalação antes de usar o coletor.
+- A reinstalação aceita as pastas `som` e `Backups` do coletor, inclusive depois de um backup interrompido.
+- O ZIP inclui [instruções de atualização em pasta nova](tool/LEIA-ME-ANTES-DE-ATUALIZAR.txt). A extração sobre arquivos existentes pode sobrescrever personalizações.
+
 ## [1.3.0+26](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B26) · 17/12/2026
 
 - O instalador e o ZIP incluem os [seis sons compartilhados do Data7](docs/versoes.md#sons-compartilhados-do-data7) em `som`, ao lado do executável. Os sons internos do Flutter continuam separados.

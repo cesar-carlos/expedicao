@@ -57,6 +57,9 @@ Name: "{autoprograms}\Data7 Expedicao"; Filename: "{app}\{#ExeName}"; WorkingDir
 var
   Destino, PastaBackup: String;
   Identificando, Reconhecido, Atualizando, CopiarParaData7: Boolean;
+  Instalando, Interrompida: Boolean;
+  MotivoInterrupcao: String;
+  Arquivos, Versoes, Copias: TStringList;
 
 function AtributosDoArquivo(Nome: String): Cardinal;
   external 'GetFileAttributesW@kernel32.dll stdcall';
@@ -110,7 +113,7 @@ begin
   end;
 end;
 
-procedure FazerBackup(Origem, Relativo, HashLocal: String);
+function FazerBackup(Origem, Relativo, HashLocal: String): String;
 var
   Copia, Raiz, Nova: String;
   Tentativa: Integer;
@@ -139,6 +142,7 @@ begin
   if (CompareText(GetSHA256OfFile(Copia), HashLocal) <> 0) or
      (CompareText(GetSHA256OfFile(Origem), HashLocal) <> 0) then
     RaiseException('A cópia de segurança não pôde ser confirmada para ' + Origem);
+  Result := Copia;
 end;
 
 function InstalarSonsData7: Boolean;
@@ -147,20 +151,75 @@ begin
   Result := CopiarParaData7;
 end;
 
-procedure ConferirArquivo(Nome, Relativo, HashAtual, Anteriores: String);
-var
-  HashLocal: String;
-  Original: Boolean;
+function VersaoLocal(Nome: String): String;
 begin
   if not CaminhoLocalSeguro(Nome) or DirExists(Nome) then
     RaiseException('Caminho inacessível ou redirecionado: ' + Nome);
-  if not FileExists(Nome) then Exit;
-  HashLocal := Lowercase(GetSHA256OfFile(Nome));
-  Original := (HashLocal = HashAtual) or (Pos(';' + HashLocal + ';', Anteriores) > 0);
-  if Identificando then
-    Reconhecido := Reconhecido or Original
-  else if not Original then
-    FazerBackup(Nome, Relativo, HashLocal);
+  Result := '';
+  if FileExists(Nome) then Result := Lowercase(GetSHA256OfFile(Nome));
+end;
+
+procedure ConferirArquivo(Nome, Relativo, HashAtual, Anteriores: String);
+var
+  HashLocal, Copia: String;
+  Original: Boolean;
+begin
+  HashLocal := VersaoLocal(Nome);
+  Original := (HashLocal <> '') and
+    ((HashLocal = HashAtual) or (Pos(';' + HashLocal + ';', Anteriores) > 0));
+  if Identificando then begin
+    Reconhecido := Reconhecido or Original;
+    Exit;
+  end;
+  Copia := '';
+  if (HashLocal <> '') and not Original then
+    Copia := FazerBackup(Nome, Relativo, HashLocal);
+  Arquivos.Add(Nome);
+  Versoes.Add(HashLocal);
+  Copias.Add(Copia);
+end;
+
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  if Interrompida then begin
+    Cancel := True;
+    Confirm := False;
+  end;
+end;
+
+function PodeCopiar(Relativo: String; Compartilhado: Boolean): Boolean;
+var
+  Nome, Erro: String;
+  I: Integer;
+begin
+  Result := False;
+  if Interrompida then Exit;
+  if Compartilhado and not InstalarSonsData7 then Exit;
+  if not Instalando then begin
+    Result := True;
+    Exit;
+  end;
+  if Compartilhado then
+    Nome := ExpandConstant('{#RaizData7}\Expedicao\') + Relativo
+  else
+    Nome := AddBackslash(Destino) + Relativo;
+  try
+    I := Arquivos.IndexOf(Nome);
+    if I < 0 then RaiseException('Destino não verificado.');
+    if VersaoLocal(Nome) <> Versoes[I] then
+      RaiseException('O arquivo foi alterado, criado ou removido durante a instalação.');
+    if (Copias[I] <> '') and (VersaoLocal(Copias[I]) <> Versoes[I]) then
+      RaiseException('A cópia de segurança foi alterada ou removida.');
+    Result := True;
+  except
+    Interrompida := True;
+    Erro := GetExceptionMessage + #13#10 + Nome + #13#10 +
+      'Instalação interrompida. Feche os programas que usam os arquivos e tente novamente.';
+    MotivoInterrupcao := Erro;
+    Log(Erro);
+    SuppressibleMsgBox(Erro, mbError, MB_OK, IDOK);
+    if not WizardSilent then WizardForm.Close;
+  end;
 end;
 
 procedure ProcessarArquivo(Relativo, HashAtual, Anteriores: String);
@@ -185,7 +244,29 @@ begin
 #include "..\build\verificacoes.iss"
 end;
 
-function PastaVaziaOuSom: Boolean;
+function PastaDeBackupsValida(Pasta: String): Boolean;
+var
+  Busca: TFindRec;
+begin
+  Result := False;
+  if not FindFirst(AddBackslash(Pasta) + '*', Busca) then Exit;
+  try
+    repeat
+      if (Busca.Name <> '.') and (Busca.Name <> '..') then begin
+        if ((Busca.Attributes and $10) = 0) or ((Busca.Attributes and $400) <> 0) or
+           (Length(Busca.Name) < 17) or (Busca.Name[9] <> '-') or (Busca.Name[16] <> '-') or
+           (StrToIntDef(Copy(Busca.Name, 1, 8), -1) < 0) or
+           (StrToIntDef(Copy(Busca.Name, 10, 6), -1) < 0) or
+           (StrToIntDef(Copy(Busca.Name, 17, 8), 0) < 1) then Exit;
+      end;
+    until not FindNext(Busca);
+    Result := True;
+  finally
+    FindClose(Busca);
+  end;
+end;
+
+function PastaSemAplicativo: Boolean;
 var
   Busca: TFindRec;
 begin
@@ -194,8 +275,10 @@ begin
   try
     repeat
       if (Busca.Name <> '.') and (Busca.Name <> '..') then begin
-        if (CompareText(Busca.Name, 'som') <> 0) or
-           ((Busca.Attributes and $10) = 0) or ((Busca.Attributes and $400) <> 0) then Exit;
+        if ((Busca.Attributes and $10) = 0) or ((Busca.Attributes and $400) <> 0) then Exit;
+        if CompareText(Busca.Name, 'Backups') = 0 then begin
+          if not PastaDeBackupsValida(AddBackslash(Destino) + Busca.Name) then Exit;
+        end else if CompareText(Busca.Name, 'som') <> 0 then Exit;
       end;
     until not FindNext(Busca);
     Result := True;
@@ -208,11 +291,11 @@ function ValidarDestino(Pasta: String): String;
 begin
   Destino := RemoveBackslashUnlessRoot(Pasta);
   Atualizando := False;
-  Result := 'Escolha uma pasta local vazia, uma que contenha apenas a pasta som ou uma instalação reconhecida do Data7 Expedição.';
+  Result := 'Escolha uma instalação reconhecida ou uma pasta local vazia ou apenas com sons e backups do coletor.';
   try
     if (Length(Destino) <= 3) or (Copy(Destino, 2, 2) <> ':\') or
        not CaminhoLocalSeguro(Destino) or FileExists(Destino) then Exit;
-    if DirExists(Destino) and not PastaVaziaOuSom then begin
+    if DirExists(Destino) and not PastaSemAplicativo then begin
       Identificando := True;
       Reconhecido := False;
       PercorrerPacote;
@@ -245,6 +328,14 @@ begin
   if Result <> '' then Exit;
   PastaBackup := '';
   Identificando := False;
+  if Arquivos = nil then begin
+    Arquivos := TStringList.Create;
+    Versoes := TStringList.Create;
+    Copias := TStringList.Create;
+  end;
+  Arquivos.Clear;
+  Versoes.Clear;
+  Copias.Clear;
   CopiarParaData7 := (CompareText(Destino, ExpandConstant('{#RaizData7}\Expedicao')) <> 0) and
     FileExists(ExpandConstant('{#RaizData7}\bin\Data7.exe'));
   try
@@ -254,8 +345,20 @@ begin
   end;
 end;
 
+{ Na execução silenciosa não há botão Cancelar ativo. Não indicar sucesso
+  se o Check tiver bloqueado a cópia deste e dos próximos arquivos. }
+function GetCustomSetupExitCode: Integer;
+begin
+  if Interrompida then Result := 27 else Result := 0;
+end;
+
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  if (CurPageID = wpFinished) and Interrompida then begin
+    WizardForm.FinishedHeadingLabel.Caption := 'Instalação incompleta';
+    WizardForm.FinishedLabel.Caption := MotivoInterrupcao;
+    Exit;
+  end;
   if (CurPageID = wpFinished) and (PastaBackup <> '') then
     WizardForm.FinishedLabel.Caption := 'Instalação concluída. Os arquivos personalizados foram salvos em:' + #13#10 + PastaBackup;
 end;
@@ -270,6 +373,8 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+  Instalando := CurStep = ssInstall;
+  if Interrompida then Exit;
   { Só limpar após instalar o novo pacote. Manter a lista para saltos de versão. }
   if (CurStep <> ssPostInstall) or not Atualizando then Exit;
 

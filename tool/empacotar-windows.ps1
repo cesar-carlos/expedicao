@@ -47,9 +47,9 @@ try {
         $dir = Split-Path $_.Path
         if ($dir) { $dir = "\$dir" }
         $entry = 'Source: "{{#ReleaseDir}}\{0}"; DestDir: "{1}"; Hash: "{2}"; Flags: ignoreversion overwritereadonly uninsneveruninstall'
-        $entry -f $_.Path, "{app}$dir", $_.Hash
+        ($entry -f $_.Path, "{app}$dir", $_.Hash) + "; Check: PodeCopiar('$($_.Path)', False)"
         if ($_.Path -in $sounds) {
-            ($entry -f $_.Path, '{#RaizData7}\Expedicao\som', $_.Hash) + '; Check: InstalarSonsData7'
+            ($entry -f $_.Path, '{#RaizData7}\Expedicao\som', $_.Hash) + "; Check: PodeCopiar('$($_.Path)', True)"
         }
     } | Set-Content -LiteralPath 'build/arquivos.iss' -Encoding ascii
     $checks | ForEach-Object {
@@ -64,7 +64,7 @@ try {
     if ((Get-Item "$out/$setup.exe").VersionInfo.ProductVersion.Trim() -ne $version) {
         throw 'Versão incorreta no instalador.'
     }
-    Compress-Archive -Path "$source/*" -DestinationPath "$out/$base.zip" -Force
+    Compress-Archive -Path "$source/*","$PSScriptRoot/LEIA-ME-ANTES-DE-ATUALIZAR.txt" -DestinationPath "$out/$base.zip" -Force
     foreach ($file in "$base.zip","$setup.exe") {
         $hash = (Get-FileHash "$out/$file" -Algorithm SHA256).Hash.ToLowerInvariant()
         Set-Content -Path "$out/$file.sha256" -Value "$hash  $file" -Encoding ascii

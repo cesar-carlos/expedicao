@@ -13,6 +13,7 @@ $original = '1.3.0+22'
 $intermediaria = '1.3.0+23'
 $anterior = '1.3.0+24'
 $comBackup = '1.3.0+25'
+$aviso = 'LEIA-ME-ANTES-DE-ATUALIZAR.txt'
 $logo = 'data\flutter_assets\assets\images\log_white.png'
 $sons = 'Alert','BarcodeScan','Disconected','Error','Fail','Notification' | ForEach-Object { "som\$_.wav" }
 
@@ -71,6 +72,7 @@ function Instalar-Coletor([string]$Numero, [switch]$EsperarBloqueio) {
         throw "Falha ao instalar $Numero"
     }
     foreach ($caminho in $pacotes[$Numero].Keys) {
+        if ($caminho -eq $aviso) { continue }
         if ((Get-FileHash -LiteralPath "$destino\$caminho").Hash -ne $pacotes[$Numero][$caminho]) {
             throw "Arquivo divergente em $Numero ($caminho)"
         }
@@ -81,6 +83,9 @@ Confirmar-AmbienteLivre
 $pacotes = @{}
 foreach ($numero in $original, $intermediaria, $anterior, $comBackup, $versao) {
     $pacotes[$numero] = Obter-Hashes $numero
+}
+if ($pacotes[$versao][$aviso] -ne (Get-FileHash -LiteralPath "$root\tool\$aviso").Hash) {
+    throw 'Aviso ausente ou divergente no ZIP.'
 }
 $null = Obter-Pacote $versao '-Setup.exe'
 if (@($pacotes[$versao].Keys | Where-Object { $_ -like 'som\*' }).Count -ne $sons.Count) {
@@ -131,6 +136,32 @@ function Remover-PastasVazias {
     [IO.Directory]::Delete($destino)
 }
 Remover-PastasVazias
+
+# Exercitar a atualização portátil com pastas separadas e sem sobrescrever a antiga.
+function Testar-ZipPortatil {
+    $pasta = (New-Item -ItemType Directory -Path "$build\Teste ZIP $([guid]::NewGuid())").FullName
+    $antiga = New-Item -ItemType Directory -Path "$pasta\Anterior\som"
+    $somAnterior = "$($antiga.FullName)\Alert.wav"
+    Copy-Item -LiteralPath "$root\windows\som\Fail.wav" -Destination $somAnterior
+    $hashAnterior = (Get-FileHash -LiteralPath $somAnterior).Hash
+    $nova = "$pasta\Nova"
+    Expand-Archive -LiteralPath (Obter-Pacote $versao '.zip') -DestinationPath $nova
+    foreach ($relativo in $pacotes[$versao].Keys) {
+        if ((Get-FileHash -LiteralPath "$nova\$relativo").Hash -ne $pacotes[$versao][$relativo]) {
+            throw "Falha na extração de $relativo"
+        }
+    }
+    Copy-Item -LiteralPath $somAnterior -Destination "$nova\som\Alert.wav" -Force
+    foreach ($arquivo in $somAnterior,"$nova\som\Alert.wav") {
+        if ((Get-FileHash -LiteralPath $arquivo).Hash -ne $hashAnterior) { throw 'Som personalizado perdido.' }
+    }
+    Remove-Item -LiteralPath $somAnterior
+    foreach ($relativo in $pacotes[$versao].Keys) { Remove-Item -LiteralPath "$nova\$relativo" }
+    $destino = $pasta
+    Remover-PastasVazias
+    Write-Output 'ZIP extraído em nova pasta, aviso e migração da personalização OK.'
+}
+Testar-ZipPortatil
 
 function Desinstalar-Coletor {
     $unins = "$destino\unins000.exe"
@@ -227,7 +258,7 @@ foreach ($cenario in 'direto', 'intermediario', 'personalizado', 'ativo') {
                     throw "Arquivo do usuário alterado na $passo ($arquivo)"
                 }
             }
-            Write-Output "$passo OK. $($pacotes[$versao].Count) arquivos conferidos."
+            Write-Output "$passo OK. $($pacotes[$versao].Count - 1) arquivos instalados conferidos."
         }
         if ($cenario -eq 'ativo') {
             Set-Content -LiteralPath "$destino\$logo" -Value 'Nova imagem depois de instalar'
@@ -266,6 +297,12 @@ if (!$InstaladoresReais) {
         Write-Output "$passo OK."
     }
 
+    New-Item -ItemType Directory -Path "$destino\Backups" | Out-Null
+    Set-Content -LiteralPath "$destino\Backups\alheio.txt" -Value 'Não remover'
+    Confirmar-Bloqueio
+    Remove-Item -LiteralPath "$destino\Backups\alheio.txt"
+    [IO.Directory]::Delete("$destino\Backups")
+
     # Destino alternativo e Data7 na raiz padrão, com dois sons personalizados distintos.
     $compartilhada = $destino
     $destino = (New-Item -ItemType Directory -Path "$ambiente\Coletor").FullName
@@ -294,6 +331,47 @@ if (!$InstaladoresReais) {
         Remove-Item -LiteralPath $item.Key -Force
     }
     Confirmar-Sons $destino -Limpar
+    # Reprodução da edição posterior ao backup, sem usar arquivos da instalação real.
+    $destino = (New-Item -ItemType Directory -Path "$ambiente\Concorrencia").FullName
+    New-Item -ItemType Directory -Path "$destino\som" | Out-Null
+    $local = "$destino\som\Alert.wav"
+    $externo = "$compartilhada\som\Alert.wav"
+    Set-Content -LiteralPath $local -Value 'Local antes do backup'
+    Set-Content -LiteralPath $externo -Value 'ERP antes do backup'
+    $origem = (Get-FileHash -LiteralPath $local).Hash
+    $arquivoAberto = [IO.File]::Open($externo,'Open','ReadWrite','None')
+    try { Instalar-Coletor $versao -EsperarBloqueio }
+    finally { $arquivoAberto.Dispose() }
+    if (!(Test-Path -LiteralPath "$destino\Backups") -or (Get-FileHash -LiteralPath $local).Hash -ne $origem) {
+        throw 'Esperado backup parcial e arquivo local preservado.'
+    }
+    $opcoes = "/CURRENTUSER /VERYSILENT /NORESTART /NOCLOSEAPPLICATIONS /SUPPRESSMSGBOXES /NOICONS /DIR=""$destino"""
+    try {
+        $p = Start-Process -FilePath $setupTeste -ArgumentList $opcoes -WindowStyle Hidden -PassThru
+        $limite = (Get-Date).AddSeconds(40)
+        while (![IO.File]::Exists("$destino\app_expedicao.exe") -and !$p.HasExited -and (Get-Date) -lt $limite) {
+            Start-Sleep -Milliseconds 5
+        }
+        Set-Content -LiteralPath $externo -Value 'ERP editado durante a cópia'
+        $novo = (Get-FileHash -LiteralPath $externo).Hash
+        $p.WaitForExit()
+        if ($p.ExitCode -ne 27 -or (Get-FileHash -LiteralPath $externo).Hash -ne $novo) {
+            throw "A edição concorrente não interrompeu a instalação com código 27 ($($p.ExitCode))."
+        }
+        Instalar-Coletor $versao
+        Confirmar-Sons $compartilhada
+    } finally { Desinstalar-Coletor }
+    Confirmar-AmbienteLivre
+    try { Instalar-Coletor $versao }
+    finally { Desinstalar-Coletor }
+    Confirmar-AmbienteLivre
+    $copias = @(Get-ChildItem -LiteralPath "$destino\Backups" -Recurse -File -Filter 'Alert.wav.bak')
+    $hashes = $copias | Get-FileHash | Select-Object -ExpandProperty Hash
+    if ($novo -notin $hashes -or $origem -notin $hashes) { throw 'Backup perdido ao retomar.' }
+    foreach ($copia in $copias) { Remove-Item -LiteralPath $copia.FullName }
+    Confirmar-Sons $destino -Limpar
+    Remover-PastasVazias
+    Write-Output 'Backup parcial, edição durante a cópia e reinstalação com som e Backups OK.'
     Confirmar-Sons $compartilhada -Limpar
     Remove-Item -LiteralPath "$data7\bin\Data7.exe", $setupTeste
     $destino = $ambiente

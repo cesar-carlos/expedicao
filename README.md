@@ -1,8 +1,10 @@
 # Coletor de expedição Data7
 
-**Windows x64 · 1.3.0+26** · [Inno Setup e ZIP](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B26) · [Histórico de versões](./CHANGELOG.md) · [Configurar aviso e versão mínima](./docs/versoes.md)
+**Windows x64 · 1.3.0+27** · [Inno Setup e ZIP](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B27) · [Histórico de versões](./CHANGELOG.md) · [Configurar aviso e versão mínima](./docs/versoes.md)
 
 Para atualizar, feche o coletor, execute o **Setup.exe** e selecione a pasta do aplicativo. O assistente valida o destino e guarda as personalizações em `Backups` antes de substituir os arquivos do pacote. Consulte [como recuperar uma cópia](./docs/versoes.md#backup-e-restauração) e [quais arquivos são removidos](./docs/versoes.md#limpeza-durante-a-atualização).
+
+**Extraia o ZIP em uma pasta nova e vazia.** Siga o [guia de atualização portátil](./tool/LEIA-ME-ANTES-DE-ATUALIZAR.txt) para conservar seus arquivos.
 
 O instalador e o ZIP incluem a pasta [`som` usada pelos módulos Data7](./docs/versoes.md#sons-compartilhados-do-data7). O desinstalador preserva essa pasta.
 
