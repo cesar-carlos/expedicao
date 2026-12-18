@@ -1,8 +1,8 @@
 # Histórico do coletor Windows
 
-## Em desenvolvimento
+## [1.3.0+28](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B28) · 18/12/2026
 
-- O F4 usa `separacao.iniciar` para iniciar o documento e seu percurso em uma transação. A abertura exige recibo válido e releitura dos dois registros.
+- O F4 usa `separacao.iniciar` para iniciar o documento e seu percurso em uma transação. A abertura exige recibo válido e releitura dos dois registros. Operadores com setor positivo precisam estar vinculados ao setor na separação.
 - O desktop consulta a reserva do ERP antes de gravar, mesmo se perder o aviso. Avisos repetidos não reiniciam o prazo e o cancelamento confirmado na mesma conexão prevalece sobre respostas fora de ordem.
 
 - Durante a reserva de 10 segundos do ERP, a separação e o carrinho ficam em consulta. O desktop confirma a liberação no servidor. Se a consulta falhar, clique na faixa para tentar novamente. Requer servidor com `separacao.cancelamento.consulta`.

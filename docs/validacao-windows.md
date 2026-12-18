@@ -2,7 +2,7 @@
 
 ## Preparar o ambiente
 
-Use um ambiente de homologação com servidor e coletores atualizados, V000032 aplicada e compatibilidade SQL 130 ou superior. Confirme os canais de [edição e processamento dos lotes](./contratos/consultas.md#expedição--separar). Identifique a empresa e a base atendida antes de testar gravações.
+Use um ambiente de homologação com servidor e coletores atualizados, V000046 aplicada e compatibilidade SQL 130 ou superior. Confirme os canais de [edição e processamento dos lotes](./contratos/consultas.md#expedição--separar). Identifique a empresa e a base atendida antes de testar gravações.
 
 Para o [F12 do carrinho](./contratos/salvamento-carrinho.md), dispute o salvamento com outra sessão, cancelamento e alteração de quantidade. Simule perda de resposta após a gravação e falha na transação em ambiente isolado. Confira as quantidades físicas e a preservação das faltas nas duas sessões.
 
@@ -204,7 +204,7 @@ Registre a revisão do servidor e do desktop. Os testes de serviço estão em [p
 
 ## Teste com os dois coletores
 
-Para validar faltas e cancelamento em duas telas, use uma base de teste com V000032 verificada e registro de falta habilitado. Abra o mesmo documento em duas sessões, uma no Windows e outra no `exp` com as correções de cancelamento e a falta habilitada em debug ou por `--dart-define=FALTA_ESTOQUE_TESTE=true`. Registre as versões dos dois aplicativos. Use o autor da falta para os testes de alteração.
+Para validar faltas e cancelamento em duas telas, use uma base de teste com V000046 verificada e registro de falta habilitado. Abra o mesmo documento em duas sessões, uma no Windows e outra no `exp` com as correções de cancelamento e a falta habilitada em debug ou por `--dart-define=FALTA_ESTOQUE_TESTE=true`. Registre as versões dos dois aplicativos. Use o autor da falta para os testes de alteração.
 
 1. Registre uma falta de 2 unidades em uma linha com saldo suficiente. No outro coletor, releia a linha e altere o total para 3. Confira uma única ocorrência de 3 e o físico inalterado.
 2. Abra a confirmação de cancelamento no Windows. Altere a falta no móvel e confirme a operação antiga. Espere a recusa por conflito, releia a linha e verifique que o carrinho continua aberto com o novo total.

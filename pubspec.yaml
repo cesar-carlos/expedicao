@@ -1,7 +1,7 @@
 name: app_expedicao
 description: Coletor Data7 para separação e conferência de estoque por carrinho no Windows.
 publish_to: "none"
-version: 1.3.0+27
+version: 1.3.0+28
 
 environment:
   sdk: ^3.14.0

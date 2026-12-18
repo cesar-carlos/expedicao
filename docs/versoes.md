@@ -21,10 +21,10 @@ O endpoint atual não tem um campo de versão mínima. O desktop diferencia duas
 
 | NomeApp | IdEmpresa | IdExecutavel | Ativo | Versao | Efeito |
 | --- | --- | --- | --- | --- | --- |
-| `app_expedicao` | `*` | `app_expedicao` | `S` | `1.3.0+27` | Recomenda a atualização a versões inferiores. |
+| `app_expedicao` | `*` | `app_expedicao` | `S` | `1.3.0+28` | Recomenda a atualização a versões inferiores. |
 | `app_expedicao.minima` | `*` | `app_expedicao` | `S` | `1.3.0+22` | Exige pelo menos esta versão. |
 
-Com os dois exemplos ativos, as estações do build 22 ao 26 recebem o aviso e podem continuar. A versão `1.3.0+27` abre diretamente.
+Com os dois exemplos ativos, as estações do build 22 ao 27 recebem o aviso e podem continuar. A versão `1.3.0+28` abre diretamente.
 
 Cadastre as regras na administração da base correspondente, com o código e a data da versão. A publicação no GitHub não grava esses dados. A API de consulta não implementa criação ou alteração. Desative com `Ativo=N` as regras substituídas. Cada chave usa a maior versão ativa. A mínima tem prioridade. Uma versão igual à mínima está liberada.
 
@@ -48,7 +48,7 @@ Há dois formatos oficiais para Windows x64. O instalador Inno Setup permite esc
 
 4. Confira os pacotes e os arquivos `.sha256` em `build/dist`. O script recusa divergência entre o executável e o manifesto. Crie a tag `v<versão+build>` no commit testado e publique os quatro arquivos na mesma Release.
 
-O instalador e o ZIP portátil identificam o **Coletor Desktop** no nome. No build 27, os arquivos são `Expedicao-Coletor-Desktop-1.3.0-27-Windows-x64-Setup.exe` e `Expedicao-Coletor-Desktop-1.3.0-27-Windows-x64.zip`. Para conferir o SHA-256, use o arquivo de mesmo nome com a extensão adicional `.sha256`. Os builds 22 a 24 mantêm os nomes anteriores.
+O instalador e o ZIP portátil identificam o **Coletor Desktop** no nome. No build 28, os arquivos são `Expedicao-Coletor-Desktop-1.3.0-28-Windows-x64-Setup.exe` e `Expedicao-Coletor-Desktop-1.3.0-28-Windows-x64.zip`. Para conferir o SHA-256, use o arquivo de mesmo nome com a extensão adicional `.sha256`. Os builds 22 a 24 mantêm os nomes anteriores.
 
 Use sempre o [empacotador](../tool/empacotar-windows.ps1). Ele gera `build/arquivos.iss` e `build/verificacoes.iss` a partir da mesma lista de caminhos e hashes. Essas informações ficam incorporadas ao instalador e ao desinstalador. Antes de cada novo build, adicione ao [histórico por caminho](../tool/hashes-anteriores.json) os SHA-256 dos arquivos originais do ZIP publicado que serão substituídos por conteúdo diferente. O histórico serve apenas para reconhecer versões anteriores e evitar backups desnecessários.
 
