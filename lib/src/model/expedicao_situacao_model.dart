@@ -36,9 +36,13 @@ abstract class ExpedicaoSituacaoModel {
         fechadaComFalta(situacao);
   }
 
+  static bool permiteEdicaoSE(String estado) =>
+      estado == aguardando || estado == separando;
+
   static bool retrocedeSeparacao(String atual, String recebida) =>
+      (atual == conferido && recebida != cancelada && recebida != conferido) ||
       (atual == cancelada && recebida != cancelada) ||
-      (encerrada(atual) && !encerrada(recebida));
+      (encerrada(atual) && !encerrada(recebida) && recebida != conferido);
 
   // Um aviso da edição de observações pode chegar depois do F12.
   static bool retrocedeConferencia(String atual, String recebida) =>

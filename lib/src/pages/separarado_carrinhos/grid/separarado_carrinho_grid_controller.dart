@@ -150,21 +150,21 @@ class SeparadoCarrinhoGridController extends GetxController {
   }
 
   bool bloqueioERP = false;
-  bool get _cancelada =>
+  bool get _somenteConsulta =>
       Get.isRegistered<ExpedicaoSepararConsultaModel>() &&
-      Get.find<ExpedicaoSepararConsultaModel>().situacao ==
-          ExpedicaoSituacaoModel.cancelada;
+      Get.find<ExpedicaoSepararConsultaModel>().situacao !=
+          ExpedicaoSituacaoModel.separando;
 
   bool canRemove(ExpedicaoCarrinhoPercursoEstagioConsultaModel item) {
     return !bloqueioERP &&
-        !_cancelada &&
+        !_somenteConsulta &&
         item.situacao != ExpedicaoSituacaoModel.cancelada &&
         item.situacao != ExpedicaoSituacaoModel.separado;
   }
 
   bool canSave(ExpedicaoCarrinhoPercursoEstagioConsultaModel item) {
     return !bloqueioERP &&
-        !_cancelada &&
+        !_somenteConsulta &&
         item.situacao != ExpedicaoSituacaoModel.cancelada &&
         item.situacao != ExpedicaoSituacaoModel.separado;
   }

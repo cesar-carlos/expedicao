@@ -1,5 +1,9 @@
 # Histórico do coletor Windows
 
+## Ainda não publicado
+
+- A liberação da reserva do ERP mantém a separação em consulta quando o documento está pausado ou encerrado. A bipagem e os atalhos de alteração do carrinho exigem uma separação em andamento. A revisão física de recuperações F11 continua disponível.
+
 ## [1.3.0+28](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B28) · 18/12/2026
 
 - O F4 usa `separacao.iniciar` para iniciar o documento e seu percurso em uma transação. A abertura exige recibo válido e releitura dos dois registros. Operadores com setor positivo precisam estar vinculados ao setor na separação.

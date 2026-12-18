@@ -93,11 +93,21 @@ class SepararController extends GetxController {
 
   BloqueioCancelamentoSE? _monitor;
   int get revisaoERP => _monitor?.revisao ?? 0;
-  bool get temporario => !cancelada && _monitor?.bloqueado == true;
-  bool get bloqueada => cancelada || temporario;
-  String? get avisoERP => temporario ? _monitor?.aviso : null;
+  bool get temporario => !cancelada && _monitor?.temporario == true;
+  bool get bloqueada =>
+      !ExpedicaoSituacaoModel.permiteEdicaoSE(_expedicaoSituacao) ||
+      _monitor?.bloqueado == true;
+  bool get bloqueiaCarrinho => bloqueada || _expedicaoSituacao != 'SEPARANDO';
+  String? get avisoERP {
+    if (temporario) return _monitor?.aviso;
+    if (!cancelada && bloqueada) return '$_expedicaoSituacao. Apenas consulta.';
+    return null;
+  }
+
   void Function()? get tentarNovamente =>
-      temporario && _monitor!.erro ? _monitor!.consultar : null;
+      !cancelada && (_monitor?.erro == true || (!temporario && bloqueada))
+      ? _monitor?.consultar
+      : null;
 
   String get expedicaoSituacaoDisplay {
     if (cancelada) return 'Separação cancelada. Apenas consulta.';
@@ -112,7 +122,19 @@ class SepararController extends GetxController {
         )) {
       return;
     }
-    if (ExpedicaoSituacaoModel.encerrada(situacao)) _carrinhoPercurso = null;
+    if (situacao != ExpedicaoSituacaoModel.cancelada) {
+      _monitor?.restringir(situacao);
+    }
+    if (_monitor?.bloqueado == true &&
+        ExpedicaoSituacaoModel.permiteEdicaoSE(situacao) &&
+        !ExpedicaoSituacaoModel.permiteEdicaoSE(_expedicaoSituacao)) {
+      _separarConsulta.situacao = _expedicaoSituacao;
+      Get.find<ExpedicaoSepararConsultaModel>().situacao = _expedicaoSituacao;
+      return;
+    }
+    if (ExpedicaoSituacaoModel.encerrada(situacao) || situacao == 'CONFERIDO') {
+      _carrinhoPercurso = null;
+    }
     if (_expedicaoSituacao == situacao &&
         _separarConsulta.situacao == situacao) {
       AppSocketListenLog.applied(
@@ -139,10 +161,8 @@ class SepararController extends GetxController {
   void _atualizarBloqueio() {
     if (Get.isRegistered<SeparadoCarrinhoGridController>()) {
       final grade = Get.find<SeparadoCarrinhoGridController>();
-      if (grade.bloqueioERP != temporario) {
-        grade.bloqueioERP = temporario;
-        grade.update();
-      }
+      grade.bloqueioERP = temporario;
+      grade.update();
     }
     update();
   }
@@ -187,7 +207,9 @@ class SepararController extends GetxController {
           if (!isClosed) _atualizarBloqueio();
         },
         receberCancelamento,
+        aplicarSituacao: aplicarSituacao,
       );
+      _monitor!.restringir(_expedicaoSituacao);
     }
     formFocusNode = FocusNode()..requestFocus();
 
@@ -714,7 +736,7 @@ class SepararController extends GetxController {
   }
 
   Future<void> supervisionarRecuperacoes() async {
-    if (bloqueada) return;
+    if (temporario) return;
     if (_abrindoCarrinho ||
         _finalizando ||
         _separarCarrinhosController.processando) {
@@ -750,7 +772,7 @@ class SepararController extends GetxController {
   }
 
   Future<void> recuperarCarrinho() async {
-    if (bloqueada) return;
+    if (temporario || cancelada) return;
     if (_abrindoCarrinho ||
         _finalizando ||
         _separarCarrinhosController.processando) {
@@ -758,7 +780,11 @@ class SepararController extends GetxController {
     }
     _abrindoCarrinho = true;
     try {
-      if (await RevisaoRecuperacaoDialog.tratarPendencia()) return;
+      if (await RevisaoRecuperacaoDialog.tratarPendencia() ||
+          bloqueada ||
+          isClosed) {
+        return;
+      }
       await _recuperarCarrinho();
     } finally {
       _abrindoCarrinho = false;

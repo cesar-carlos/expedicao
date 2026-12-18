@@ -233,8 +233,9 @@ class AppSocketConfig extends GetxController {
     int empresa,
     int documento,
     void Function() atualizar,
-    void Function() cancelar,
-  ) {
+    void Function() cancelar, {
+    void Function(String)? aplicarSituacao,
+  }) {
     final chave = (servidor.toLowerCase(), empresa, documento);
     _monitores.remove(chave)?.encerrar();
     return _monitores[chave] = BloqueioCancelamentoSE(
@@ -262,6 +263,7 @@ class AppSocketConfig extends GetxController {
       },
       atualizar,
       cancelar,
+      aplicarSituacao: aplicarSituacao,
     );
   }
 
@@ -307,7 +309,9 @@ class AppSocketConfig extends GetxController {
       final documento = linha[percurso ? 'CodOrigem' : 'CodSepararEstoque'];
       final monitor = _monitores[(servidor.toLowerCase(), empresa, documento)];
       if (monitor != null &&
-          (monitor.bloqueado ||
+          ((_escritasRevisaoF11.contains(canal)
+                  ? monitor.temporario
+                  : monitor.bloqueado) ||
               revisoes.putIfAbsent(monitor, () => monitor.revisao) !=
                   monitor.revisao)) {
         throw AppError(
@@ -384,7 +388,10 @@ class AppSocketConfig extends GetxController {
     // Uma sessão saudável também pode perder um aviso do ERP. Consultar
     // cada documento uma vez, antes de criar a requisição de escrita.
     for (final monitor in revisoes.keys) {
-      if (!await monitor.autorizarGravacao() ||
+      if (!await monitor.autorizarGravacao(
+            eventSuffix,
+            revisaoFisica: _escritasRevisaoF11.contains(eventSuffix),
+          ) ||
           !identical(socket, _socket) ||
           session != sessionId ||
           socket.disconnected ||
@@ -508,7 +515,13 @@ class AppSocketConfig extends GetxController {
             'Servidor alterado. Reabra o documento antes de continuar.',
           );
         }
+        final consultados = revisoes.length;
         _validarCancelamentoSE(eventSuffix, body['Mutation'], revisoes);
+        if (consultados != revisoes.length) {
+          throw AppError(
+            'A separação mudou. Confira o documento antes de continuar.',
+          );
+        }
       }
       final encoded = jsonEncode(body);
       emitted = true;

@@ -12,8 +12,10 @@ class BloqueioCancelamentoSE {
     this.documento,
     this.ler,
     this.atualizar,
-    this.cancelar,
-  );
+    this.cancelar, {
+    this.aplicarSituacao,
+  });
+  final void Function(String)? aplicarSituacao;
   final int empresa, documento;
   final Future<dynamic> Function() ler;
   final void Function() atualizar, cancelar;
@@ -26,7 +28,27 @@ class BloqueioCancelamentoSE {
   int _revisao = 0;
   int get revisao => _revisao;
   bool _bloqueado = true;
-  bool get bloqueado => _bloqueado;
+  String? _situacao;
+  bool get temporario => _bloqueado;
+  bool get bloqueado =>
+      temporario || !ExpedicaoSituacaoModel.permiteEdicaoSE(_situacao ?? '');
+
+  // Uma atualização do cabeçalho pode restringir a edição durante uma
+  // consulta. Só uma nova leitura do monitor pode voltar a autorizá-la.
+  void restringir(String estado) {
+    if (_encerrado ||
+        ExpedicaoSituacaoModel.permiteEdicaoSE(estado) ||
+        estado == _situacao) {
+      return;
+    }
+    final reler =
+        temporario && !erro && _versao > 0 && _prazo?.isActive != true;
+    _versao++;
+    if (!temporario) _revisao++;
+    _situacao = estado;
+    if (reler) unawaited(consultar());
+  }
+
   void _bloquear(bool valor) {
     if (valor && !_bloqueado) _revisao++;
     _bloqueado = valor;
@@ -114,9 +136,20 @@ class BloqueioCancelamentoSE {
     await _consultar();
   }
 
-  Future<bool> autorizarGravacao() async {
-    if (_encerrado || bloqueado) return false;
-    return _consultar();
+  Future<bool> autorizarGravacao(
+    String canal, {
+    required bool revisaoFisica,
+  }) async {
+    if (_encerrado || temporario || (bloqueado && !revisaoFisica)) return false;
+    if (!await _consultar()) return false;
+    if (revisaoFisica) return true;
+    return !bloqueado &&
+        (_situacao == 'SEPARANDO' ||
+            const {
+              'separacao.iniciar',
+              'separacao.carrinho.recuperar',
+              'separar.update',
+            }.contains(canal));
   }
 
   Future<bool> _consultar({bool liberacao = false}) async {
@@ -125,7 +158,7 @@ class BloqueioCancelamentoSE {
     final versao = ++_versao;
     if (liberacao) _liberacaoEmConsulta = versao;
     _prazo?.cancel();
-    if (bloqueado) {
+    if (temporario) {
       erro = false;
       aviso = 'Consultando a situação da separação…';
       atualizar();
@@ -149,11 +182,19 @@ class BloqueioCancelamentoSE {
         _aguardar(linha['SegundosRestantes']);
         return false;
       }
-      if (bloqueado) {
-        _bloquear(false);
-        erro = false;
-        atualizar();
+      final estado = linha['Situacao'] as String;
+      if (ExpedicaoSituacaoModel.retrocedeSeparacao(_situacao ?? '', estado)) {
+        throw const FormatException('Situação anterior ao fechamento.');
       }
+      final mudou = temporario || _situacao != estado;
+      if (!bloqueado && !ExpedicaoSituacaoModel.permiteEdicaoSE(estado)) {
+        _revisao++;
+      }
+      _situacao = estado;
+      _bloquear(false);
+      erro = false;
+      aplicarSituacao?.call(estado);
+      if (mudou) atualizar();
       return true;
     } catch (e) {
       if (versao != _versao) return false;

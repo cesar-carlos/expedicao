@@ -258,6 +258,33 @@ void cenario({required bool semAviso, bool cancelamentoERP = false}) {
         aviso(1, 72, 'CANCELADA');
         expect(controller.cancelada, isFalse);
         expect(controller.podeEditarObservacao, isTrue);
+        documento['Situacao'] = 'EM PAUSA';
+        socket.emitEvent([
+          'separacao.cancelamento.listen',
+          '{"Data":[{"CodEmpresa":1,"CodSepararEstoque":71,"Situacao":"SEPARANDO","Bloqueado":false,"SegundosRestantes":0}]}',
+        ]);
+        await tester.pumpAndSettle();
+        expect(controller.temporario, isFalse);
+        expect(controller.bloqueada, isTrue);
+        expect(controller.podeEditarObservacao, isFalse);
+        expect(
+          controller.expedicaoSituacaoDisplay,
+          contains('Apenas consulta'),
+        );
+        aviso(1, 71, 'SEPARANDO');
+        expect(Get.find<ExpedicaoSepararConsultaModel>().situacao, 'EM PAUSA');
+        await controller.onAdicionarCarrinho();
+        await controller.btnReabrirCarrinho();
+        await controller.btnSalvarCarrinho();
+        await controller.btnExcluirCarrinho();
+        await controller.recuperarCarrinho();
+        await controller.btnFinalizarSeparacao();
+        expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+        documento['Situacao'] = 'SEPARANDO';
+        controller.tentarNovamente!();
+        await tester.pumpAndSettle();
+        expect(controller.bloqueada, isFalse);
+        expect(controller.expedicaoSituacaoModel, 'SEPARANDO');
         socket.emitEvent([
           'separacao.carrinho.cancelar.listen',
           {

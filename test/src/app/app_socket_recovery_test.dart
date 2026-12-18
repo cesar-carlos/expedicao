@@ -128,6 +128,170 @@ void main() {
     },
   );
 
+  for (final estado in [
+    'SEPARADO',
+    'SEPARADO PARCIAL',
+    'PENDENCIA ESTOQUE',
+    'CONFERIDO',
+    'EM PAUSA',
+  ]) {
+    testWidgets('sem reserva, $estado mantém a separação em consulta', (
+      tester,
+    ) async {
+      String? local;
+      final m = config.monitorarSE(
+        1,
+        71,
+        () {},
+        () {},
+        aplicarSituacao: (s) => local = s,
+      );
+      final linha = {...livre, 'Situacao': estado};
+      socket.respond = (body) => socket.reply(body, {
+        'Data': [linha],
+      });
+      await m.consultar();
+      expect(local, estado);
+      expect(m.bloqueado, isTrue);
+      aviso(trava);
+      aviso(livre);
+      aviso(livre);
+      await tester.pump();
+      expect(m.temporario, isFalse);
+      expect(m.bloqueado, isTrue);
+      aviso(trava);
+      await tester.pump(const Duration(seconds: 10));
+      expect(m.temporario, isFalse);
+      expect(m.bloqueado, isTrue);
+      m.desconectar();
+      await m.consultar();
+      expect(m.bloqueado, isTrue);
+      await expectLater(mutate(mutation: chave), throwsA(isA<AppError>()));
+      expect(socket.sent.where((p) => p.containsKey('Mutation')), isEmpty);
+    });
+
+    test(
+      'consulta preventiva impede bipagem após mudança para $estado',
+      () async {
+        final m = config.monitorarSE(1, 71, () {}, () {});
+        var atual = 'SEPARANDO';
+        socket.respond = (body) => socket.reply(body, {
+          'Data': [
+            {...livre, 'Situacao': atual},
+          ],
+        });
+        await m.consultar();
+        atual = estado;
+        await expectLater(mutate(mutation: chave), throwsA(isA<AppError>()));
+        expect(m.bloqueado, isTrue);
+        expect(socket.sent.where((p) => p.containsKey('Mutation')), isEmpty);
+      },
+    );
+  }
+
+  testWidgets(
+    'pausa invalida liberação em curso e preserva a consulta após o prazo',
+    (tester) async {
+      final m = config.monitorarSE(1, 71, () {}, () {});
+      aviso(trava);
+      await tester.pump(const Duration(seconds: 10));
+      final antiga = socket.sent.single;
+      m.restringir('EM PAUSA');
+      await tester.pump();
+      socket.reply(antiga, {
+        'Data': [livre],
+      });
+      await tester.pump();
+      expect(m.bloqueado, isTrue);
+      socket.reply(socket.sent.last, {
+        'Data': [
+          {...livre, 'Situacao': 'EM PAUSA'},
+        ],
+      });
+      await tester.pump();
+      expect(m.temporario, isFalse);
+      expect(m.bloqueado, isTrue);
+      socket.respond = (body) => socket.reply(body, {
+        'Data': [livre],
+      });
+      await m.consultar();
+      expect(m.bloqueado, isFalse);
+    },
+  );
+
+  test('AGUARDANDO permite início, mas não bipagem', () async {
+    final m = config.monitorarSE(1, 71, () {}, () {});
+    socket.respond = (body) => socket.reply(
+      body,
+      body.containsKey('Mutation')
+          ? {
+              'Mutation': [chave],
+            }
+          : {
+              'Data': [
+                {...livre, 'Situacao': 'AGUARDANDO'},
+              ],
+            },
+    );
+    await m.consultar();
+    expect(m.bloqueado, isFalse);
+    await expectLater(mutate(mutation: chave), throwsA(isA<AppError>()));
+    await config.request(
+      eventSuffix: 'separacao.iniciar',
+      payload: {
+        'Mutation': [chave],
+      },
+    );
+    expect(
+      socket.sent.where((p) => p.containsKey('Mutation')).single['event'],
+      'session-1 separacao.iniciar',
+    );
+  });
+
+  test(
+    'SEPARADO avança para CONFERIDO e mantém revisão física e resolução F11',
+    () async {
+      final m = config.monitorarSE(1, 71, () {}, () {});
+      var atual = 'SEPARADO';
+      socket.respond = (body) => socket.reply(
+        body,
+        body.containsKey('Mutation')
+            ? {
+                'Mutation': [chave],
+              }
+            : {
+                'Data': [
+                  {...livre, 'Situacao': atual},
+                ],
+              },
+      );
+      await m.consultar();
+      atual = 'CONFERIDO';
+      await m.consultar();
+      expect(m.erro, isFalse);
+      for (final acao in [
+        'resolver',
+        'reservar',
+        'progresso',
+        'revisar',
+        'liberar',
+      ]) {
+        await config.request(
+          eventSuffix: 'separacao.carrinho.recuperar.$acao',
+          payload: {
+            'Mutation': [chave],
+          },
+        );
+        expect(m.bloqueado, isTrue);
+      }
+      await expectLater(mutate(mutation: chave), throwsA(isA<AppError>()));
+      expect(socket.sent.where((p) => p.containsKey('Mutation')), hasLength(5));
+      atual = 'SEPARANDO';
+      await m.consultar();
+      expect(m.bloqueado, isTrue);
+    },
+  );
+
   testWidgets('troca de sessão invalida até CANCELADA da sessão antiga', (
     tester,
   ) async {

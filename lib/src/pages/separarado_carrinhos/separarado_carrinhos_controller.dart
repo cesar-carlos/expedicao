@@ -152,12 +152,16 @@ class SeparadoCarrinhosController extends GetxController {
   bool get _temporario =>
       Get.isRegistered<SepararController>() &&
       Get.find<SepararController>().temporario;
+  bool get _bloqueada =>
+      _separarConsulta.situacao != 'SEPARANDO' ||
+      (Get.isRegistered<SepararController>() &&
+          Get.find<SepararController>().bloqueiaCarrinho);
 
   Future<void> removeCart(
     ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
   ) async {
     final revisao = _revisaoERP;
-    if (_temporario) return;
+    if (_bloqueada) return;
     if (_separarConsulta.situacao == ExpedicaoSituacaoModel.cancelada) {
       await MessageDialogView.show(
         context: Get.context!,
@@ -244,7 +248,7 @@ class SeparadoCarrinhosController extends GetxController {
           ],
         ].join('\n'),
       );
-      if (_temporario ||
+      if (_bloqueada ||
           revisao != _revisaoERP ||
           confirmation != true ||
           isClosed) {
@@ -331,7 +335,7 @@ class SeparadoCarrinhosController extends GetxController {
           ExpedicaoSituacaoModel.cancelada,
           ExpedicaoSituacaoModel.separado,
         ].contains(item.situacao) ||
-        _separarConsulta.situacao == ExpedicaoSituacaoModel.cancelada;
+        _bloqueada;
 
     final carrinhoQueryBuilder = QueryBuilder()
         .equals('CodEmpresa', item.codEmpresa)
@@ -404,7 +408,7 @@ class SeparadoCarrinhosController extends GetxController {
   Future<bool> saveCart(
     ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
   ) async {
-    if (_temporario) return false;
+    if (_bloqueada) return false;
     if (_processando || isClosed) return false;
     _processando = true;
     try {
@@ -538,7 +542,7 @@ class SeparadoCarrinhosController extends GetxController {
           '$resumo\nPercurso ${item.codCarrinhoPercurso} · Estágio ${item.item}',
     );
 
-    if (_temporario ||
+    if (_bloqueada ||
         revisao != _revisaoERP ||
         confirmation != true ||
         isClosed) {
@@ -748,7 +752,7 @@ class SeparadoCarrinhosController extends GetxController {
   Future<bool> reopenCart(
     ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
   ) async {
-    if (_temporario) return false;
+    if (_bloqueada) return false;
     if (_confirmandoReabertura || _processando) return false;
     _confirmandoReabertura = true;
     try {
@@ -853,7 +857,7 @@ class SeparadoCarrinhosController extends GetxController {
       detail: 'Ao reabrir, o carrinho poderá ser alterado novamente.',
     );
 
-    if (_temporario || revisao != _revisaoERP || confirmation != true) {
+    if (_bloqueada || revisao != _revisaoERP || confirmation != true) {
       return false;
     }
 
@@ -1122,7 +1126,7 @@ class SeparadoCarrinhosController extends GetxController {
   bool _podeSalvarCarrinho(ExpedicaoCarrinhoPercursoEstagioConsultaModel item) {
     return item.situacao != ExpedicaoSituacaoModel.cancelada &&
         item.situacao != ExpedicaoSituacaoModel.separado &&
-        !ExpedicaoSituacaoModel.encerrada(_separarConsulta.situacao);
+        !_bloqueada;
   }
 
   bool _podeReabrirCarrinho(

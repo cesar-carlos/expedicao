@@ -106,7 +106,7 @@ class SepararPage extends StatelessWidget {
 
                       ButtonHeadForm(
                         title: 'Supervisão F11',
-                        onPressed: controller.bloqueada
+                        onPressed: controller.temporario
                             ? null
                             : controller.supervisionarRecuperacoes,
                         icon: const Icon(

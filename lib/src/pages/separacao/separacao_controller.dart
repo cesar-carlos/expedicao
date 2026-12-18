@@ -82,7 +82,7 @@ class SeparacaoController extends GetxController {
   SeparacaoController(this.percursoEstagioConsulta);
 
   String get title {
-    return temporario || _viewMode.value
+    return _edicaoImpedida || _viewMode.value
         ? 'Separação  - Visualização'
         : 'Separação - Edição';
   }
@@ -111,6 +111,10 @@ class SeparacaoController extends GetxController {
       : null;
   int get _revisaoERP => _tela?.revisaoERP ?? 0;
   bool get temporario => _tela?.temporario == true;
+  bool get _edicaoImpedida =>
+      documentoCancelado ||
+      _tela?.bloqueiaCarrinho == true ||
+      (_documento != null && _documento!.situacao != 'SEPARANDO');
   void Function()? get tentarNovamente => _tela?.tentarNovamente;
   String get displaySituacao {
     if (documentoCancelado) return 'Separação cancelada. Apenas consulta.';
@@ -219,7 +223,7 @@ class SeparacaoController extends GetxController {
       final tela = Get.find<SepararController>();
       void conferirDocumento() {
         if (isClosed) return;
-        if (temporario) {
+        if (_edicaoImpedida) {
           scanController.clear();
           quantidadeController.text = '1,000';
           scanFocusNode.unfocus();
@@ -403,7 +407,7 @@ class SeparacaoController extends GetxController {
       if (separar != null &&
           separar.codEmpresa == percursoEstagioConsulta.codEmpresa &&
           separar.codSepararEstoque == percursoEstagioConsulta.codOrigem &&
-          separar.situacao == ExpedicaoSituacaoModel.cancelada) {
+          !ExpedicaoSituacaoModel.permiteEdicaoSE(separar.situacao)) {
         _aplicarSituacaoDocumento(separar.situacao);
       }
       final jaCancelada = documentoCancelado;
@@ -440,7 +444,7 @@ class SeparacaoController extends GetxController {
   }
 
   bool get viewMode {
-    if (documentoCancelado || temporario) return true;
+    if (_edicaoImpedida) return true;
     if (Get.isRegistered<ExpedicaoSepararConsultaModel>()) {
       final situacao = Get.find<ExpedicaoSepararConsultaModel>().situacao;
       if (ExpedicaoSituacaoModel.encerrada(situacao)) {
@@ -472,7 +476,7 @@ class SeparacaoController extends GetxController {
   }
 
   bool get canReopenCarrinho {
-    if (documentoCancelado || temporario) return false;
+    if (_edicaoImpedida) return false;
     if (!Get.isRegistered<ExpedicaoSepararConsultaModel>()) {
       return false;
     }

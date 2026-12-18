@@ -3,6 +3,7 @@ import 'package:app_expedicao/src/app/app_error.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
 import 'package:app_expedicao/src/model/processo_executavel_model.dart';
+import 'package:app_expedicao/src/model/expedicao_separar_consulta_model.dart';
 import 'package:app_expedicao/src/pages/separacao/grid_separacao/separacao_carrinho_grid_controller.dart';
 import 'package:app_expedicao/src/pages/separacao/separacao_controller.dart';
 import 'package:app_expedicao/src/pages/separar/grid/separar_grid_controller.dart';
@@ -92,6 +93,10 @@ void main() {
           ],
           _ => throw StateError(canal),
         };
+        if (canal == 'separar.consulta' &&
+            !Get.isRegistered<ExpedicaoSepararConsultaModel>()) {
+          Get.put(ExpedicaoSepararConsultaModel.fromJson(rows.single));
+        }
         socket.reply(body, {'Data': rows});
       };
       Get.put(
@@ -132,6 +137,25 @@ void main() {
       expect(gravacoes, 1);
       final controller = Get.find<SeparacaoController>();
       expect(controller.viewMode, isFalse);
+      final doc = Get.find<ExpedicaoSepararConsultaModel>();
+      final antes = socket.sent.length;
+      for (final situacao in [
+        'EM PAUSA',
+        'SEPARADO',
+        'SEPARADO PARCIAL',
+        'PENDENCIA ESTOQUE',
+        'CONFERIDO',
+        'AGUARDANDO',
+      ]) {
+        doc.situacao = situacao;
+        expect(controller.viewMode, isTrue);
+        expect(controller.podeRegistrarFalta, isFalse);
+        expect(controller.canReopenCarrinho, isFalse);
+        await controller.onSubmittedScan('12');
+        await controller.onSubmittedQuantity('1');
+      }
+      expect(socket.sent.length, antes);
+      doc.situacao = 'SEPARANDO';
       controller.scanController.text = '12';
       final scan = controller.onSubmittedScan('12');
       estado = 'CANCELADA';
