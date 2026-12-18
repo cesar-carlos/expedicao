@@ -1,3 +1,5 @@
+import '../separarado_carrinhos/grid/separarado_carrinho_grid_controller.dart';
+import '../../app/bloqueio_cancelamento_se.dart';
 import 'supervisao_recuperacao_dialog.dart';
 import 'previa_recuperacao_dialog.dart';
 import 'revisao_recuperacao_dialog.dart';
@@ -89,9 +91,17 @@ class SepararController extends GetxController {
 
   bool get cancelada => _expedicaoSituacao == ExpedicaoSituacaoModel.cancelada;
 
+  BloqueioCancelamentoSE? _monitor;
+  int get revisaoERP => _monitor?.revisao ?? 0;
+  bool get temporario => !cancelada && _monitor?.bloqueado == true;
+  bool get bloqueada => cancelada || temporario;
+  String? get avisoERP => temporario ? _monitor?.aviso : null;
+  void Function()? get tentarNovamente =>
+      temporario && _monitor!.erro ? _monitor!.consultar : null;
+
   String get expedicaoSituacaoDisplay {
     if (cancelada) return 'Separação cancelada. Apenas consulta.';
-    return _expedicaoSituacao;
+    return avisoERP ?? _expedicaoSituacao;
   }
 
   void aplicarSituacao(String situacao) {
@@ -123,6 +133,17 @@ class SepararController extends GetxController {
     }
     if (cancelada) _bloquearCancelada();
     AppSocketListenLog.applied(origem: 'SepararController', situacao: situacao);
+    _atualizarBloqueio();
+  }
+
+  void _atualizarBloqueio() {
+    if (Get.isRegistered<SeparadoCarrinhoGridController>()) {
+      final grade = Get.find<SeparadoCarrinhoGridController>();
+      if (grade.bloqueioERP != temporario) {
+        grade.bloqueioERP = temporario;
+        grade.update();
+      }
+    }
     update();
   }
 
@@ -134,6 +155,7 @@ class SepararController extends GetxController {
   }
 
   Color get colorIndicator {
+    if (temporario) return Colors.deepOrange;
     switch (_expedicaoSituacao) {
       case ExpedicaoSituacaoModel.cancelada:
         return Colors.red;
@@ -157,6 +179,16 @@ class SepararController extends GetxController {
     _separarGridController = Get.find<SepararGridController>();
     _expedicaoSituacao = _separarConsulta.situacao;
     if (cancelada) _bloquearCancelada();
+    if (!cancelada) {
+      _monitor = Get.find<AppSocketConfig>().monitorarSE(
+        _separarConsulta.codEmpresa,
+        _separarConsulta.codSepararEstoque,
+        () {
+          if (!isClosed) _atualizarBloqueio();
+        },
+        receberCancelamento,
+      );
+    }
     formFocusNode = FocusNode()..requestFocus();
 
     _separarConsultaServices = SepararConsultaServices(
@@ -276,6 +308,8 @@ class SepararController extends GetxController {
         await socket.recovery.refresh();
         return;
       }
+      await _monitor?.consultar();
+      if (isClosed) return;
       await _fillGridSepararItens();
       if (!isClosed) await _fillCarrinhoPercurso();
       if (!isClosed && _expedicaoSituacao == 'SEPARANDO') {
@@ -298,6 +332,9 @@ class SepararController extends GetxController {
 
   @override
   void onClose() {
+    if (_monitor != null) {
+      Get.find<AppSocketConfig>().removerMonitorSE(_monitor!);
+    }
     Get.find<AppSocketConfig>().recovery.unregister(this);
     _removeAllliteners();
     formFocusNode.dispose();
@@ -375,6 +412,10 @@ class SepararController extends GetxController {
   }
 
   Future<void> _reloadAfterConnection() async {
+    final jaCancelada = cancelada;
+    await _monitor?.consultar();
+    // O cancelamento já invalidou a rodada e agendou a releitura integral.
+    if (isClosed || (!jaCancelada && cancelada)) return;
     final documento = await _separarConsultaServices.separar();
     if (isClosed) return;
     if (documento == null ||
@@ -496,7 +537,7 @@ class SepararController extends GetxController {
   bool _abrindoCarrinho = false;
 
   Future<void> onAdicionarCarrinho() async {
-    if (cancelada) return;
+    if (bloqueada) return;
     if (_abrindoCarrinho || _finalizando) return;
     _abrindoCarrinho = true;
     try {
@@ -507,6 +548,7 @@ class SepararController extends GetxController {
   }
 
   Future<void> _selecionarCarrinho() async {
+    final revisao = revisaoERP;
     if (_expedicaoSituacao == ExpedicaoSituacaoModel.separado ||
         ExpedicaoSituacaoModel.fechadaComFalta(_expedicaoSituacao)) {
       await MessageDialogView.show(
@@ -532,7 +574,7 @@ class SepararController extends GetxController {
       context: Get.context!,
     );
 
-    if (isClosed || cancelada) return;
+    if (isClosed || bloqueada || revisao != revisaoERP) return;
     if (carrinhoConsulta != null) {
       try {
         final carrinhoPercursoEstagioConsulta = await adicionarCarrinho(
@@ -619,7 +661,7 @@ class SepararController extends GetxController {
       }
 
       _carrinhoEmAbertura = null;
-      if (isClosed || cancelada) return null;
+      if (isClosed || bloqueada) return null;
       _separarCarrinhosController.addCart(percursoEstagioConsulta.single);
       _separarCarrinhosController.update();
       update();
@@ -631,26 +673,27 @@ class SepararController extends GetxController {
   }
 
   Future<void> btnEditarCarrinho() async {
+    if (temporario) return;
     await _separarCarrinhosController.editCartFromShortcut();
   }
 
   Future<void> btnSalvarCarrinho() async {
-    if (cancelada) return;
+    if (bloqueada) return;
     await _separarCarrinhosController.saveCartFromShortcut();
   }
 
   Future<void> btnReabrirCarrinho() async {
-    if (cancelada) return;
+    if (bloqueada) return;
     await _separarCarrinhosController.reopenCartFromShortcut();
   }
 
   Future<void> btnExcluirCarrinho() async {
-    if (cancelada) return;
+    if (bloqueada) return;
     await _separarCarrinhosController.removeCartFromShortcut();
   }
 
   Future<void> supervisionarRecuperacoes() async {
-    if (cancelada) return;
+    if (bloqueada) return;
     if (_abrindoCarrinho ||
         _finalizando ||
         _separarCarrinhosController.processando) {
@@ -686,7 +729,7 @@ class SepararController extends GetxController {
   }
 
   Future<void> recuperarCarrinho() async {
-    if (cancelada) return;
+    if (bloqueada) return;
     if (_abrindoCarrinho ||
         _finalizando ||
         _separarCarrinhosController.processando) {
@@ -702,6 +745,7 @@ class SepararController extends GetxController {
   }
 
   Future<void> _recuperarCarrinho() async {
+    final revisao = revisaoERP;
     final situacao = _expedicaoSituacao;
     if (!SeparacaoCarrinhoValidacao.podeRecuperarCarrinho(
       situacaoSeparacao: situacao,
@@ -720,7 +764,9 @@ class SepararController extends GetxController {
           : 'Recuperar Carrinho',
       confirmLabel: 'Continuar',
     );
-    if (escolhido == null || isClosed) return;
+    if (escolhido == null || isClosed || bloqueada || revisao != revisaoERP) {
+      return;
+    }
     ExpedicaoCarrinhoPercursoEstagioConsultaModel? etapa;
     try {
       final usuario = _processoExecutavel.codUsuario;
@@ -747,6 +793,8 @@ class SepararController extends GetxController {
             },
           );
       if (isClosed ||
+          bloqueada ||
+          revisao != revisaoERP ||
           !await PreviaRecuperacaoDialog.mostrar(
             Get.context!,
             preparacao.previa,
@@ -764,6 +812,8 @@ class SepararController extends GetxController {
           () => preparacao.confirmar(
             antesDeEnviar: () {
               if (isClosed ||
+                  bloqueada ||
+                  revisao != revisaoERP ||
                   _expedicaoSituacao != situacao ||
                   _processoExecutavel.codUsuario != usuario ||
                   _contexto.empresa != contexto.empresa ||
@@ -806,10 +856,11 @@ class SepararController extends GetxController {
   }
 
   bool get podeEditarObservacao =>
-      !cancelada &&
+      !bloqueada &&
       !ExpedicaoSituacaoModel.bloqueiaObservacao(_expedicaoSituacao);
 
   Future<void> btnAdicionarObservacao() async {
+    final revisao = revisaoERP;
     if (!podeEditarObservacao) {
       await MessageDialogView.show(
         context: Get.context!,
@@ -849,6 +900,7 @@ class SepararController extends GetxController {
     );
 
     if (result != null &&
+        revisao == revisaoERP &&
         !isClosed &&
         podeEditarObservacao &&
         !_finalizando &&
@@ -873,7 +925,8 @@ class SepararController extends GetxController {
   bool _finalizando = false;
 
   Future<void> btnFinalizarSeparacao() async {
-    if (cancelada) return;
+    final revisao = revisaoERP;
+    if (bloqueada) return;
     if (_finalizando ||
         _abrindoCarrinho ||
         _separarCarrinhosController.processando) {
@@ -909,7 +962,12 @@ class SepararController extends GetxController {
         );
       }
       final ativos = await _separarConsultaServices.validarTotaisDocumento();
-      if (isClosed || _expedicaoSituacao != 'SEPARANDO') return;
+      if (isClosed ||
+          bloqueada ||
+          revisao != revisaoERP ||
+          _expedicaoSituacao != 'SEPARANDO') {
+        return;
+      }
       final resumo = SeparadoCarrinhosController.resumoSalvamento(
         ativos.map((registro) => registro.situacao),
       );
@@ -921,7 +979,9 @@ class SepararController extends GetxController {
             'Os carrinhos não poderão ser alterados.\n'
             'Percurso ${servico.percurso}',
       );
-      if (isClosed || confirmar != true) return;
+      if (isClosed || bloqueada || revisao != revisaoERP || confirmar != true) {
+        return;
+      }
       if (processo.codUsuario != servico.usuario ||
           _expedicaoSituacao != 'SEPARANDO' ||
           _carrinhoPercurso?.codCarrinhoPercurso != servico.percurso) {

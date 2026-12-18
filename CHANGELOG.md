@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- Durante a reserva de 10 segundos do ERP, a separação e o carrinho ficam em consulta. O desktop confirma a liberação no servidor. Se a consulta falhar, clique na faixa para tentar novamente. Requer servidor com `separacao.cancelamento.consulta`.
+
 - O [cancelamento da separação pelo ERP](docs/contratos/listen-situacao.md#cancelamento-da-separação-pelo-erp) bloqueia a edição e a bipagem, inclusive no carrinho aberto. O desktop atualiza as grades e detecta o cancelamento ao reconectar se o aviso não chegou.
 
 ## [1.3.0+27](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B27) · 17/12/2026

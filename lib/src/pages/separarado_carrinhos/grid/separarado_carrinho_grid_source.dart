@@ -87,9 +87,11 @@ class SeparadoCarrinhoGridSource extends DataGridSource {
                     ShortcutBadge(
                       shortCut: 'F9',
                       tooltip: 'Editar Carrinho (F9)',
-                      onPressed: () {
-                        controller.onEditItem(this, i);
-                      },
+                      onPressed: controller.bloqueioERP
+                          ? null
+                          : () {
+                              controller.onEditItem(this, i);
+                            },
                       child: controller.iconEdit(i),
                     ),
                     const SizedBox(

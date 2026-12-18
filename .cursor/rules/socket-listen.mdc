@@ -28,6 +28,7 @@ F7 e F8 usam `separacao.carrinho.separarTudo.listen` e `separacao.carrinho.recon
 - Update de situação: ler `CodEmpresa`, `CodSepararEstoque` / `CodConferir`, `Situacao`. Não `fromJson` do DTO da tabela na view.
 - No `for` da mutation: `continue`, nunca `return`.
 - Separação: `SepararController.aplicarSituacao`. Conferência: `ConferirController.aplicarSituacao` (a faixa é `ConferirCarrinhosController`).
+- `separacao.cancelamento.listen` suspende a edição por empresa e separação. Consultar `separacao.cancelamento.consulta` na entrada, reconexão, liberação e expiração dos 10 segundos. Só uma resposta atual libera. Manter consulta manual em erro e preservar pendências.
 - [Cancelamento pelo ERP](../../docs/contratos/listen-situacao.md#cancelamento-da-separação-pelo-erp) usa `separar.update.listen` com `Data` sem sessão. Filtrar empresa e documento. Manter `CANCELADA` terminal, bloquear gravações pendentes e reler as grades na reconexão sem exigir percurso aberto. Cancelamento de estágio isolado não cancela o documento.
 - Item de separação/conferência: ignorar se `AppSocketListenLog.isOwnSession` (envelope `Session` ou `SessionId` da linha).
 - Dialog “finalizado por outro usuário” só se `session != socket.id`.

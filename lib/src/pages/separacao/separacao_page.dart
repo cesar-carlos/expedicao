@@ -152,10 +152,13 @@ class SeparacaoPage {
                             ),
 
                             Obx(
-                              () => IndicatorWidget(
-                                size: size,
-                                indicatorColor: controller.indicator.value,
-                                indicatorText: controller.displaySituacao,
+                              () => GestureDetector(
+                                onTap: controller.tentarNovamente,
+                                child: IndicatorWidget(
+                                  size: size,
+                                  indicatorColor: controller.indicator.value,
+                                  indicatorText: controller.displaySituacao,
+                                ),
                               ),
                             ),
 

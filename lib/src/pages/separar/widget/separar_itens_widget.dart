@@ -28,18 +28,16 @@ class SepararItensWidget extends StatelessWidget {
                 child: Container(
                   alignment: Alignment.center,
                   color: controller.colorIndicator,
-                  child: Text(
-                    controller.expedicaoSituacaoDisplay,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      color: Colors.white,
+                  child: GestureDetector(
+                    onTap: controller.tentarNovamente,
+                    child: Text(
+                      controller.expedicaoSituacaoDisplay,
+                      style: const TextStyle(fontSize: 18, color: Colors.white),
                     ),
                   ),
                 ),
               ),
-              const Expanded(
-                child: SepararGrid(),
-              )
+              const Expanded(child: SepararGrid()),
             ],
           ),
         );

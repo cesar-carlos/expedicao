@@ -146,7 +146,14 @@ Insert de estágio emite `separar.update.listen`, mas não `carrinho.percurso.up
 
 ## Cancelamento da separação pelo ERP
 
-O ERP só chama `POST /expedicao/separacao/notify` depois de confirmar a transação. O desktop apenas escuta `separar.update.listen`. O aviso é uma string JSON com `Data` contendo as linhas de `separar.consulta`, sem `Session` nem `Mutation`. Cada linha deve corresponder à empresa e à separação abertas.
+Antes de cancelar, o ERP pode reservar a separação por **10 segundos**. A faixa laranja avisa o operador na separação e no carrinho. A grade continua visível. A edição, a abertura e o leitor ficam bloqueados. Em caso de erro, clique na faixa para consultar novamente.
+
+- Na entrada e na reconexão, o desktop chama `separacao.cancelamento.consulta` com `Session` igual a `socket.id`, `ResponseIn` e `Where` com as duas chaves inteiras positivas `CodEmpresa` e `CodSepararEstoque` em pares `key` e `value`.
+- A resposta tem uma linha em `Data` com as duas chaves, `Situacao`, `Bloqueado` booleano e `SegundosRestantes` inteiro de 0 a 10. Se o documento estiver ausente (`Data: []`), a resposta for inválida ou a consulta falhar, a edição permanece bloqueada.
+- O aviso `separacao.cancelamento.listen` é JSON textual com a mesma lista em `Data`, sem sessão, mutação ou token. O monitor filtra endereço, empresa e separação. Uma reserva interrompe a bipagem e impede novos envios, inclusive pedidos que aguardam conexão. A liberação e o fim do prazo disparam consulta. O relógio local nunca autoriza a edição. Uma resposta anterior a outro aviso ou à desconexão não libera a tela.
+- O servidor precisa oferecer esse contrato antes de atualizar o desktop. Gravações já enviadas dependem da validação transacional do servidor. Não há reenvio automático.
+
+O ERP só chama `POST /expedicao/separacao/notify` depois de confirmar a transação. O desktop recebe a confirmação em `separar.update.listen`. O aviso é uma string JSON com `Data` contendo as linhas de `separar.consulta`, sem `Session` nem `Mutation`. Cada linha deve corresponder à empresa e à separação abertas.
 
 O ERP bloqueia o cancelamento enquanto houver um estágio SE salvo, inclusive agrupado. Um estágio reaberto pelo F6 deixa de contar como salvo. O cancelamento individual em `separacao.carrinho.cancelar.listen` só indica a situação do estágio. O desktop consulta o cabeçalho para decidir a situação do documento.
 

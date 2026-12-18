@@ -82,7 +82,9 @@ class SeparacaoController extends GetxController {
   SeparacaoController(this.percursoEstagioConsulta);
 
   String get title {
-    return _viewMode.value ? 'Separação  - Visualização' : 'Separação - Edição';
+    return temporario || _viewMode.value
+        ? 'Separação  - Visualização'
+        : 'Separação - Edição';
   }
 
   String get fullCartName {
@@ -103,9 +105,16 @@ class SeparacaoController extends GetxController {
   bool get documentoCancelado =>
       _cancelada || _documento?.situacao == ExpedicaoSituacaoModel.cancelada;
 
+  SepararController? get _tela =>
+      _documento != null && Get.isRegistered<SepararController>()
+      ? Get.find<SepararController>()
+      : null;
+  int get _revisaoERP => _tela?.revisaoERP ?? 0;
+  bool get temporario => _tela?.temporario == true;
+  void Function()? get tentarNovamente => _tela?.tentarNovamente;
   String get displaySituacao {
     if (documentoCancelado) return 'Separação cancelada. Apenas consulta.';
-    return percursoEstagioConsulta.situacao;
+    return _tela?.avisoERP ?? percursoEstagioConsulta.situacao;
   }
 
   set setSituacao(String situacao) {
@@ -152,6 +161,7 @@ class SeparacaoController extends GetxController {
 
   Color get colorIndicator {
     if (documentoCancelado) return Colors.red;
+    if (temporario) return Colors.deepOrange;
     final isComplit = _separarGridController.isComplit();
     if (isComplit) return Colors.green;
 
@@ -208,6 +218,15 @@ class SeparacaoController extends GetxController {
     if (Get.isRegistered<SepararController>()) {
       final tela = Get.find<SepararController>();
       void conferirDocumento() {
+        if (isClosed) return;
+        if (temporario) {
+          scanController.clear();
+          quantidadeController.text = '1,000';
+          scanFocusNode.unfocus();
+          quantidadeFocusNode.unfocus();
+        }
+        indicator.value = colorIndicator;
+        update();
         if (!isClosed && documentoCancelado) {
           _aplicarSituacaoDocumento(ExpedicaoSituacaoModel.cancelada);
         }
@@ -421,7 +440,7 @@ class SeparacaoController extends GetxController {
   }
 
   bool get viewMode {
-    if (documentoCancelado) return true;
+    if (documentoCancelado || temporario) return true;
     if (Get.isRegistered<ExpedicaoSepararConsultaModel>()) {
       final situacao = Get.find<ExpedicaoSepararConsultaModel>().situacao;
       if (ExpedicaoSituacaoModel.encerrada(situacao)) {
@@ -453,7 +472,7 @@ class SeparacaoController extends GetxController {
   }
 
   bool get canReopenCarrinho {
-    if (documentoCancelado) return false;
+    if (documentoCancelado || temporario) return false;
     if (!Get.isRegistered<ExpedicaoSepararConsultaModel>()) {
       return false;
     }
@@ -515,6 +534,7 @@ class SeparacaoController extends GetxController {
   }
 
   Future<void> _addItemSeparacao() async {
+    final revisao = _revisaoERP;
     try {
       await Get.find<AppSocketConfig>().recovery.beforeMutation();
     } catch (e) {
@@ -524,6 +544,7 @@ class SeparacaoController extends GetxController {
       return;
     }
     if (isClosed || viewMode) return;
+    if (revisao != _revisaoERP) return;
     final scanValue = scanController.text;
     final textQuantityValue = quantidadeController.text;
     final leitura = AppScanQuantidade.parse(scanValue);
@@ -736,6 +757,7 @@ class SeparacaoController extends GetxController {
   }
 
   Future<void> _cancelarFalta(ExpedicaoSeparacaoItemModel marca) async {
+    final revisao = _revisaoERP;
     if (_processando) return;
     _processando = true;
     final remocao = SeparacaoRemoverItemService(
@@ -753,7 +775,12 @@ class SeparacaoController extends GetxController {
         message: 'Cancelar falta de estoque?',
         detail: faltas.single.resumo,
       );
-      if (confirmou != true || isClosed || !podeRegistrarFalta) return;
+      if (revisao != _revisaoERP ||
+          confirmou != true ||
+          isClosed ||
+          !podeRegistrarFalta) {
+        return;
+      }
       await LoadingProcessDialogGenericWidget.show(
         context: Get.context!,
         process: () =>
@@ -807,13 +834,17 @@ class SeparacaoController extends GetxController {
         await _cancelarFalta(ExpedicaoSeparacaoItemModel.fromConsulta(el));
         return;
       }
+      final revisao = _revisaoERP;
       final bool? confirmation = await ConfirmationDialogView.show(
         context: Get.context!,
         message: 'Deseja realmente excluir o item?',
         detail: 'O item será removido do carrinho.',
       );
 
-      if (confirmation == true && !isClosed && !viewMode) {
+      if (revisao == _revisaoERP &&
+          confirmation == true &&
+          !isClosed &&
+          !viewMode) {
         try {
           await LoadingProcessDialogGenericWidget.show<bool>(
             context: Get.context!,
@@ -863,6 +894,7 @@ class SeparacaoController extends GetxController {
   Future<void> onReconferirTudo() => _executarLote(reconferir: true);
 
   Future<void> _executarLote({required bool reconferir}) async {
+    final revisao = _revisaoERP;
     if (_processando || isClosed) return;
     _processando = true;
     final recovery = Get.find<AppSocketConfig>().recovery;
@@ -900,7 +932,8 @@ class SeparacaoController extends GetxController {
       final confirmation = await IdentificacaoDialogView.show(
         context: Get.context!,
       );
-      if (confirmation == null ||
+      if (revisao != _revisaoERP ||
+          confirmation == null ||
           isClosed ||
           viewMode ||
           alvo != percursoEstagioConsulta) {
@@ -925,6 +958,7 @@ class SeparacaoController extends GetxController {
   }
 
   Future<void> onRecuperarItens() async {
+    final revisao = _revisaoERP;
     if (_processando || isClosed) return;
     _processando = true;
     try {
@@ -979,6 +1013,7 @@ class SeparacaoController extends GetxController {
             antesDeEnviar: () {
               if (isClosed ||
                   viewMode ||
+                  revisao != _revisaoERP ||
                   alvo != percursoEstagioConsulta ||
                   alvo.situacao != 'SEPARANDO' ||
                   _processoExecutavel.codUsuario != usuario ||

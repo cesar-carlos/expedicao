@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/app/app_event_state.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_consulta_model.dart';
@@ -112,6 +114,15 @@ void cenario({required bool semAviso, bool cancelamentoERP = false}) {
           return;
         }
         final data = switch (event) {
+          'separacao.cancelamento.consulta' => [
+            {
+              'CodEmpresa': documento['CodEmpresa'],
+              'CodSepararEstoque': documento['CodSepararEstoque'],
+              'Situacao': documento['Situacao'],
+              'Bloqueado': false,
+              'SegundosRestantes': 0,
+            },
+          ],
           'separar.consulta' => [documento],
           'carrinho.percurso.select' => [
             {
@@ -221,6 +232,28 @@ void cenario({required bool semAviso, bool cancelamentoERP = false}) {
           'separar.update.listen',
           '{"Data":[{"CodEmpresa":$empresa,"CodSepararEstoque":$codigo,"Situacao":"$estado"}]}',
         ]);
+        socket.emitEvent([
+          'separacao.cancelamento.listen',
+          jsonEncode({
+            'Data': [
+              {
+                'CodEmpresa': 1,
+                'CodSepararEstoque': 71,
+                'Situacao': 'SEPARANDO',
+                'Bloqueado': true,
+                'SegundosRestantes': 10,
+              },
+            ],
+          }),
+        ]);
+        expect(controller.temporario, isTrue);
+        expect(controller.podeEditarObservacao, isFalse);
+        expect(controller.expedicaoSituacaoDisplay, contains('ERP'));
+        await controller.onAdicionarCarrinho();
+        await controller.btnFinalizarSeparacao();
+        await controller.recuperarCarrinho();
+        await tester.pump(const Duration(seconds: 10));
+        expect(controller.temporario, isFalse);
         aviso(2, 71, 'CANCELADA');
         aviso(1, 72, 'CANCELADA');
         expect(controller.cancelada, isFalse);
@@ -296,6 +329,28 @@ void cenario({required bool semAviso, bool cancelamentoERP = false}) {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       await primeira;
+      final vencida = controller.btnFinalizarSeparacao();
+      await tester.pumpAndSettle();
+      socket.emitEvent([
+        'separacao.cancelamento.listen',
+        jsonEncode({
+          'Data': [
+            {
+              'CodEmpresa': 1,
+              'CodSepararEstoque': 71,
+              'Situacao': 'SEPARANDO',
+              'Bloqueado': true,
+              'SegundosRestantes': 10,
+            },
+          ],
+        }),
+      ]);
+      await tester.pump(const Duration(seconds: 10));
+      expect(controller.bloqueada, isFalse);
+      await tester.tap(find.text('1 - Sim'));
+      await tester.pumpAndSettle();
+      await vencida;
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
       comFalta = true;
       final segunda = controller.btnFinalizarSeparacao();
       await tester.pumpAndSettle();

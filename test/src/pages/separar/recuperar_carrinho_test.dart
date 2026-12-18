@@ -697,6 +697,15 @@ void main() {
           return;
         }
         final data = switch (event) {
+          'separacao.cancelamento.consulta' => [
+            {
+              'CodEmpresa': doc['CodEmpresa'],
+              'CodSepararEstoque': doc['CodSepararEstoque'],
+              'Situacao': doc['Situacao'],
+              'Bloqueado': false,
+              'SegundosRestantes': 0,
+            },
+          ],
           'separar.consulta' || 'separar.select' => [doc],
           'separacao.item.select' ||
           'separar.item.consulta' ||

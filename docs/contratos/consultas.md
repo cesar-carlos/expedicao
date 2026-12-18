@@ -8,6 +8,8 @@ Repositórios em `lib/src/repository/`. Listen em `*_event_repository.dart` — 
 
 ## Expedição — separar
 
+O [bloqueio temporário pelo ERP](./listen-situacao.md#cancelamento-da-separação-pelo-erp) usa `separacao.cancelamento.consulta` e `separacao.cancelamento.listen` em `AppSocketConfig`. A consulta recebe somente empresa e separação no `Where`.
+
 | Evento | Repositório | Nota |
 | --- | --- | --- |
 | `separar.consulta` | `SepararConsultaRepository` | Este app **não** filtra pelo setor do usuário. Se filtrar: `CodSetorEstoque =` vira `EXISTS`. Não usar `LIKE` em `CodSetoresEstoque`. [Setor](./setor-estoque.md) |

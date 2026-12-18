@@ -149,19 +149,22 @@ class SeparadoCarrinhoGridController extends GetxController {
     );
   }
 
+  bool bloqueioERP = false;
   bool get _cancelada =>
       Get.isRegistered<ExpedicaoSepararConsultaModel>() &&
       Get.find<ExpedicaoSepararConsultaModel>().situacao ==
           ExpedicaoSituacaoModel.cancelada;
 
   bool canRemove(ExpedicaoCarrinhoPercursoEstagioConsultaModel item) {
-    return !_cancelada &&
+    return !bloqueioERP &&
+        !_cancelada &&
         item.situacao != ExpedicaoSituacaoModel.cancelada &&
         item.situacao != ExpedicaoSituacaoModel.separado;
   }
 
   bool canSave(ExpedicaoCarrinhoPercursoEstagioConsultaModel item) {
-    return !_cancelada &&
+    return !bloqueioERP &&
+        !_cancelada &&
         item.situacao != ExpedicaoSituacaoModel.cancelada &&
         item.situacao != ExpedicaoSituacaoModel.separado;
   }
@@ -171,10 +174,11 @@ class SeparadoCarrinhoGridController extends GetxController {
       return false;
     }
 
-    return SeparacaoCarrinhoValidacao.podeReabrir(
-      situacaoSeparacao: Get.find<ExpedicaoSepararConsultaModel>().situacao,
-      situacaoCarrinho: item.situacao,
-    );
+    return !bloqueioERP &&
+        SeparacaoCarrinhoValidacao.podeReabrir(
+          situacaoSeparacao: Get.find<ExpedicaoSepararConsultaModel>().situacao,
+          situacaoCarrinho: item.situacao,
+        );
   }
 
   Icon iconRemove(ExpedicaoCarrinhoPercursoEstagioConsultaModel item) {

@@ -146,9 +146,18 @@ class SeparadoCarrinhosController extends GetxController {
     await _contexto.validarEstagio(etapa);
   }
 
+  int get _revisaoERP => Get.isRegistered<SepararController>()
+      ? Get.find<SepararController>().revisaoERP
+      : 0;
+  bool get _temporario =>
+      Get.isRegistered<SepararController>() &&
+      Get.find<SepararController>().temporario;
+
   Future<void> removeCart(
     ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
   ) async {
+    final revisao = _revisaoERP;
+    if (_temporario) return;
     if (_separarConsulta.situacao == ExpedicaoSituacaoModel.cancelada) {
       await MessageDialogView.show(
         context: Get.context!,
@@ -235,7 +244,12 @@ class SeparadoCarrinhosController extends GetxController {
           ],
         ].join('\n'),
       );
-      if (confirmation != true || isClosed) return;
+      if (_temporario ||
+          revisao != _revisaoERP ||
+          confirmation != true ||
+          isClosed) {
+        return;
+      }
 
       await LoadingProcessDialogGenericWidget.show<bool>(
         context: Get.context!,
@@ -310,6 +324,8 @@ class SeparadoCarrinhosController extends GetxController {
   Future<void> editCart(
     ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
   ) async {
+    final revisao = _revisaoERP;
+    if (_temporario) return;
     bool viewMode =
         [
           ExpedicaoSituacaoModel.cancelada,
@@ -374,7 +390,9 @@ class SeparadoCarrinhosController extends GetxController {
         return;
       }
     }
-    if (isClosed || _processando) return;
+    if (isClosed || _processando || _temporario || revisao != _revisaoERP) {
+      return;
+    }
     await SeparacaoPage.show(
       size: Get.size,
       canCloseWindow: false,
@@ -386,6 +404,7 @@ class SeparadoCarrinhosController extends GetxController {
   Future<bool> saveCart(
     ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
   ) async {
+    if (_temporario) return false;
     if (_processando || isClosed) return false;
     _processando = true;
     try {
@@ -403,6 +422,7 @@ class SeparadoCarrinhosController extends GetxController {
   Future<bool> _confirmarSalvamento(
     ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
   ) async {
+    final revisao = _revisaoERP;
     if (_separarConsulta.situacao == ExpedicaoSituacaoModel.cancelada) {
       await MessageDialogView.show(
         context: Get.context!,
@@ -518,7 +538,12 @@ class SeparadoCarrinhosController extends GetxController {
           '$resumo\nPercurso ${item.codCarrinhoPercurso} · Estágio ${item.item}',
     );
 
-    if (confirmation != true || isClosed) return false;
+    if (_temporario ||
+        revisao != _revisaoERP ||
+        confirmation != true ||
+        isClosed) {
+      return false;
+    }
     late _SaveCartResultado resultado;
     try {
       resultado =
@@ -723,6 +748,7 @@ class SeparadoCarrinhosController extends GetxController {
   Future<bool> reopenCart(
     ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
   ) async {
+    if (_temporario) return false;
     if (_confirmandoReabertura || _processando) return false;
     _confirmandoReabertura = true;
     try {
@@ -735,6 +761,7 @@ class SeparadoCarrinhosController extends GetxController {
   Future<bool> _confirmarReabertura(
     ExpedicaoCarrinhoPercursoEstagioConsultaModel item,
   ) async {
+    final revisao = _revisaoERP;
     if (_processando) {
       return false;
     }
@@ -826,7 +853,7 @@ class SeparadoCarrinhosController extends GetxController {
       detail: 'Ao reabrir, o carrinho poderá ser alterado novamente.',
     );
 
-    if (confirmation != true) {
+    if (_temporario || revisao != _revisaoERP || confirmation != true) {
       return false;
     }
 

@@ -67,6 +67,122 @@ void main() {
     timeout: const Duration(milliseconds: 10),
   );
 
+  const chave = {'CodEmpresa': 1, 'CodSepararEstoque': 71};
+  const livre = {
+    ...chave,
+    'Situacao': 'SEPARANDO',
+    'Bloqueado': false,
+    'SegundosRestantes': 0,
+  };
+  final trava = {...livre, 'Bloqueado': true, 'SegundosRestantes': 10};
+  void aviso(Map linha) => socket.emitEvent([
+    'separacao.cancelamento.listen',
+    jsonEncode({
+      'Data': [linha],
+    }),
+  ]);
+
+  testWidgets('10s disparam consulta e nunca liberam por conta própria', (
+    tester,
+  ) async {
+    final monitor = config.monitorarSE(1, 71, () {}, () {});
+    expect(monitor.bloqueado, isTrue);
+    socket.respond = (body) => socket.reply(body, {
+      'Data': [livre],
+    });
+    await monitor.consultar();
+    final pedido = socket.sent.single;
+    expect(pedido['event'], 'session-1 separacao.cancelamento.consulta');
+    expect(pedido['Session'], 'session-1');
+    expect(pedido['ResponseIn'], isNotEmpty);
+    expect(pedido['Where'], [
+      {'key': 'CodEmpresa', 'value': 1},
+      {'key': 'CodSepararEstoque', 'value': 71},
+    ]);
+    aviso({...trava, 'CodEmpresa': 2});
+    aviso({...trava, 'CodSepararEstoque': 72});
+    expect(monitor.bloqueado, isFalse);
+    final envio = mutate(mutation: [chave]);
+    aviso(trava);
+    await expectLater(envio, throwsA(isA<AppError>()));
+    expect(monitor.bloqueado, isTrue);
+    await tester.pump(const Duration(seconds: 9));
+    expect(socket.sent, hasLength(1));
+    socket.respond = null;
+    await tester.pump(const Duration(seconds: 1));
+    expect(socket.sent, hasLength(2));
+    expect(monitor.bloqueado, isTrue);
+    aviso(trava);
+    socket.reply(socket.sent.last, {
+      'Data': [livre],
+    });
+    await tester.pump();
+    expect(monitor.bloqueado, isTrue);
+    aviso(livre);
+    await tester.pump();
+    expect(monitor.bloqueado, isTrue);
+    socket.reply(socket.sent.last, {
+      'Data': [livre],
+    });
+    await tester.pump();
+    expect(monitor.bloqueado, isFalse);
+    expect(socket.sent.where((m) => m.containsKey('Mutation')), isEmpty);
+    config.removerMonitorSE(monitor);
+  });
+
+  test(
+    'respostas inválidas bloqueiam até nova consulta e CANCELADA prevalece',
+    () async {
+      final monitor = config.monitorarSE(
+        1,
+        71,
+        () {},
+        () => config.cancelarDocumentoSE(1, 71),
+      );
+      for (final data in [
+        [],
+        [livre, livre],
+        [
+          {...livre, 'CodEmpresa': 2},
+        ],
+        [
+          {...livre, 'Bloqueado': 0},
+        ],
+        [
+          {...trava, 'SegundosRestantes': 11},
+        ],
+      ]) {
+        socket.respond = (body) => socket.reply(body, {'Data': data});
+        await monitor.consultar();
+        expect(monitor.erro, isTrue);
+        await expectLater(mutate(mutation: chave), throwsA(isA<AppError>()));
+      }
+      socket.respond = (body) => socket.reply(body, {
+        'Data': [livre],
+      });
+      await monitor.consultar();
+      expect(monitor.erro, isFalse);
+      aviso({...livre, 'Situacao': 'CANCELADA'});
+      aviso(livre);
+      await expectLater(mutate(mutation: chave), throwsA(isA<AppError>()));
+    },
+  );
+
+  test('isolamento por endereço e documento durante a reserva ERP', () async {
+    final monitor = config.monitorarSE(1, 71, () {}, () {});
+    socket.respond = (body) => socket.reply(body, {
+      'Mutation': [chave],
+    });
+    await expectLater(mutate(mutation: chave), throwsA(isA<AppError>()));
+    await mutate(mutation: {...chave, 'CodEmpresa': 2});
+    await mutate(mutation: {...chave, 'CodSepararEstoque': 72});
+    (config as _ServidorTeste).servidor = 'http://outra:3001';
+    await mutate(mutation: chave);
+    (config as _ServidorTeste).servidor = 'http://localhost:3001';
+    await expectLater(mutate(mutation: chave), throwsA(isA<AppError>()));
+    config.removerMonitorSE(monitor);
+  });
+
   test(
     'cancelamento do ERP barra inclusive ação pendente, só na própria SE',
     () async {

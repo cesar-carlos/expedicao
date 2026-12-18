@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import 'package:app_expedicao/src/app/app_error.dart';
+import 'package:app_expedicao/src/app/bloqueio_cancelamento_se.dart';
 import 'package:app_expedicao/src/app/socket_recovery.dart';
 import 'package:app_expedicao/src/app/socket_mutation_operation.dart';
 import 'package:app_expedicao/src/app/app_socket_listen_log.dart';
@@ -135,6 +136,7 @@ class AppSocketConfig extends GetxController {
   }
 
   void initSocket() {
+    _suspenderSE();
     if (_everConnected) recovery.invalidate();
     _failPending(_connectionError);
     _socket?.dispose();
@@ -221,12 +223,66 @@ class AppSocketConfig extends GetxController {
   // Conservar o bloqueio inclusive após fechar o diálogo que iniciou a ação.
   final _canceladasSE = <(String, int, int)>{};
 
+  final _monitores = <(String, int, int), BloqueioCancelamentoSE>{};
+
+  BloqueioCancelamentoSE monitorarSE(
+    int empresa,
+    int documento,
+    void Function() atualizar,
+    void Function() cancelar,
+  ) {
+    final chave = (servidor.toLowerCase(), empresa, documento);
+    _monitores.remove(chave)?.encerrar();
+    return _monitores[chave] = BloqueioCancelamentoSE(
+      empresa,
+      documento,
+      () async {
+        if (servidor.toLowerCase() != chave.$1 ||
+            empresa <= 0 ||
+            documento <= 0) {
+          throw AppError('Reabra a separação no servidor de origem.');
+        }
+        final resposta = await request(
+          eventSuffix: 'separacao.cancelamento.consulta',
+          payload: {
+            'Where': [
+              {'key': 'CodEmpresa', 'value': empresa},
+              {'key': 'CodSepararEstoque', 'value': documento},
+            ],
+          },
+        );
+        return resposta['Data'];
+      },
+      atualizar,
+      cancelar,
+    );
+  }
+
+  void removerMonitorSE(BloqueioCancelamentoSE monitor) {
+    monitor.encerrar();
+    _monitores.removeWhere((_, atual) => identical(monitor, atual));
+  }
+
+  void _suspenderSE() {
+    for (final monitor in _monitores.values.toList()) {
+      monitor.desconectar();
+    }
+  }
+
   void cancelarDocumentoSE(int empresa, int documento) {
+    _monitores.remove((servidor.toLowerCase(), empresa, documento))?.encerrar();
     _canceladasSE.add((servidor.toLowerCase(), empresa, documento));
   }
 
-  void _validarCancelamentoSE(String canal, dynamic mutation) {
-    if (_canceladasSE.isEmpty || resolucoesSE.contains(canal)) return;
+  void _validarCancelamentoSE(
+    String canal,
+    dynamic mutation,
+    Map<BloqueioCancelamentoSE, int> revisoes,
+  ) {
+    if ((_canceladasSE.isEmpty && _monitores.isEmpty) ||
+        resolucoesSE.contains(canal)) {
+      return;
+    }
     final percurso = canal == 'carrinho.percurso.insert';
     if (!percurso &&
         !canal.startsWith('separar.') &&
@@ -237,6 +293,15 @@ class AppSocketConfig extends GetxController {
       if (linha is! Map || (percurso && linha['Origem'] != 'SE')) continue;
       final empresa = linha['CodEmpresa'];
       final documento = linha[percurso ? 'CodOrigem' : 'CodSepararEstoque'];
+      final monitor = _monitores[(servidor.toLowerCase(), empresa, documento)];
+      if (monitor != null &&
+          (monitor.bloqueado ||
+              revisoes.putIfAbsent(monitor, () => monitor.revisao) !=
+                  monitor.revisao)) {
+        throw AppError(
+          'A edição foi interrompida. Confira a situação da separação.',
+        );
+      }
       if (_canceladasSE.contains((
         servidor.toLowerCase(),
         empresa,
@@ -275,6 +340,10 @@ class AppSocketConfig extends GetxController {
     final servidorInicial = servidor.toLowerCase();
     final sessaoInicial = sessionId;
     final isMutation = requestPayload.containsKey('Mutation') && !resolucao;
+    final revisoes = <BloqueioCancelamentoSE, int>{};
+    if (isMutation) {
+      _validarCancelamentoSE(eventSuffix, requestPayload['Mutation'], revisoes);
+    }
     if (isMutation) mutationOperation.checkAccess();
     final connected = await ensureStarted();
     if (isMutation) await recovery.beforeMutation();
@@ -402,7 +471,7 @@ class AppSocketConfig extends GetxController {
             'Servidor alterado. Reabra o documento antes de continuar.',
           );
         }
-        _validarCancelamentoSE(eventSuffix, body['Mutation']);
+        _validarCancelamentoSE(eventSuffix, body['Mutation'], revisoes);
       }
       final encoded = jsonEncode(body);
       emitted = true;
@@ -574,11 +643,18 @@ class AppSocketConfig extends GetxController {
     final socket = _socket;
     if (socket == null) return;
 
+    socket.on('separacao.cancelamento.listen', (evento) {
+      if (!identical(socket, _socket) || socket.disconnected) return;
+      for (final entry in _monitores.entries.toList()) {
+        if (entry.key.$1 == servidor.toLowerCase()) entry.value.receber(evento);
+      }
+    });
     socket.onConnect((_) {
       _isConnected.value = true;
       if (_everConnected &&
           !trafficPaused.value &&
           !sessionEndedByServer.value) {
+        _suspenderSE();
         // Também cobre a troca de sessão sem onDisconnect ou sem listen.
         recovery.invalidate();
         unawaited(
@@ -590,6 +666,7 @@ class AppSocketConfig extends GetxController {
       _everConnected = true;
     });
     socket.onDisconnect((_) {
+      _suspenderSE();
       _isConnected.value = false;
       if (_everConnected) recovery.invalidate();
       if (trafficPaused.value) {
@@ -616,6 +693,10 @@ class AppSocketConfig extends GetxController {
 
   @override
   void onClose() {
+    for (final monitor in _monitores.values) {
+      monitor.encerrar();
+    }
+    _monitores.clear();
     _failPending(_connectionError);
     if (_socketStarted) _socket?.dispose();
     _isConnected.close();
