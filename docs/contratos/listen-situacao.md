@@ -52,7 +52,7 @@ Dialog “finalizado/cancelado por outro usuário”: só se `!AppSocketListenLo
 | Canal | Controller | Evento | `allEvent` | O que faz |
 | --- | --- | --- | --- | --- |
 | `separacao.finalizar.listen` | `SepararController` | update | `true` | [Fechamento manual ou automático](./finalizacao-separacao.md) atualiza documento, percurso e grades. Ao concluir um percurso observado, confira o recibo persistido. |
-| `separar.update.listen` | `SepararController`, `SeparacaoController` | update | `true` | `aplicarSituacao` (faixa) |
+| `separar.update.listen` | `SepararController`, `SeparacaoController` | update | `true` | Faixa de situação e [bloqueio do documento cancelado](#cancelamento-da-separação-pelo-erp) |
 | `separar.item.consulta.update.listen` | `SepararController` | update | `false` | `updateGrid` quantidade a separar. O bip já somou. |
 | `carrinho.percurso.estagio.insert.listen` | `SeparadoCarrinhosController` | insert | `false` | `addGrid` na lista de carrinhos. `addCart` local já fez. |
 | `carrinho.percurso.estagio.update.listen` | `SeparadoCarrinhosController`, `SeparacaoController` | update | `true` | Situação do carrinho (`SEPARANDO`/`SEPARADO`) |
@@ -143,6 +143,18 @@ A trigger 02 cria `Conferir` / `ConferirResumo` / `ItemConferir` diretamente no 
 Registro e correção de falta não emitem `separacao.falta.*.listen`. O cancelamento integral do carrinho tem canal próprio. `separacao.falta.registro` grava `QE` no SQL e **não** emite `separacao.item.insert.listen`. Depois do sucesso este desktop relê o documento e a grade do carrinho. A lixeira da `QE` (`separacao.item.delete`) emite os **mesmos** listens do scan (`separacao.item.delete.listen`, `separar.item.consulta.update.listen`, `allEvent: false`); o coletor de origem **relê** documento e grade, em vez de só `removeGrid`. `SEPARADO PARCIAL` / `PENDENCIA ESTOQUE` viajam em `Situacao` no listen já existente (`separar.update.listen`) — `aplicarSituacao` grava o texto; a faixa usa indigo / deepOrange. **Não** traduzir para `SEPARADO`. `fechadaComFalta` / `encerrada` impedem novo carrinho e **Recuperar Carrinho** (F11). [Falta de estoque](../feature/falta-estoque/README.md).
 
 Insert de estágio emite `separar.update.listen`, mas não `carrinho.percurso.update.listen`; este último sai no **update** do estágio. Delete de estágio não emite `separar.update.listen`. Ao abrir estágio `CO`, o reload de separação filtra origem `SE` e pode emitir `Mutation` vazia; isso não é ordem para apagar a grade.
+
+## Cancelamento da separação pelo ERP
+
+O ERP só chama `POST /expedicao/separacao/notify` depois de confirmar a transação. O desktop apenas escuta `separar.update.listen`. O aviso é uma string JSON com `Data` contendo as linhas de `separar.consulta`, sem `Session` nem `Mutation`. Cada linha deve corresponder à empresa e à separação abertas.
+
+O ERP bloqueia o cancelamento enquanto houver um estágio SE salvo, inclusive agrupado. Um estágio reaberto pelo F6 deixa de contar como salvo. O cancelamento individual em `separacao.carrinho.cancelar.listen` só indica a situação do estágio. O desktop consulta o cabeçalho para decidir a situação do documento.
+
+Ao receber `CANCELADA` no documento, a tela principal e o carrinho mostram **Separação cancelada. Apenas consulta.** O leitor perde o foco e o coletor bloqueia edições, inclusive o F5. O bloqueio persiste diante de avisos atrasados de estágio ou documento. Antes de emitir uma gravação, o coletor verifica o endereço da API, a empresa e a separação. Outra sessão na mesma API mantém a proteção. Um comando já enviado depende da decisão do servidor.
+
+Na notificação e na reconexão, o desktop relê o cabeçalho, os produtos, os carrinhos e o estágio e itens da janela aberta. Uma separação cancelada dispensa percurso aberto e recibo de finalização. Se a leitura falhar, os dados podem continuar desatualizados e a edição permanece bloqueada. O coletor mantém o histórico e as pendências de conciliação, sem repetir a gravação nem deduzir seu resultado do cancelamento.
+
+## Reconexão e demais avisos
 
 Reassociar listeners não recupera, por si só, alterações ocorridas enquanto o app estava desconectado. `AppSocketConfig` agora aciona `SocketRecovery` após reconexão: relê o documento e o carrinho aberto, substitui as grades e bloqueia gravação até a conferência do estado. Mudanças recebidas durante a leitura permitem até três passagens para evitar aplicar snapshot desatualizado; falha mantém a pendência. Não há polling por tick do listen. [Recuperação e limites](./consulta-socket.md#recuperação-da-conexão-e-gravação-incerta).
 

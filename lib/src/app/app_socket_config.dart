@@ -217,6 +217,38 @@ class AppSocketConfig extends GetxController {
     'separacao.carrinho.recuperar.liberar',
   };
 
+  // O aviso pode chegar enquanto o comando aguarda conexão ou confirmação.
+  // Conservar o bloqueio inclusive após fechar o diálogo que iniciou a ação.
+  final _canceladasSE = <(String, int, int)>{};
+
+  void cancelarDocumentoSE(int empresa, int documento) {
+    _canceladasSE.add((servidor.toLowerCase(), empresa, documento));
+  }
+
+  void _validarCancelamentoSE(String canal, dynamic mutation) {
+    if (_canceladasSE.isEmpty || resolucoesSE.contains(canal)) return;
+    final percurso = canal == 'carrinho.percurso.insert';
+    if (!percurso &&
+        !canal.startsWith('separar.') &&
+        !canal.startsWith('separacao.')) {
+      return;
+    }
+    for (final linha in mutation is List ? mutation : [mutation]) {
+      if (linha is! Map || (percurso && linha['Origem'] != 'SE')) continue;
+      final empresa = linha['CodEmpresa'];
+      final documento = linha[percurso ? 'CodOrigem' : 'CodSepararEstoque'];
+      if (_canceladasSE.contains((
+        servidor.toLowerCase(),
+        empresa,
+        documento,
+      ))) {
+        throw AppError(
+          'Separação $documento cancelada. A ação não foi enviada.',
+        );
+      }
+    }
+  }
+
   Future<Map<String, dynamic>> request({
     required String eventSuffix,
     Map<String, dynamic>? payload,
@@ -240,6 +272,7 @@ class AppSocketConfig extends GetxController {
     }
     final resolucao =
         recovery.isRefreshing && resolucoesSE.contains(eventSuffix);
+    final servidorInicial = servidor.toLowerCase();
     final sessaoInicial = sessionId;
     final isMutation = requestPayload.containsKey('Mutation') && !resolucao;
     if (isMutation) mutationOperation.checkAccess();
@@ -363,6 +396,14 @@ class AppSocketConfig extends GetxController {
         );
       }
       if (isMutation) mutationOperation.checkAccess();
+      if (isMutation) {
+        if (servidorInicial != servidor.toLowerCase()) {
+          throw AppError(
+            'Servidor alterado. Reabra o documento antes de continuar.',
+          );
+        }
+        _validarCancelamentoSE(eventSuffix, body['Mutation']);
+      }
       final encoded = jsonEncode(body);
       emitted = true;
       socket.emit(event, encoded);

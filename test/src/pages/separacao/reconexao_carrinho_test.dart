@@ -55,6 +55,7 @@ void main() {
         'CarrinhoAgrupador': 'N',
         'Ativo': 'S',
       };
+      var estado = 'SEPARANDO';
       var quantidade = 1;
       var falha = false;
       int? documento = 10;
@@ -73,6 +74,7 @@ void main() {
               {
                 ...etapa,
                 'CodSepararEstoque': documento,
+                'Situacao': estado,
                 'Origem': 'CP',
                 'CodTipoOperacaoExpedicao': 1,
                 'NomeTipoOperacaoExpedicao': 'Teste',
@@ -128,6 +130,34 @@ void main() {
       expect(recovery.blocksMutation, isFalse);
       await gravar();
       expect(gravacoes, 1);
+      final controller = Get.find<SeparacaoController>();
+      expect(controller.viewMode, isFalse);
+      controller.scanController.text = '12';
+      final scan = controller.onSubmittedScan('12');
+      estado = 'CANCELADA';
+      quantidade = 4;
+      socket.emitEvent([
+        'separar.update.listen',
+        '{"Data":[{"CodEmpresa":1,"CodSepararEstoque":10,"Situacao":"CANCELADA"}]}',
+      ]);
+      expect(controller.viewMode, isTrue);
+      await scan;
+      await tester.pumpAndSettle();
+      expect(controller.scanController.text, isEmpty);
+      expect(controller.displaySituacao, contains('Separação cancelada'));
+      expect(grade.itens.single.quantidade, 4);
+      expect(controller.podeRegistrarFalta, isFalse);
+      expect(controller.canReopenCarrinho, isFalse);
+      socket.emitEvent([
+        'carrinho.percurso.estagio.update.listen',
+        {
+          'Mutation': [etapa],
+        },
+      ]);
+      await controller.onSubmittedQuantity('1');
+      expect(controller.viewMode, isTrue);
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+      expect(tester.takeException(), isNull);
       Get.delete<SeparacaoController>();
     },
   );

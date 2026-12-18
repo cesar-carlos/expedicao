@@ -79,8 +79,10 @@ class SeparacaoPage {
                                 ButtonHeadForm(
                                   title: 'Separar tudo',
                                   shortCut: 'F7',
-                                  shortCutActive: true,
-                                  onPressed: controller.onSepararTudo,
+                                  shortCutActive: !controller.viewMode,
+                                  onPressed: controller.viewMode
+                                      ? null
+                                      : controller.onSepararTudo,
                                   icon: const Icon(
                                     BootstrapIcons.list_check,
                                     color: Colors.white,
@@ -90,8 +92,10 @@ class SeparacaoPage {
                                 ButtonHeadForm(
                                   title: 'Reconferir tudo',
                                   shortCut: 'F8',
-                                  shortCutActive: true,
-                                  onPressed: controller.onReconferirTudo,
+                                  shortCutActive: !controller.viewMode,
+                                  onPressed: controller.viewMode
+                                      ? null
+                                      : controller.onReconferirTudo,
                                   icon: const Icon(
                                     BootstrapIcons.list_task,
                                     color: Colors.white,
@@ -116,8 +120,10 @@ class SeparacaoPage {
                                 ButtonHeadForm(
                                   title: 'Recuperar Itens',
                                   shortCut: 'F11',
-                                  shortCutActive: true,
-                                  onPressed: controller.onRecuperarItens,
+                                  shortCutActive: !controller.viewMode,
+                                  onPressed: controller.viewMode
+                                      ? null
+                                      : controller.onRecuperarItens,
                                   icon: const Icon(
                                     BootstrapIcons.recycle,
                                     color: Colors.white,

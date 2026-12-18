@@ -89,7 +89,22 @@ class SeparacaoController extends GetxController {
     return '${percursoEstagioConsulta.codCarrinho} - ${percursoEstagioConsulta.nomeCarrinho}';
   }
 
+  bool _cancelada = false;
+  ExpedicaoSepararConsultaModel? get _documento {
+    if (!Get.isRegistered<ExpedicaoSepararConsultaModel>()) return null;
+    final doc = Get.find<ExpedicaoSepararConsultaModel>();
+    return doc.codEmpresa == percursoEstagioConsulta.codEmpresa &&
+            doc.codSepararEstoque == percursoEstagioConsulta.codOrigem &&
+            percursoEstagioConsulta.origem == ExpedicaoOrigemModel.separacao
+        ? doc
+        : null;
+  }
+
+  bool get documentoCancelado =>
+      _cancelada || _documento?.situacao == ExpedicaoSituacaoModel.cancelada;
+
   String get displaySituacao {
+    if (documentoCancelado) return 'Separação cancelada. Apenas consulta.';
     return percursoEstagioConsulta.situacao;
   }
 
@@ -98,16 +113,36 @@ class SeparacaoController extends GetxController {
     indicator.value = colorIndicator;
   }
 
+  void Function()? _removerObservador;
+
   void _aplicarSituacaoDocumento(String situacao) {
-    if (Get.isRegistered<ExpedicaoSepararConsultaModel>()) {
-      final doc = Get.find<ExpedicaoSepararConsultaModel>();
+    if (isClosed || _cancelada) return;
+    if (situacao == ExpedicaoSituacaoModel.cancelada) {
+      _cancelada = true;
+      Get.find<AppSocketConfig>().cancelarDocumentoSE(
+        percursoEstagioConsulta.codEmpresa,
+        percursoEstagioConsulta.codOrigem,
+      );
+      setViewMode();
+      scanController.clear();
+      scanFocusNode.unfocus();
+      quantidadeFocusNode.unfocus();
+      update();
+    }
+    final doc = _documento;
+    if (doc != null) {
       if (ExpedicaoSituacaoModel.retrocedeSeparacao(doc.situacao, situacao)) {
         return;
       }
       doc.situacao = situacao;
     }
-    if (Get.isRegistered<SepararController>()) {
-      Get.find<SepararController>().aplicarSituacao(situacao);
+    if (doc != null && Get.isRegistered<SepararController>()) {
+      final tela = Get.find<SepararController>();
+      if (_cancelada) {
+        tela.receberCancelamento();
+      } else {
+        tela.aplicarSituacao(situacao);
+      }
     }
     AppSocketListenLog.applied(
       origem: 'SeparacaoController.documento',
@@ -116,6 +151,7 @@ class SeparacaoController extends GetxController {
   }
 
   Color get colorIndicator {
+    if (documentoCancelado) return Colors.red;
     final isComplit = _separarGridController.isComplit();
     if (isComplit) return Colors.green;
 
@@ -168,23 +204,35 @@ class SeparacaoController extends GetxController {
     super.onReady();
     Get.find<AppSocketConfig>().recovery.register(this, _reloadAfterConnection);
 
+    _liteners();
+    if (Get.isRegistered<SepararController>()) {
+      final tela = Get.find<SepararController>();
+      void conferirDocumento() {
+        if (!isClosed && documentoCancelado) {
+          _aplicarSituacaoDocumento(ExpedicaoSituacaoModel.cancelada);
+        }
+      }
+
+      _removerObservador = tela.addListener(conferirDocumento);
+      conferirDocumento();
+    }
     await _fillGridSeparacaoItens();
     if (isClosed) return;
 
     if (_viewMode.value) {
       formFocusNode.requestFocus();
     } else {
-      scanFocusNode.requestFocus();
+      _focarLeitor();
     }
 
     _onRemoveItemSeparacaoGrid();
     _listenFocusNode();
-    _liteners();
   }
 
   @override
   void onClose() {
     Get.find<AppSocketConfig>().recovery.unregister(this);
+    _removerObservador?.call();
     _viewMode.close();
     scanController.dispose();
     quantidadeController.dispose();
@@ -261,6 +309,12 @@ class SeparacaoController extends GetxController {
   ExpedicaoCarrinhoPercursoEstagioConsultaModel get percursoEstagio =>
       percursoEstagioConsulta;
 
+  void _focarLeitor() {
+    if (!isClosed && !viewMode && scanFocusNode.canRequestFocus) {
+      scanFocusNode.requestFocus();
+    }
+  }
+
   void _listenFocusNode() {
     quantidadeFocusNode.addListener(() {
       quantidadeController.selection = TextSelection(
@@ -270,7 +324,7 @@ class SeparacaoController extends GetxController {
     });
 
     displayFocusNode.addListener(() {
-      scanFocusNode.requestFocus();
+      _focarLeitor();
     });
   }
 
@@ -307,6 +361,7 @@ class SeparacaoController extends GetxController {
     }
     setSituacao = stages.single.situacao;
     _viewMode.value =
+        documentoCancelado ||
         !(stages.single.situacao == ExpedicaoSituacaoModel.separando ||
             stages.single.situacao == ExpedicaoSituacaoModel.emAndamento ||
             stages.single.situacao == ExpedicaoSituacaoModel.emSeparacao);
@@ -325,6 +380,14 @@ class SeparacaoController extends GetxController {
           'Não foi possível confirmar o documento do carrinho. Atualize a separação.',
         );
       }
+      if (isClosed) return;
+      if (separar != null &&
+          separar.codEmpresa == percursoEstagioConsulta.codEmpresa &&
+          separar.codSepararEstoque == percursoEstagioConsulta.codOrigem &&
+          separar.situacao == ExpedicaoSituacaoModel.cancelada) {
+        _aplicarSituacaoDocumento(separar.situacao);
+      }
+      final jaCancelada = documentoCancelado;
       final separacaoItens = await _separarConsultaServices.itensSeparacao();
 
       final separacaoItensFiltrados = separacaoItens
@@ -338,7 +401,7 @@ class SeparacaoController extends GetxController {
           )
           .toList();
 
-      if (isClosed) return;
+      if (isClosed || jaCancelada != documentoCancelado) return;
       _separacaoGridController.replaceAllGrid(separacaoItensFiltrados);
       _isComplit = _separarGridController.isComplit();
 
@@ -358,6 +421,7 @@ class SeparacaoController extends GetxController {
   }
 
   bool get viewMode {
+    if (documentoCancelado) return true;
     if (Get.isRegistered<ExpedicaoSepararConsultaModel>()) {
       final situacao = Get.find<ExpedicaoSepararConsultaModel>().situacao;
       if (ExpedicaoSituacaoModel.encerrada(situacao)) {
@@ -389,6 +453,7 @@ class SeparacaoController extends GetxController {
   }
 
   bool get canReopenCarrinho {
+    if (documentoCancelado) return false;
     if (!Get.isRegistered<ExpedicaoSepararConsultaModel>()) {
       return false;
     }
@@ -436,17 +501,17 @@ class SeparacaoController extends GetxController {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (isClosed || viewMode) return;
       if (scanFocusNode.canRequestFocus) {
-        scanFocusNode.requestFocus();
+        _focarLeitor();
       }
     });
   }
 
   Future<void> onSubmittedScan(String? value) async {
-    if (value != null) _addItemSeparacao();
+    if (value != null && !isClosed && !viewMode) await _addItemSeparacao();
   }
 
   Future<void> onSubmittedQuantity(String? value) async {
-    if (value != null) _addItemSeparacao();
+    if (value != null && !isClosed && !viewMode) await _addItemSeparacao();
   }
 
   Future<void> _addItemSeparacao() async {
@@ -458,7 +523,7 @@ class SeparacaoController extends GetxController {
       }
       return;
     }
-    if (isClosed) return;
+    if (isClosed || viewMode) return;
     final scanValue = scanController.text;
     final textQuantityValue = quantidadeController.text;
     final leitura = AppScanQuantidade.parse(scanValue);
@@ -472,7 +537,7 @@ class SeparacaoController extends GetxController {
       );
 
       displayController.text = '';
-      scanFocusNode.requestFocus();
+      _focarLeitor();
       return;
     }
 
@@ -485,7 +550,7 @@ class SeparacaoController extends GetxController {
       );
 
       displayController.text = '';
-      scanFocusNode.requestFocus();
+      _focarLeitor();
       return;
     }
 
@@ -498,7 +563,7 @@ class SeparacaoController extends GetxController {
       );
 
       displayController.text = '';
-      scanFocusNode.requestFocus();
+      _focarLeitor();
       return;
     }
 
@@ -537,7 +602,7 @@ class SeparacaoController extends GetxController {
       );
 
       displayController.text = '';
-      scanFocusNode.requestFocus();
+      _focarLeitor();
       scanController.clear();
       return;
     }
@@ -554,7 +619,7 @@ class SeparacaoController extends GetxController {
       );
 
       displayController.text = '';
-      scanFocusNode.requestFocus();
+      _focarLeitor();
       scanController.clear();
       return;
     }
@@ -576,7 +641,7 @@ class SeparacaoController extends GetxController {
       quantidadeController.text = '1,000';
 
       scanController.clear();
-      scanFocusNode.requestFocus();
+      _focarLeitor();
 
       return;
     }
@@ -590,6 +655,7 @@ class SeparacaoController extends GetxController {
             quantidade: qtdConferencia,
           );
 
+      if (isClosed || viewMode) return;
       if (separacaoItemConsulta == null) {
         AppAudioHelper().play('/error.wav');
         await MessageDialogView.show(
@@ -600,7 +666,7 @@ class SeparacaoController extends GetxController {
         );
 
         displayController.text = '';
-        scanFocusNode.requestFocus();
+        _focarLeitor();
         scanController.clear();
         return;
       }
@@ -619,7 +685,7 @@ class SeparacaoController extends GetxController {
       if (repetido) {
         // O scan SP identifica o produto. A distribuição física vem da API.
         final linhas = await _separarConsultaServices.itensSaparar();
-        if (isClosed) return;
+        if (isClosed || viewMode) return;
         _separarGridController.updateAllGrid(linhas);
       } else {
         _separarGridController.updateGrid(
@@ -642,13 +708,14 @@ class SeparacaoController extends GetxController {
 
       scanController.clear();
       quantidadeController.text = '1,000';
-      scanFocusNode.requestFocus();
+      _focarLeitor();
 
       AppAudioHelper().play('/success.wav');
     } catch (e) {
+      if (isClosed || viewMode) return;
       AppAudioHelper().play('/error.wav');
       await MessageDialogView.showError(context: Get.context!, error: e);
-      scanFocusNode.requestFocus();
+      _focarLeitor();
     }
   }
 
@@ -764,7 +831,7 @@ class SeparacaoController extends GetxController {
       }
       if (isClosed) return;
       if (scanFocusNode.canRequestFocus) {
-        scanFocusNode.requestFocus();
+        _focarLeitor();
       }
     };
   }
@@ -853,9 +920,7 @@ class SeparacaoController extends GetxController {
       await _recarregarAposFalha();
     } finally {
       _processando = false;
-      if (!isClosed && scanFocusNode.canRequestFocus) {
-        scanFocusNode.requestFocus();
-      }
+      _focarLeitor();
     }
   }
 
@@ -948,9 +1013,7 @@ class SeparacaoController extends GetxController {
       }
     } finally {
       _processando = false;
-      if (!isClosed && scanFocusNode.canRequestFocus) {
-        scanFocusNode.requestFocus();
-      }
+      _focarLeitor();
     }
   }
 
@@ -987,7 +1050,7 @@ class SeparacaoController extends GetxController {
       percursoEstagioConsulta,
     );
 
-    if (result) {
+    if (result && !isClosed && !documentoCancelado) {
       percursoEstagioConsulta = percursoEstagioConsulta.reabrir();
       _viewMode.value = false;
       indicator.value = colorIndicator;
@@ -1008,12 +1071,14 @@ class SeparacaoController extends GetxController {
       event: Event.update,
       allEvent: true,
       callback: (data) async {
+        if (isClosed || documentoCancelado) return;
         final propriaSessao = AppSocketListenLog.isOwnSession(
           envelopeSession: data.session,
           socketId: Get.find<AppSocketConfig>().sessionId,
         );
 
         for (var el in data.mutation) {
+          if (isClosed || documentoCancelado) return;
           late final ExpedicaoCarrinhoPercursoEstagioConsultaModel itemConsulta;
           try {
             itemConsulta =
@@ -1024,6 +1089,9 @@ class SeparacaoController extends GetxController {
           }
 
           if (itemConsulta.codEmpresa != percursoEstagioConsulta.codEmpresa ||
+              itemConsulta.origem != percursoEstagioConsulta.origem ||
+              itemConsulta.codOrigem != percursoEstagioConsulta.codOrigem ||
+              itemConsulta.codCarrinho != percursoEstagioConsulta.codCarrinho ||
               itemConsulta.codCarrinhoPercurso !=
                   percursoEstagioConsulta.codCarrinhoPercurso ||
               itemConsulta.item != percursoEstagioConsulta.item) {
@@ -1072,6 +1140,7 @@ class SeparacaoController extends GetxController {
                     itemOrigem: itemConsulta.item,
                   );
 
+              if (isClosed || documentoCancelado) return;
               if (cancelamentos != null) {
                 await MessageDialogView.show(
                   context: Get.context!,
@@ -1099,6 +1168,7 @@ class SeparacaoController extends GetxController {
       event: Event.insert,
       allEvent: false,
       callback: (data) async {
+        if (isClosed || documentoCancelado) return;
         for (var el in data.mutation) {
           final itemConsulta = ExpedicaSeparacaoItemConsultaModel.fromJson(el);
           if (AppSocketListenLog.isOwnSession(
@@ -1132,6 +1202,7 @@ class SeparacaoController extends GetxController {
       event: Event.delete,
       allEvent: false,
       callback: (data) async {
+        if (isClosed || documentoCancelado) return;
         for (var el in data.mutation) {
           final sep = ExpedicaSeparacaoItemConsultaModel.fromJson(el);
           _separacaoGridController.removeGrid(sep);
@@ -1159,7 +1230,18 @@ class SeparacaoController extends GetxController {
             continue;
           }
 
+          if (isClosed || _cancelada) return;
           _aplicarSituacaoDocumento(situacao);
+          if (_cancelada && !Get.isRegistered<SepararController>()) {
+            final recovery = Get.find<AppSocketConfig>().recovery;
+            recovery.invalidate();
+            recovery.refresh().catchError((Object erro) {
+              AppSocketListenLog.error(
+                'SeparacaoController.cancelamentoERP',
+                erro,
+              );
+            });
+          }
 
           if (ExpedicaoSituacaoModel.encerrada(situacao)) {
             setViewMode();

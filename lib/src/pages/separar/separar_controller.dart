@@ -87,7 +87,10 @@ class SepararController extends GetxController {
 
   bool get iniciada => _carrinhoPercurso != null;
 
+  bool get cancelada => _expedicaoSituacao == ExpedicaoSituacaoModel.cancelada;
+
   String get expedicaoSituacaoDisplay {
+    if (cancelada) return 'Separação cancelada. Apenas consulta.';
     return _expedicaoSituacao;
   }
 
@@ -112,8 +115,22 @@ class SepararController extends GetxController {
 
     _expedicaoSituacao = situacao;
     _separarConsulta.situacao = situacao;
+    // F5 e as releituras podem substituir a cópia local do cabeçalho.
+    final compartilhado = Get.find<ExpedicaoSepararConsultaModel>();
+    if (compartilhado.codEmpresa == _separarConsulta.codEmpresa &&
+        compartilhado.codSepararEstoque == _separarConsulta.codSepararEstoque) {
+      compartilhado.situacao = situacao;
+    }
+    if (cancelada) _bloquearCancelada();
     AppSocketListenLog.applied(origem: 'SepararController', situacao: situacao);
     update();
+  }
+
+  void _bloquearCancelada() {
+    Get.find<AppSocketConfig>().cancelarDocumentoSE(
+      _separarConsulta.codEmpresa,
+      _separarConsulta.codSepararEstoque,
+    );
   }
 
   Color get colorIndicator {
@@ -139,6 +156,7 @@ class SepararController extends GetxController {
     _separarCarrinhosController = Get.find<SeparadoCarrinhosController>();
     _separarGridController = Get.find<SepararGridController>();
     _expedicaoSituacao = _separarConsulta.situacao;
+    if (cancelada) _bloquearCancelada();
     formFocusNode = FocusNode()..requestFocus();
 
     _separarConsultaServices = SepararConsultaServices(
@@ -211,7 +229,7 @@ class SepararController extends GetxController {
     super.onReady();
     Get.find<AppSocketConfig>().recovery.register(this, _reloadAfterConnection);
     Get.find<AppSocketConfig>().recovery.registerValidator(this, () async {
-      if (isClosed) return;
+      if (isClosed || cancelada) return;
       await CarrinhoRecoveryValidation.reloadAndValidate(
         codEmpresa: _processoExecutavel.codEmpresa,
         codDocumento: _processoExecutavel.codOrigem,
@@ -346,6 +364,16 @@ class SepararController extends GetxController {
     return KeyEventResult.ignored;
   }
 
+  void receberCancelamento() {
+    if (isClosed || cancelada) return;
+    aplicarSituacao(ExpedicaoSituacaoModel.cancelada);
+    final recovery = Get.find<AppSocketConfig>().recovery;
+    recovery.invalidate();
+    recovery.refresh().catchError((Object erro) {
+      AppSocketListenLog.error('SepararController.cancelamentoERP', erro);
+    });
+  }
+
   Future<void> _reloadAfterConnection() async {
     final documento = await _separarConsultaServices.separar();
     if (isClosed) return;
@@ -369,10 +397,11 @@ class SepararController extends GetxController {
   }
 
   Future<void> _fillGridSepararItens() async {
+    final jaCancelada = cancelada;
     final separarItens = await _separarConsultaServices.itensSaparar();
     final separarUnid = await _separarConsultaServices.itensSapararUnidades();
 
-    if (isClosed) return;
+    if (isClosed || jaCancelada != cancelada) return;
     _separarGridController.removeAllGrid();
     _separarGridController.addAllGrid(separarItens);
     _separarGridController.addAllUnidade(separarUnid);
@@ -394,6 +423,7 @@ class SepararController extends GetxController {
 
   Future<void> _fillCarrinhoPercurso() async {
     _carrinhoPercurso = null;
+    if (cancelada) return;
     if (SepararFinalizarService.fechados.contains(_expedicaoSituacao)) {
       final observado = _percursoObservado;
       final estado = _expedicaoSituacao;
@@ -428,6 +458,7 @@ class SepararController extends GetxController {
     final separar = ExpedicaoSepararModel.fromConsulta(_separarConsulta);
     final atual = await SepararServices(separar).iniciar();
     if (isClosed) throw AppError('A tela de separação foi fechada.');
+    if (cancelada) throw AppError('Separação cancelada.');
     _carrinhoPercurso = atual;
     _percursoObservado = atual.codCarrinhoPercurso;
     aplicarSituacao(ExpedicaoSituacaoModel.separando);
@@ -465,6 +496,7 @@ class SepararController extends GetxController {
   bool _abrindoCarrinho = false;
 
   Future<void> onAdicionarCarrinho() async {
+    if (cancelada) return;
     if (_abrindoCarrinho || _finalizando) return;
     _abrindoCarrinho = true;
     try {
@@ -500,6 +532,7 @@ class SepararController extends GetxController {
       context: Get.context!,
     );
 
+    if (isClosed || cancelada) return;
     if (carrinhoConsulta != null) {
       try {
         final carrinhoPercursoEstagioConsulta = await adicionarCarrinho(
@@ -586,6 +619,7 @@ class SepararController extends GetxController {
       }
 
       _carrinhoEmAbertura = null;
+      if (isClosed || cancelada) return null;
       _separarCarrinhosController.addCart(percursoEstagioConsulta.single);
       _separarCarrinhosController.update();
       update();
@@ -601,18 +635,22 @@ class SepararController extends GetxController {
   }
 
   Future<void> btnSalvarCarrinho() async {
+    if (cancelada) return;
     await _separarCarrinhosController.saveCartFromShortcut();
   }
 
   Future<void> btnReabrirCarrinho() async {
+    if (cancelada) return;
     await _separarCarrinhosController.reopenCartFromShortcut();
   }
 
   Future<void> btnExcluirCarrinho() async {
+    if (cancelada) return;
     await _separarCarrinhosController.removeCartFromShortcut();
   }
 
   Future<void> supervisionarRecuperacoes() async {
+    if (cancelada) return;
     if (_abrindoCarrinho ||
         _finalizando ||
         _separarCarrinhosController.processando) {
@@ -648,6 +686,7 @@ class SepararController extends GetxController {
   }
 
   Future<void> recuperarCarrinho() async {
+    if (cancelada) return;
     if (_abrindoCarrinho ||
         _finalizando ||
         _separarCarrinhosController.processando) {
@@ -767,6 +806,7 @@ class SepararController extends GetxController {
   }
 
   bool get podeEditarObservacao =>
+      !cancelada &&
       !ExpedicaoSituacaoModel.bloqueiaObservacao(_expedicaoSituacao);
 
   Future<void> btnAdicionarObservacao() async {
@@ -782,8 +822,15 @@ class SepararController extends GetxController {
     final currentSeparar = await _separarConsultaServices.separar();
     if (isClosed ||
         currentSeparar == null ||
-        !podeEditarObservacao ||
-        _finalizando) {
+        currentSeparar.codEmpresa != _processoExecutavel.codEmpresa ||
+        currentSeparar.codSepararEstoque != _processoExecutavel.codOrigem) {
+      return;
+    }
+    if (currentSeparar.situacao == ExpedicaoSituacaoModel.cancelada) {
+      receberCancelamento();
+      return;
+    }
+    if (!podeEditarObservacao || _finalizando) {
       return;
     }
 
@@ -826,6 +873,7 @@ class SepararController extends GetxController {
   bool _finalizando = false;
 
   Future<void> btnFinalizarSeparacao() async {
+    if (cancelada) return;
     if (_finalizando ||
         _abrindoCarrinho ||
         _separarCarrinhosController.processando) {
@@ -934,6 +982,7 @@ class SepararController extends GetxController {
       event: Event.update,
       allEvent: false,
       callback: (data) async {
+        if (isClosed || cancelada) return;
         for (var el in data.mutation) {
           try {
             final item = ExpedicaoSepararItemConsultaModel.fromJson(el);
@@ -968,7 +1017,11 @@ class SepararController extends GetxController {
             continue;
           }
 
-          aplicarSituacao(situacao);
+          if (situacao == ExpedicaoSituacaoModel.cancelada) {
+            receberCancelamento();
+          } else {
+            aplicarSituacao(situacao);
+          }
         }
       },
     );

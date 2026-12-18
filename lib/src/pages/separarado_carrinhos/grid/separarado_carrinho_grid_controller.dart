@@ -149,13 +149,20 @@ class SeparadoCarrinhoGridController extends GetxController {
     );
   }
 
+  bool get _cancelada =>
+      Get.isRegistered<ExpedicaoSepararConsultaModel>() &&
+      Get.find<ExpedicaoSepararConsultaModel>().situacao ==
+          ExpedicaoSituacaoModel.cancelada;
+
   bool canRemove(ExpedicaoCarrinhoPercursoEstagioConsultaModel item) {
-    return item.situacao != ExpedicaoSituacaoModel.cancelada &&
+    return !_cancelada &&
+        item.situacao != ExpedicaoSituacaoModel.cancelada &&
         item.situacao != ExpedicaoSituacaoModel.separado;
   }
 
   bool canSave(ExpedicaoCarrinhoPercursoEstagioConsultaModel item) {
-    return item.situacao != ExpedicaoSituacaoModel.cancelada &&
+    return !_cancelada &&
+        item.situacao != ExpedicaoSituacaoModel.cancelada &&
         item.situacao != ExpedicaoSituacaoModel.separado;
   }
 

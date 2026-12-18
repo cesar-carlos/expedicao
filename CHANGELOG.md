@@ -1,5 +1,9 @@
 # Histórico do coletor Windows
 
+## Em desenvolvimento
+
+- O [cancelamento da separação pelo ERP](docs/contratos/listen-situacao.md#cancelamento-da-separação-pelo-erp) bloqueia a edição e a bipagem, inclusive no carrinho aberto. O desktop atualiza as grades e detecta o cancelamento ao reconectar se o aviso não chegou.
+
 ## [1.3.0+27](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B27) · 17/12/2026
 
 - O instalador verifica novamente o destino e a cópia de segurança antes de cada substituição. Uma divergência interrompe as próximas cópias. Feche os módulos e repita a instalação antes de usar o coletor.

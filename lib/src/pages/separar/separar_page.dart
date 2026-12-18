@@ -51,8 +51,10 @@ class SepararPage extends StatelessWidget {
                       ButtonHeadForm(
                         title: 'Adicionar Carrinho',
                         shortCut: 'F4',
-                        shortCutActive: true,
-                        onPressed: controller.onAdicionarCarrinho,
+                        shortCutActive: !controller.cancelada,
+                        onPressed: controller.cancelada
+                            ? null
+                            : controller.onAdicionarCarrinho,
                         icon: const Icon(
                           BootstrapIcons.cart4,
                           color: Colors.white,
@@ -64,7 +66,9 @@ class SepararPage extends StatelessWidget {
                         title: 'Histórico/Observação',
                         shortCut: 'F5',
                         shortCutActive: controller.podeEditarObservacao,
-                        onPressed: controller.btnAdicionarObservacao,
+                        onPressed: controller.cancelada
+                            ? null
+                            : controller.btnAdicionarObservacao,
                         icon: const Icon(
                           BootstrapIcons.file_text_fill,
                           color: Colors.white,
@@ -75,8 +79,10 @@ class SepararPage extends StatelessWidget {
                       ButtonHeadForm(
                         title: 'Recuperar Carrinho',
                         shortCut: 'F11',
-                        shortCutActive: true,
-                        onPressed: controller.recuperarCarrinho,
+                        shortCutActive: !controller.cancelada,
+                        onPressed: controller.cancelada
+                            ? null
+                            : controller.recuperarCarrinho,
                         icon: const Icon(
                           BootstrapIcons.recycle,
                           color: Colors.white,
@@ -86,9 +92,11 @@ class SepararPage extends StatelessWidget {
 
                       ButtonHeadForm(
                         title: 'Finalizar Separação',
-                        onPressed: controller.btnFinalizarSeparacao,
+                        onPressed: controller.cancelada
+                            ? null
+                            : controller.btnFinalizarSeparacao,
                         shortCut: 'F12',
-                        shortCutActive: true,
+                        shortCutActive: !controller.cancelada,
                         icon: const Icon(
                           BootstrapIcons.clipboard_check_fill,
                           color: Colors.white,
@@ -98,7 +106,9 @@ class SepararPage extends StatelessWidget {
 
                       ButtonHeadForm(
                         title: 'Supervisão F11',
-                        onPressed: controller.supervisionarRecuperacoes,
+                        onPressed: controller.cancelada
+                            ? null
+                            : controller.supervisionarRecuperacoes,
                         icon: const Icon(
                           BootstrapIcons.clipboard_check,
                           color: Colors.white,

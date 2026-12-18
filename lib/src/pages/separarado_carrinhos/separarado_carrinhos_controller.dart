@@ -98,10 +98,16 @@ class SeparadoCarrinhosController extends GetxController {
   Future<void> reloadFromServer() => _fillGridSeparadoCarrinhos();
 
   Future<void> _fillGridSeparadoCarrinhos() async {
+    final cancelada =
+        _separarConsulta.situacao == ExpedicaoSituacaoModel.cancelada;
     final selecionado = _separadoCarrinhoGridController.selectedItem;
     final separadoCarrinhos = await _separarConsultaServices
         .carrinhosPercurso();
-    if (isClosed) return;
+    if (isClosed ||
+        (!cancelada &&
+            _separarConsulta.situacao == ExpedicaoSituacaoModel.cancelada)) {
+      return;
+    }
     _separadoCarrinhoGridController.removeAllGrid();
     _separadoCarrinhoGridController.addAllGrid(separadoCarrinhos);
     _separadoCarrinhoGridController.update();
@@ -948,10 +954,16 @@ class SeparadoCarrinhosController extends GetxController {
 
   Future<bool> _atualizarSituacaoSeparacao() async {
     final atual = await _separarConsultaServices.separar();
-    if (atual == null) {
+    if (isClosed ||
+        atual == null ||
+        atual.codEmpresa != _separarConsulta.codEmpresa ||
+        atual.codSepararEstoque != _separarConsulta.codSepararEstoque) {
       return false;
     }
-
+    if (atual.situacao == ExpedicaoSituacaoModel.cancelada &&
+        Get.isRegistered<SepararController>()) {
+      Get.find<SepararController>().receberCancelamento();
+    }
     if (ExpedicaoSituacaoModel.retrocedeSeparacao(
       _separarConsulta.situacao,
       atual.situacao,
@@ -1188,6 +1200,10 @@ class SeparadoCarrinhosController extends GetxController {
         event: Event.insert,
         allEvent: false,
         callback: (data) async {
+          if (isClosed ||
+              _separarConsulta.situacao == ExpedicaoSituacaoModel.cancelada) {
+            return;
+          }
           for (var el in data.mutation) {
             try {
               final car =
@@ -1233,6 +1249,10 @@ class SeparadoCarrinhosController extends GetxController {
         event: Event.update,
         allEvent: true,
         callback: (data) async {
+          if (isClosed ||
+              _separarConsulta.situacao == ExpedicaoSituacaoModel.cancelada) {
+            return;
+          }
           for (var el in data.mutation) {
             try {
               final car =
@@ -1269,6 +1289,10 @@ class SeparadoCarrinhosController extends GetxController {
         event: Event.delete,
         allEvent: false,
         callback: (data) async {
+          if (isClosed ||
+              _separarConsulta.situacao == ExpedicaoSituacaoModel.cancelada) {
+            return;
+          }
           for (var el in data.mutation) {
             try {
               final car =

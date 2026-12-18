@@ -46,10 +46,12 @@ class _Separados extends GetxController implements SeparadoCarrinhosController {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-void cenario({required bool semAviso}) {
+void cenario({required bool semAviso, bool cancelamentoERP = false}) {
   tearDown(() => Get.reset());
   testWidgets(
-    semAviso
+    cancelamentoERP
+        ? "Cancelamento do documento pelo ERP (sem aviso $semAviso)"
+        : semAviso
         ? 'nova sessão relê documento ativo e exige recibo mesmo sem aviso de fechamento'
         : 'F12 duplo abre uma confirmação, Esc desiste e fechamento remoto atualiza as grades',
     (tester) async {
@@ -214,6 +216,72 @@ void cenario({required bool semAviso}) {
       final controller = Get.put(SepararController());
       await tester.pumpAndSettle();
       expect(separados.leituras, 0);
+      if (cancelamentoERP) {
+        void aviso(int empresa, int codigo, String estado) => socket.emitEvent([
+          'separar.update.listen',
+          '{"Data":[{"CodEmpresa":$empresa,"CodSepararEstoque":$codigo,"Situacao":"$estado"}]}',
+        ]);
+        aviso(2, 71, 'CANCELADA');
+        aviso(1, 72, 'CANCELADA');
+        expect(controller.cancelada, isFalse);
+        expect(controller.podeEditarObservacao, isTrue);
+        socket.emitEvent([
+          'separacao.carrinho.cancelar.listen',
+          {
+            'Session': 'outro',
+            'Mutation': [
+              {
+                'CodEmpresa': 1,
+                'CodSepararEstoque': 71,
+                'Situacao': 'CANCELADA',
+                'CodCarrinho': 8,
+                'CodCarrinhoPercurso': 10,
+                'ItemCarrinhoPercurso': '00001',
+              },
+            ],
+          },
+        ]);
+        await tester.pumpAndSettle();
+        expect(controller.cancelada, isFalse);
+        expect(controller.expedicaoSituacaoModel, 'SEPARANDO');
+        expect(separados.leituras, 1);
+        final antes = socket.sent.length;
+        documento['Situacao'] = 'CANCELADA';
+        if (semAviso) {
+          socket.onconnect('outra-sessao', null);
+        } else {
+          aviso(1, 71, 'CANCELADA');
+          expect(controller.cancelada, isTrue);
+        }
+        await tester.pumpAndSettle();
+        expect(controller.cancelada, isTrue);
+        expect(
+          controller.expedicaoSituacaoDisplay,
+          contains('Apenas consulta'),
+        );
+        expect(controller.podeEditarObservacao, isFalse);
+        expect(controller.iniciada, isFalse);
+        expect(Get.find<ExpedicaoSepararConsultaModel>().situacao, 'CANCELADA');
+        expect(config.recovery.needsRefresh, isFalse);
+        expect(separados.leituras, 2);
+        expect(consultas, 0);
+        final canais = socket.sent
+            .skip(antes)
+            .map((m) => (m['event'] as String).split(' ').last);
+        expect(canais, contains('separar.item.consulta'));
+        expect(canais, isNot(contains('carrinho.percurso.select')));
+        aviso(1, 71, 'SEPARANDO');
+        aviso(1, 71, 'SEPARADO');
+        aviso(1, 71, 'CANCELADA');
+        await controller.btnFinalizarSeparacao();
+        await controller.recuperarCarrinho();
+        await tester.pumpAndSettle();
+        expect(controller.expedicaoSituacaoModel, 'CANCELADA');
+        expect(separados.leituras, 2);
+        expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+        expect(tester.takeException(), isNull);
+        return;
+      }
       final primeira = controller.btnFinalizarSeparacao();
       await controller.btnFinalizarSeparacao();
       await tester.pumpAndSettle();

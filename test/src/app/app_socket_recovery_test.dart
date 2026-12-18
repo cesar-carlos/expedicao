@@ -35,6 +35,12 @@ class MemorySocket extends io.Socket {
   }
 }
 
+class _ServidorTeste extends AppSocketConfig {
+  _ServidorTeste(MemorySocket socket) : super(socketFactory: (_, _) => socket);
+  @override
+  String servidor = 'http://LOCALHOST:3001';
+}
+
 void main() {
   late MemorySocket socket;
   late AppSocketConfig config;
@@ -42,7 +48,7 @@ void main() {
   setUp(() {
     reads = 0;
     socket = MemorySocket();
-    config = AppSocketConfig(socketFactory: (_, _) => socket);
+    config = _ServidorTeste(socket);
     config.initSocket();
     config.recovery.register('documento', () async {
       reads++;
@@ -60,6 +66,73 @@ void main() {
     payload: {'Mutation': mutation},
     timeout: const Duration(milliseconds: 10),
   );
+
+  test(
+    'cancelamento do ERP barra inclusive ação pendente, só na própria SE',
+    () async {
+      const linha = {'CodEmpresa': 1, 'CodSepararEstoque': 71};
+      socket.respond = (body) => socket.reply(body, {
+        'Mutation': [linha],
+      });
+      final pendente = mutate(mutation: linha);
+      config.cancelarDocumentoSE(1, 71);
+      await expectLater(pendente, throwsA(isA<AppError>()));
+      for (final canal in [
+        'separar.update',
+        'separacao.carrinho.salvar',
+        'separacao.item.delete',
+        'separacao.falta.registro',
+        'separacao.carrinho.recuperar.itens',
+        'separacao.finalizar',
+        'carrinho.percurso.insert',
+      ]) {
+        await expectLater(
+          config.request(
+            eventSuffix: canal,
+            payload: {
+              'Mutation': [
+                canal == 'carrinho.percurso.insert'
+                    ? {'CodEmpresa': 1, 'Origem': 'SE', 'CodOrigem': 71}
+                    : linha,
+              ],
+            },
+          ),
+          throwsA(isA<AppError>()),
+        );
+      }
+      expect(socket.sent, isEmpty);
+      await mutate(mutation: {...linha, 'CodEmpresa': 2});
+      await mutate(mutation: {...linha, 'CodSepararEstoque': 72});
+      for (final canal in [
+        'separacao.carrinho.salvar.resolver',
+        'conferencia.finalizar',
+      ]) {
+        await config.request(
+          eventSuffix: canal,
+          payload: {
+            'Mutation': [linha],
+          },
+        );
+      }
+      expect(socket.sent, hasLength(4));
+    },
+  );
+
+  test('cancelamento acompanha a API e independe do id da sessão', () async {
+    final api = config as _ServidorTeste;
+    const linha = {'CodEmpresa': 1, 'CodSepararEstoque': 71};
+    socket.respond = (body) => socket.reply(body, {
+      'Mutation': [linha],
+    });
+    api.cancelarDocumentoSE(1, 71);
+    api.servidor = 'http://localhost:3002';
+    await mutate(mutation: linha);
+    api.servidor = 'http://localhost:3001';
+    socket.onconnect('session-2', null);
+    await expectLater(mutate(mutation: linha), throwsA(isA<AppError>()));
+    await expectLater(mutate(mutation: linha), throwsA(isA<AppError>()));
+    expect(socket.sent, hasLength(1));
+  });
 
   test(
     'timeout de mutação não reenvia e exige releitura antes de nova ação',
