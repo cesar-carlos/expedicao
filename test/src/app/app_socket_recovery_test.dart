@@ -82,6 +82,156 @@ void main() {
     }),
   ]);
 
+  test(
+    'aviso perdido com sessão ativa impede bipagem na consulta preventiva',
+    () async {
+      final monitor = config.monitorarSE(1, 71, () {}, () {});
+      socket.respond = (body) => socket.reply(body, {
+        'Data': [livre],
+      });
+      await monitor.consultar();
+      socket.respond = (body) => socket.reply(body, {
+        'Data': [trava],
+      });
+      await expectLater(mutate(mutation: chave), throwsA(isA<AppError>()));
+      expect(monitor.bloqueado, isTrue);
+      expect(socket.sent, hasLength(2));
+      expect(
+        socket.sent.every(
+          (p) => p['event'] == 'session-1 separacao.cancelamento.consulta',
+        ),
+        isTrue,
+      );
+      config.removerMonitorSE(monitor);
+    },
+  );
+
+  test(
+    'uma consulta por documento antes da emissão, inclusive em lote',
+    () async {
+      final monitor = config.monitorarSE(1, 71, () {}, () {});
+      socket.respond = (body) => socket.reply(
+        body,
+        body.containsKey('Mutation')
+            ? {'Mutation': body['Mutation']}
+            : {
+                'Data': [livre],
+              },
+      );
+      await monitor.consultar();
+      await mutate(mutation: [chave, chave]);
+      expect(socket.sent.map((p) => p['event']), [
+        'session-1 separacao.cancelamento.consulta',
+        'session-1 separacao.cancelamento.consulta',
+        'session-1 separacao.item.insert',
+      ]);
+    },
+  );
+
+  testWidgets('troca de sessão invalida até CANCELADA da sessão antiga', (
+    tester,
+  ) async {
+    var cancelou = false;
+    final monitor = config.monitorarSE(1, 71, () {}, () {
+      cancelou = true;
+    });
+    final leitura = monitor.consultar();
+    await tester.pump();
+    socket.onconnect('session-2', null);
+    socket.reply(socket.sent.first, {
+      'Data': [
+        {...livre, 'Situacao': 'CANCELADA'},
+      ],
+    });
+    await leitura;
+    expect(cancelou, isFalse);
+    expect(monitor.bloqueado, isTrue);
+    await tester.pump();
+  });
+
+  test('F11 revalida a reserva e mantém a liberação disponível', () async {
+    final monitor = config.monitorarSE(1, 71, () {}, () {});
+    socket.respond = (body) => socket.reply(body, {
+      'Data': [livre],
+    });
+    await monitor.consultar();
+    socket.respond = (body) => socket.reply(
+      body,
+      body.containsKey('Mutation')
+          ? {
+              'Mutation': [chave],
+            }
+          : {
+              'Data': [trava],
+            },
+    );
+    config.recovery.registerReview('revisao', () async {
+      Future<void> enviar(String acao) async {
+        await config.request(
+          eventSuffix: 'separacao.carrinho.recuperar.$acao',
+          payload: {
+            'Mutation': [chave],
+          },
+        );
+      }
+
+      for (final acao in ['reservar', 'progresso', 'revisar']) {
+        await expectLater(enviar(acao), throwsA(isA<AppError>()));
+      }
+      await enviar('liberar');
+    });
+    await config.recovery.refresh();
+    expect(monitor.bloqueado, isTrue);
+    expect(
+      socket.sent.where((p) => p.containsKey('Mutation')).single['event'],
+      'session-1 separacao.carrinho.recuperar.liberar',
+    );
+    config.removerMonitorSE(monitor);
+  });
+
+  test('queda na leitura preventiva não envia a gravação', () async {
+    final monitor = config.monitorarSE(1, 71, () {}, () {});
+    socket.respond = (body) => socket.reply(body, {
+      'Data': [livre],
+    });
+    await monitor.consultar();
+    socket.respond = (_) => socket.onclose('transport close');
+    await expectLater(mutate(mutation: chave), throwsA(isA<AppError>()));
+    expect(monitor.bloqueado, isTrue);
+    expect(socket.sent.where((p) => p.containsKey('Mutation')), isEmpty);
+  });
+
+  testWidgets(
+    'CANCELADA tardia na mesma sessão prevalece sobre liberação duplicada',
+    (tester) async {
+      var encerramentos = 0;
+      final monitor = config.monitorarSE(1, 71, () {}, () {
+        encerramentos++;
+        config.cancelarDocumentoSE(1, 71);
+      });
+      final anterior = monitor.consultar();
+      await tester.pump();
+      aviso(livre);
+      aviso(livre);
+      await tester.pump();
+      socket.reply(socket.sent.last, {
+        'Data': [livre],
+      });
+      await tester.pump();
+      socket.reply(socket.sent.first, {
+        'Data': [
+          {...livre, 'Situacao': 'CANCELADA'},
+        ],
+      });
+      await anterior;
+      aviso(livre);
+      await tester.pump();
+      expect(encerramentos, 1);
+      await expectLater(mutate(mutation: chave), throwsA(isA<AppError>()));
+      expect(socket.sent, hasLength(2));
+    },
+  );
+
   testWidgets('10s disparam consulta e nunca liberam por conta própria', (
     tester,
   ) async {
@@ -107,6 +257,7 @@ void main() {
     await expectLater(envio, throwsA(isA<AppError>()));
     expect(monitor.bloqueado, isTrue);
     await tester.pump(const Duration(seconds: 9));
+    aviso(trava);
     expect(socket.sent, hasLength(1));
     socket.respond = null;
     await tester.pump(const Duration(seconds: 1));
@@ -142,6 +293,9 @@ void main() {
       for (final data in [
         [],
         [livre, livre],
+        [
+          {...livre, 'Situacao': 'DESCONHECIDA'},
+        ],
         [
           {...livre, 'CodEmpresa': 2},
         ],

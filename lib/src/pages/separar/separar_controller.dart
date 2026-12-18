@@ -611,6 +611,22 @@ class SepararController extends GetxController {
   Future<ExpedicaoCarrinhoPercursoEstagioConsultaModel?> _adicionarCarrinho(
     ExpedicaoCarrinhoConsultaModel carrinhoConsulta,
   ) async {
+    final revisao = revisaoERP;
+    final usuario = _processoExecutavel.codUsuario;
+    final setor = codSetorEstoque;
+    void validarAbertura() {
+      if (isClosed ||
+          bloqueada ||
+          revisao != revisaoERP ||
+          usuario != _processoExecutavel.codUsuario ||
+          setor != codSetorEstoque) {
+        throw AppError(
+          'A separação mudou. Confira os dados e selecione o carrinho novamente.',
+        );
+      }
+    }
+
+    validarAbertura();
     final carrinho = ExpedicaoCarrinhoModel.fromConsulta(carrinhoConsulta);
     if (carrinho.codEmpresa != _contexto.empresa ||
         carrinho.codCarrinho <= 0 ||
@@ -619,12 +635,17 @@ class SepararController extends GetxController {
       throw AppError('[50090] Selecione um carrinho ativo e liberado.');
     }
     await _contexto.validarCarrinho(carrinho.codCarrinho, const {'LIBERADO'});
+    validarAbertura();
     final percurso = await iniciarSeparacao();
+    validarAbertura();
 
     final percursoEstagio = await CarrinhoPercursoEstagioAdicionarService(
       carrinho: carrinho,
       carrinhoPercurso: percurso,
-      antesDeReservar: () => _carrinhoEmAbertura = carrinho.codCarrinho,
+      antesDeReservar: () {
+        validarAbertura();
+        _carrinhoEmAbertura = carrinho.codCarrinho;
+      },
     ).execute();
 
     return _exibirCarrinho(percursoEstagio);

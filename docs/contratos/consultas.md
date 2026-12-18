@@ -13,6 +13,7 @@ O [bloqueio temporário pelo ERP](./listen-situacao.md#cancelamento-da-separaç�
 | Evento | Repositório | Nota |
 | --- | --- | --- |
 | `separar.consulta` | `SepararConsultaRepository` | Este app **não** filtra pelo setor do usuário. Se filtrar: `CodSetorEstoque =` vira `EXISTS`. Não usar `LIKE` em `CodSetoresEstoque`. [Setor](./setor-estoque.md) |
+| `separacao.iniciar` | `SepararRepository.iniciar` | [F4 da separação](#f4-da-separação). Inicia ou confirma documento e percurso antes da abertura. |
 | `separar.select` | `SepararRepository` | Tabela `SepararEstoque` |
 | `separar.item.consulta` | `SepararItemConsultaRepository` | Lista paginada com `allRows()`. Unidades vêm em `separar.item.unidade.medida.consulta`. O coletor lê `QuantidadeFaltaEstoque` por linha pedida nas bases migradas. Se a coluna estiver ausente, usa `0` |
 | `separar.item.unidade.medida.consulta` | `SepararItemUnidadeConsultaRepository` | Documento inteiro (`CodEmpresa` + `CodSepararEstoque`), `allRows(thenBy: ItemUnidadeMedida)`, memória. [Conversão](./conversao-unidade.md) |
@@ -119,7 +120,15 @@ O [salvamento do carrinho](./salvamento-conferencia.md) usa `conferencia.carrinh
 
 Listen: `carrinho.*.listen`, `carrinho.percurso.estagio.*.listen`, `conferencia.carrinho.agrupar.listen` e `conferencia.carrinho.desagrupar.listen`. Estágio update também emite `carrinho.percurso.update.listen`.
 
-Na separação, a abertura comum usa `separacao.carrinho.abrir`. O [F11 inicial](./recuperar-carrinho.md) abre o novo estágio no próprio comando de recuperação. Na conferência, use o [F4 da conferência](#f4-da-conferência).
+### F4 da separação
+
+O desktop valida o carrinho e consulta o cabeçalho e o percurso. Com o documento em `AGUARDANDO` ou `SEPARANDO`, envia uma única linha em `Mutation` por `separacao.iniciar`. A linha contém `CodEmpresa`, `CodSepararEstoque`, `CodUsuario` e `CodSetorEstoque`. Os três primeiros são inteiros positivos. O setor é o do processo, com zero para operador sem setor. Quando positivo, o servidor exige vínculo único do operador com o setor na separação.
+
+Na mesma transação, o servidor cria ou confirma o percurso SE e deixa o documento em `SEPARANDO`. O recibo repete os quatro campos e acrescenta `CodCarrinhoPercurso` inteiro positivo e `Situacao` igual a `SEPARANDO`. O desktop exige exatamente uma linha em `Mutation` e relê o cabeçalho e o percurso correspondente em `EM SEPARACAO`. Só depois solicita a reserva do carrinho por `separacao.carrinho.abrir`, com nova consulta preventiva. Se a abertura falhar, o início já confirmado permanece válido.
+
+Se a confirmação do início se perder, consultar novamente o documento e o percurso e exigir nova ação do operador. Nunca reenviar automaticamente nem completar o início com `carrinho.percurso.insert` ou `separar.update`. O F5 continua usando a atualização de observações.
+
+O [F11 inicial](./recuperar-carrinho.md) abre o novo estágio no próprio comando de recuperação. Na conferência, use o [F4 da conferência](#f4-da-conferência).
 
 ### Scan do carrinho — o que consulta
 

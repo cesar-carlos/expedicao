@@ -1,3 +1,6 @@
+import 'package:get/get.dart';
+
+import '../model/processo_executavel_model.dart';
 import 'socket_mutation_action.dart';
 import 'percurso_separacao.dart';
 import '../model/expedicao_carrinho_percurso_model.dart';
@@ -7,7 +10,6 @@ import 'package:app_expedicao/src/model/expedicao_separacao_item_model.dart';
 
 import 'package:app_expedicao/src/repository/expedicao_separacao_item/separacao_item_repository.dart';
 import 'package:app_expedicao/src/repository/expedicao_separar/separar_repository.dart';
-import 'package:app_expedicao/src/service/expedicao_percurso_adicionar_service.dart';
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_model.dart';
 import 'package:app_expedicao/src/model/expedicao_origem_model.dart';
@@ -21,42 +23,38 @@ class SepararServices {
 
   SepararServices(this.separar);
 
-  Future<ExpedicaoCarrinhoPercursoModel> iniciar() => runSocketMutation(
-    () async {
-      final contexto = PercursoSeparacao(
-        separar.codEmpresa,
-        separar.codSepararEstoque,
-      );
-      final existente = await contexto.aberto();
-      var atual = await contexto.cabecalho(iniciar: true);
-      var codigo = existente?.codCarrinhoPercurso;
-      if (existente == null) {
-        try {
-          codigo = (await ExpedicaoPercursoAdicionarService(
-            codEmpresa: separar.codEmpresa,
-            origem: ExpedicaoOrigemModel.separacao,
-            codOrigem: separar.codSepararEstoque,
-            situacao: ExpedicaoSituacaoModel.emSeparacao,
-          ).execute()).codCarrinhoPercurso;
-        } on AppError catch (e) {
-          if (e.identifier != '50092') rethrow;
-          // Outro operador pode ter criado o percurso. Nunca repetir o insert.
-          final concorrente = await contexto.aberto();
-          if (concorrente == null) rethrow;
-          codigo = concorrente.codCarrinhoPercurso;
-        }
-        atual = await contexto.cabecalho(iniciar: true);
-      }
-      final percurso = await contexto.exigirAberto(codigo);
-      if (atual.situacao == ExpedicaoSituacaoModel.aguardando) {
-        await separarRepository.update(
-          atual.copyWith(situacao: ExpedicaoSituacaoModel.separando),
+  Future<ExpedicaoCarrinhoPercursoModel> iniciar() =>
+      runSocketMutation(() async {
+        final contexto = PercursoSeparacao(
+          separar.codEmpresa,
+          separar.codSepararEstoque,
         );
+        final existente = await contexto.aberto();
+        final atual = await contexto.cabecalho(iniciar: true);
+        if (atual.situacao == ExpedicaoSituacaoModel.separando &&
+            existente == null) {
+          throw AppError(
+            'Separação em andamento sem percurso aberto. Confira o documento.',
+          );
+        }
+        final processo = Get.find<ProcessoExecutavelModel>();
+        if (processo.origem != ExpedicaoOrigemModel.separacao ||
+            processo.codEmpresa != separar.codEmpresa ||
+            processo.codOrigem != separar.codSepararEstoque) {
+          throw AppError('O processo não corresponde à separação aberta.');
+        }
+        final codigo = await separarRepository.iniciar(
+          empresa: separar.codEmpresa,
+          documento: separar.codSepararEstoque,
+          usuario: processo.codUsuario,
+          setor: processo.codSetorEstoque ?? 0,
+        );
+        if (existente != null && codigo != existente.codCarrinhoPercurso) {
+          throw AppError('O percurso mudou durante o início da separação.');
+        }
         await contexto.cabecalho();
-      }
-      return percurso;
-    },
-  );
+        return contexto.exigirAberto(codigo);
+      });
 
   Future<List<ExpedicaoSeparacaoItemModel>> separacaoItem() async {
     try {

@@ -64,7 +64,8 @@ class _Socket extends AppSocketConfig {
   String get sessionId => 'local';
   @override
   void listen(String event, void Function(dynamic data) handler) {
-    if (event == 'separacao.carrinho.reconferirTudo.listen' ||
+    if (event == 'separacao.iniciar.listen' ||
+        event == 'separacao.carrinho.reconferirTudo.listen' ||
         event == 'separacao.carrinho.separarTudo.listen' ||
         event == 'separacao.carrinho.recuperar.listen' ||
         event == 'separacao.carrinho.recuperar.itens.listen' ||
@@ -168,6 +169,21 @@ void main() {
         });
       }
     }
+    for (final session in ['local', 'iniciar']) {
+      socket.aberturas['separacao.iniciar.listen']!({
+        'Session': session,
+        'Mutation': [
+          {
+            'CodEmpresa': 1,
+            'CodSepararEstoque': 10,
+            'CodUsuario': 3,
+            'CodSetorEstoque': 0,
+            'CodCarrinhoPercurso': 8,
+            'Situacao': 'SEPARANDO',
+          },
+        ],
+      });
+    }
     for (final session in ['local', 'lote']) {
       socket.aberturas['separacao.carrinho.separarTudo.listen']!({
         'Session': session,
@@ -193,6 +209,7 @@ void main() {
       'reabrir',
       'recuperar',
       'recuperar.itens',
+      'iniciar',
       'lote',
       'limpeza',
     ]);

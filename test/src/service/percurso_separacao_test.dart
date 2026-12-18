@@ -1,3 +1,4 @@
+import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/carrinho_percurso_repository.dart';
 import 'package:app_expedicao/src/service/separacao_adicionar_item_service.dart';
 import 'package:app_expedicao/src/repository/expedicao_cancelamento/cancelamento_carrinho_separacao_repository.dart';
 import 'package:app_expedicao/src/model/expedicao_separacao_item_model.dart';
@@ -115,20 +116,26 @@ void main() {
     socket.respond = (body) {
       final event = (socket.sent.last['event'] as String).split(' ').last;
       if (body.containsKey('Mutation')) {
-        if (event == 'carrinho.percurso.insert') {
-          abertos = [percurso];
+        if (event == 'separacao.iniciar') {
           if (conflito) {
             socket.reply(body, {
-              'Error': ['[50092] Já existe percurso aberto.'],
+              'Error': ['[50092] Percurso divergente.'],
             });
             return;
           }
+          situacao = 'SEPARANDO';
+          abertos = [percurso];
           socket.reply(body, {
-            'Mutation': [percurso],
+            'Mutation': [
+              {
+                ...(body['Mutation'] as List).single as Map,
+                'CodCarrinhoPercurso': 31,
+                'Situacao': situacao,
+              },
+            ],
           });
           return;
         }
-        if (event == 'separar.update') situacao = 'SEPARANDO';
         if (event == 'separacao.carrinho.abrir' ||
             event == 'separacao.carrinho.reabrir') {
           if (recusarEstagio) {
@@ -207,22 +214,36 @@ void main() {
         carrinhoPercurso: ExpedicaoCarrinhoPercursoModel.fromJson(percurso),
       ).execute();
 
-  test('início usa filtro de aberto e não grava quando já existe', () async {
-    expect((await iniciar()).codCarrinhoPercurso, 31);
-    expect(
-      {
-        for (final p in socket.sent.first['Where'] as List)
-          p['key']: p['value'],
-      },
-      {
-        'CodEmpresa': 1,
-        'Origem': 'SE',
-        'CodOrigem': 71,
-        'Situacao': 'EM SEPARACAO',
-      },
-    );
-    expect(escritas(), isEmpty);
-  });
+  test(
+    'início confirma o percurso existente no comando transacional',
+    () async {
+      expect((await iniciar()).codCarrinhoPercurso, 31);
+      expect(
+        {
+          for (final p in socket.sent.first['Where'] as List)
+            p['key']: p['value'],
+        },
+        {
+          'CodEmpresa': 1,
+          'Origem': 'SE',
+          'CodOrigem': 71,
+          'Situacao': 'EM SEPARACAO',
+        },
+      );
+      expect(escritas(), ['separacao.iniciar']);
+      expect(
+        socket.sent.singleWhere((e) => e.containsKey('Mutation'))['Mutation'],
+        [
+          {
+            'CodEmpresa': 1,
+            'CodSepararEstoque': 71,
+            'CodUsuario': 7,
+            'CodSetorEstoque': 0,
+          },
+        ],
+      );
+    },
+  );
   test('dois percursos abertos impedem a escolha arbitrária', () async {
     abertos = [
       percurso,
@@ -240,19 +261,129 @@ void main() {
       expect(escritas(), isEmpty);
     },
   );
+  test('percurso SE não pode ser iniciado pelo CRUD legado', () async {
+    await expectLater(
+      CarrinhoPercursoRepository().insert(
+        ExpedicaoCarrinhoPercursoModel.fromJson(percurso),
+      ),
+      throwsA(isA<AppError>()),
+    );
+    expect(socket.sent, isEmpty);
+  });
+
+  test(
+    'F4 revalida a reserva antes de iniciar e novamente antes de abrir',
+    () async {
+      final monitor = config.monitorarSE(1, 71, () {}, () {});
+      final normal = socket.respond!;
+      abertos = [];
+      situacao = 'AGUARDANDO';
+      var consultas = 0;
+      socket.respond = (body) {
+        if (socket.sent.last['event'] !=
+            'percurso separacao.cancelamento.consulta') {
+          return normal(body);
+        }
+        final reservado = ++consultas == 3;
+        socket.reply(body, {
+          'Data': [
+            {
+              'CodEmpresa': 1,
+              'CodSepararEstoque': 71,
+              'Situacao': situacao,
+              'Bloqueado': reservado,
+              'SegundosRestantes': reservado ? 10 : 0,
+            },
+          ],
+        });
+      };
+      await monitor.consultar();
+      await iniciar();
+      cadastro = 'LIBERADO';
+      await expectLater(abrir(), throwsA(isA<AppError>()));
+      expect(monitor.bloqueado, isTrue);
+      expect(consultas, 3);
+      expect(escritas(), ['separacao.iniciar']);
+      config.removerMonitorSE(monitor);
+    },
+  );
+
   test('novo início cria uma vez e confirma o cabeçalho', () async {
     abertos = [];
     situacao = 'AGUARDANDO';
-    await iniciar();
-    expect(escritas(), ['carrinho.percurso.insert', 'separar.update']);
+    Get.find<ProcessoExecutavelModel>().codSetorEstoque = 8;
+    expect((await iniciar()).codCarrinhoPercurso, 31);
+    expect(escritas(), ['separacao.iniciar']);
+    final pedido = socket.sent.singleWhere((e) => e.containsKey('Mutation'));
+    expect(pedido['Mutation'], [
+      {
+        'CodEmpresa': 1,
+        'CodSepararEstoque': 71,
+        'CodUsuario': 7,
+        'CodSetorEstoque': 8,
+      },
+    ]);
+    expect(pedido['Session'], 'percurso');
+    expect(pedido['ResponseIn'], isNotEmpty);
+    expect(socket.sent.last['event'], 'percurso carrinho.percurso.select');
   });
   test(
-    '50092 reconsulta o percurso do outro operador sem repetir insert',
+    '50092 exige nova ação sem tentar completar o início por CRUD',
     () async {
       abertos = [];
+      situacao = 'AGUARDANDO';
       conflito = true;
-      expect((await iniciar()).codCarrinhoPercurso, 31);
-      expect(escritas(), ['carrinho.percurso.insert']);
+      await expectLater(iniciar(), throwsA(isA<AppError>()));
+      expect(escritas(), ['separacao.iniciar']);
+    },
+  );
+  test('SEPARANDO sem percurso não cria outro', () async {
+    abertos = [];
+    await expectLater(iniciar(), throwsA(isA<AppError>()));
+    expect(escritas(), isEmpty);
+  });
+  for (final divergencia in [
+    <String, dynamic>{'CodCarrinhoPercurso': 0},
+    {'CodUsuario': 7.0},
+    {'CodSetorEstoque': 9},
+    {'Situacao': 'CANCELADA'},
+    {'CampoExtra': 1},
+    {'CodCarrinhoPercurso': 32},
+  ]) {
+    test(
+      'início não abre o carrinho com recibo divergente $divergencia',
+      () async {
+        final normal = socket.respond!;
+        socket.respond = (body) {
+          if (!body.containsKey('Mutation')) return normal(body);
+          socket.reply(body, {
+            'Mutation': [
+              {
+                ...(body['Mutation'] as List).single as Map,
+                'CodCarrinhoPercurso': 31,
+                'Situacao': 'SEPARANDO',
+                ...divergencia,
+              },
+            ],
+          });
+        };
+        await expectLater(iniciar(), throwsA(isA<AppError>()));
+        expect(escritas(), ['separacao.iniciar']);
+        expect(config.recovery.needsRefresh, isTrue);
+      },
+    );
+  }
+  test(
+    'perda de resposta do início bloqueia a abertura sem repetir a gravação',
+    () async {
+      final normal = socket.respond!;
+      socket.respond = (body) {
+        if (!body.containsKey('Mutation')) return normal(body);
+        socket.onclose('transport close');
+      };
+      await expectLater(iniciar(), throwsA(isA<AppError>()));
+      expect(escritas(), ['separacao.iniciar']);
+      expect(config.recovery.needsRefresh, isTrue);
     },
   );
   for (final alteracao in [

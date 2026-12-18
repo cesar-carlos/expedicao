@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../model/expedicao_situacao_model.dart';
 import 'app_socket_listen_log.dart';
 
 /// Um monitor por servidor, empresa e separação. O prazo serve apenas para
@@ -18,6 +19,8 @@ class BloqueioCancelamentoSE {
   final void Function() atualizar, cancelar;
   Timer? _prazo;
   int _versao = 0;
+  int _conexao = 0;
+  int? _liberacaoEmConsulta;
   bool _encerrado = false;
   // Invalida também confirmações abertas que sobreviveram à liberação.
   int _revisao = 0;
@@ -39,6 +42,7 @@ class BloqueioCancelamentoSE {
   }
 
   void desconectar() {
+    _conexao++;
     if (_encerrado) return;
     _versao++;
     _prazo?.cancel();
@@ -62,15 +66,17 @@ class BloqueioCancelamentoSE {
       if (dados is! Map || dados['Data'] is! List) return;
       for (final linha in dados['Data'] as List) {
         if (!_mesmaChave(linha)) continue;
-        _versao++;
-        _prazo?.cancel();
         if (linha['Situacao'] == 'CANCELADA') {
           cancelar();
         } else if (linha['Bloqueado'] == true && _valida(linha)) {
+          // A repetição do aviso não deve reiniciar os dez segundos.
+          if (_prazo?.isActive == true) return;
+          _versao++;
           _aguardar(linha['SegundosRestantes']);
         } else {
+          if (_liberacaoEmConsulta == _versao) return;
           _bloquear(true);
-          unawaited(consultar());
+          unawaited(_consultar(liberacao: true));
         }
         return;
       }
@@ -84,7 +90,11 @@ class BloqueioCancelamentoSE {
     final segundos = linha['SegundosRestantes'];
     final situacao = linha['Situacao'];
     return situacao is String &&
-        situacao.trim().isNotEmpty &&
+        situacao.isNotEmpty &&
+        situacao != ExpedicaoSituacaoModel.naoLocalizada &&
+        (ExpedicaoSituacaoModel.situacao.containsKey(situacao) ||
+            situacao == 'EM EMBALAGEM') &&
+        linha.length == 5 &&
         linha['Bloqueado'] is bool &&
         segundos is int &&
         segundos >= 0 &&
@@ -101,8 +111,19 @@ class BloqueioCancelamentoSE {
   }
 
   Future<void> consultar() async {
-    if (_encerrado) return;
+    await _consultar();
+  }
+
+  Future<bool> autorizarGravacao() async {
+    if (_encerrado || bloqueado) return false;
+    return _consultar();
+  }
+
+  Future<bool> _consultar({bool liberacao = false}) async {
+    if (_encerrado) return false;
+    final conexao = _conexao;
     final versao = ++_versao;
+    if (liberacao) _liberacaoEmConsulta = versao;
     _prazo?.cancel();
     if (bloqueado) {
       erro = false;
@@ -111,7 +132,7 @@ class BloqueioCancelamentoSE {
     }
     try {
       final dados = await ler();
-      if (versao != _versao) return;
+      if (_encerrado || conexao != _conexao) return false;
       if (dados is! List || dados.length != 1 || !_valida(dados.single)) {
         throw const FormatException(
           'Situação da separação ausente ou inválida.',
@@ -120,20 +141,30 @@ class BloqueioCancelamentoSE {
       final linha = dados.single;
       if (linha['Situacao'] == 'CANCELADA') {
         cancelar();
-      } else if (linha['Bloqueado']) {
+        return false;
+      }
+      // Na mesma conexão, CANCELADA prevalece até sobre uma leitura mais nova.
+      if (versao != _versao) return false;
+      if (linha['Bloqueado']) {
         _aguardar(linha['SegundosRestantes']);
-      } else {
+        return false;
+      }
+      if (bloqueado) {
         _bloquear(false);
         erro = false;
         atualizar();
       }
+      return true;
     } catch (e) {
-      if (versao != _versao) return;
+      if (versao != _versao) return false;
       _bloquear(true);
       erro = true;
       aviso = 'Edição bloqueada. Clique aqui para consultar novamente.';
       AppSocketListenLog.error('separacao.cancelamento.consulta', e);
       atualizar();
+      return false;
+    } finally {
+      if (_liberacaoEmConsulta == versao) _liberacaoEmConsulta = null;
     }
   }
 }

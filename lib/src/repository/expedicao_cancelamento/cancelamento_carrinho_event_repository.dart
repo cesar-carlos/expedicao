@@ -5,6 +5,7 @@ class CancelamentoCarrinhoEventRepository extends SocketEventRepository {
   static final instancia = CancelamentoCarrinhoEventRepository._();
 
   CancelamentoCarrinhoEventRepository._() {
+    bind('separacao.iniciar.listen', Event.update);
     bind('separacao.carrinho.cancelar.listen', Event.update);
     bind('separacao.carrinho.separarTudo.listen', Event.update);
     bind('separacao.carrinho.reconferirTudo.listen', Event.update);

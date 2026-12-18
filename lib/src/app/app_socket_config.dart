@@ -207,15 +207,19 @@ class AppSocketConfig extends GetxController {
 
   // Somente estas decisões idempotentes podem ser emitidas dentro de refresh().
   // Elas não executam a ação pendente e não invalidam a própria releitura.
+  static const _escritasRevisaoF11 = {
+    'separacao.carrinho.recuperar.revisar',
+    'separacao.carrinho.recuperar.reservar',
+    'separacao.carrinho.recuperar.progresso',
+  };
+
   static const resolucoesSE = {
     'separacao.carrinho.separarTudo.resolver',
     'separacao.carrinho.reconferirTudo.resolver',
     'separacao.carrinho.salvar.resolver',
     'separacao.carrinho.cancelar.resolver',
     'separacao.carrinho.recuperar.resolver',
-    'separacao.carrinho.recuperar.revisar',
-    'separacao.carrinho.recuperar.reservar',
-    'separacao.carrinho.recuperar.progresso',
+    ..._escritasRevisaoF11,
     'separacao.carrinho.recuperar.liberar',
   };
 
@@ -251,6 +255,9 @@ class AppSocketConfig extends GetxController {
             ],
           },
         );
+        if (servidor.toLowerCase() != chave.$1) {
+          throw AppError('Servidor alterado. Reabra a separação.');
+        }
         return resposta['Data'];
       },
       atualizar,
@@ -280,10 +287,15 @@ class AppSocketConfig extends GetxController {
     Map<BloqueioCancelamentoSE, int> revisoes,
   ) {
     if ((_canceladasSE.isEmpty && _monitores.isEmpty) ||
-        resolucoesSE.contains(canal)) {
+        (resolucoesSE.contains(canal) &&
+            !_escritasRevisaoF11.contains(canal))) {
       return;
     }
-    final percurso = canal == 'carrinho.percurso.insert';
+    final percurso = const {
+      'carrinho.percurso.insert',
+      'carrinho.percurso.update',
+      'carrinho.percurso.delete',
+    }.contains(canal);
     if (!percurso &&
         !canal.startsWith('separar.') &&
         !canal.startsWith('separacao.')) {
@@ -302,11 +314,14 @@ class AppSocketConfig extends GetxController {
           'A edição foi interrompida. Confira a situação da separação.',
         );
       }
-      if (_canceladasSE.contains((
-        servidor.toLowerCase(),
-        empresa,
-        documento,
-      ))) {
+      // A revisão física de uma recuperação já confirmada continua disponível
+      // no histórico. Durante a reserva temporária o SQL também a suspende.
+      if (!_escritasRevisaoF11.contains(canal) &&
+          _canceladasSE.contains((
+            servidor.toLowerCase(),
+            empresa,
+            documento,
+          ))) {
         throw AppError(
           'Separação $documento cancelada. A ação não foi enviada.',
         );
@@ -341,7 +356,9 @@ class AppSocketConfig extends GetxController {
     final sessaoInicial = sessionId;
     final isMutation = requestPayload.containsKey('Mutation') && !resolucao;
     final revisoes = <BloqueioCancelamentoSE, int>{};
-    if (isMutation) {
+    final validarSE =
+        isMutation || (resolucao && _escritasRevisaoF11.contains(eventSuffix));
+    if (validarSE) {
       _validarCancelamentoSE(eventSuffix, requestPayload['Mutation'], revisoes);
     }
     if (isMutation) mutationOperation.checkAccess();
@@ -363,6 +380,21 @@ class AppSocketConfig extends GetxController {
 
     if (resolucao && session != sessaoInicial) {
       throw AppError('Sessão alterada durante a resolução da pendência.');
+    }
+    // Uma sessão saudável também pode perder um aviso do ERP. Consultar
+    // cada documento uma vez, antes de criar a requisição de escrita.
+    for (final monitor in revisoes.keys) {
+      if (!await monitor.autorizarGravacao() ||
+          !identical(socket, _socket) ||
+          session != sessionId ||
+          socket.disconnected ||
+          servidor.toLowerCase() != servidorInicial ||
+          trafficPaused.value ||
+          sessionEndedByServer.value) {
+        throw AppError(
+          'A edição não foi autorizada. Confira a situação da separação.',
+        );
+      }
     }
     final responseIn = _uuid.v4();
     final completer = Completer<Map<String, dynamic>>();
@@ -465,7 +497,12 @@ class AppSocketConfig extends GetxController {
         );
       }
       if (isMutation) mutationOperation.checkAccess();
-      if (isMutation) {
+      if (validarSE) {
+        if (revisoes.keys.any((m) => !_monitores.containsValue(m))) {
+          throw AppError(
+            "A separação mudou. Confira o documento antes de continuar.",
+          );
+        }
         if (servidorInicial != servidor.toLowerCase()) {
           throw AppError(
             'Servidor alterado. Reabra o documento antes de continuar.',

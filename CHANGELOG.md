@@ -2,6 +2,9 @@
 
 ## Em desenvolvimento
 
+- O F4 usa `separacao.iniciar` para iniciar o documento e seu percurso em uma transação. A abertura exige recibo válido e releitura dos dois registros.
+- O desktop consulta a reserva do ERP antes de gravar, mesmo se perder o aviso. Avisos repetidos não reiniciam o prazo e o cancelamento confirmado na mesma conexão prevalece sobre respostas fora de ordem.
+
 - Durante a reserva de 10 segundos do ERP, a separação e o carrinho ficam em consulta. O desktop confirma a liberação no servidor. Se a consulta falhar, clique na faixa para tentar novamente. Requer servidor com `separacao.cancelamento.consulta`.
 
 - O [cancelamento da separação pelo ERP](docs/contratos/listen-situacao.md#cancelamento-da-separação-pelo-erp) bloqueia a edição e a bipagem, inclusive no carrinho aberto. O desktop atualiza as grades e detecta o cancelamento ao reconectar se o aviso não chegou.

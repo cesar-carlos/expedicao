@@ -1,3 +1,5 @@
+import '../../app/app_error.dart';
+
 import 'package:get/get.dart';
 
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
@@ -26,6 +28,11 @@ class CarrinhoPercursoRepository {
       entity.situacao,
       origem: entity.origem,
     );
+    if (entity.origem.trim().toUpperCase() == 'SE') {
+      throw AppError(
+        'Use o início transacional da separação para criar o percurso.',
+      );
+    }
     return _socket.mutateMapped(
       eventSuffix: 'carrinho.percurso.insert',
       mutation: entity.toJson(),
