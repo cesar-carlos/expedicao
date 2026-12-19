@@ -793,22 +793,159 @@ void main() {
     expect(config.recovery.needsRefresh, isFalse);
     expect(escritas(), ['separacao.carrinho.reabrir']);
   });
-  test('bipagem recusa a releitura arredondada e não repete o insert', () async {
-    prepararDisco();
+  const saldo = {
+    'CodEmpresa': 1,
+    'CodSepararEstoque': 71,
+    'Item': '00020',
+    'Origem': 'OB',
+    'CodOrigem': 2,
+    'CodProduto': 5,
+    'NomeProduto': 'Teste',
+    'Ativo': 'S',
+    'CodTipoProduto': 'PA',
+    'CodUnidadeMedida': 'UN',
+    'NomeUnidadeMedida': 'Unidade',
+    'CodGrupoProduto': 1,
+    'NomeGrupoProduto': 'Grupo',
+    'CodLocalArmazenagem': 1,
+    'NomeLocaArmazenagem': 'Local',
+    'Quantidade': '99999999999999.0004',
+    'QuantidadeInterna': '99999999999999.0004',
+    'QuantidadeExterna': '0.0000',
+    'QuantidadeSeparacao': '99999999999999.0002',
+    'QuantidadeFaltaEstoque': '0.0001',
+  };
+
+  test('aviso SP exige a separação, o carrinho e o estágio exatos', () async {
     await reabrir();
-    socket.respond = (body) {
-      socket.reply(body, body.containsKey('Mutation')?recibo(body):{
-        'Data': [leitura('00004', 'SP', '99999999999999.0000')],
-      });
-    };
-    await expectLater(
-      SeparacaoAdicionarItemService(percursoEstagioConsulta: aberta,diretorio:temporario)
-          .add(codProduto: 5, codUnidadeMedida: 'UN', quantidade: '99999999999999.0001'),
-      throwsA(isA<AppError>()),
+    final filtro = SeparacaoAdicionarItemService(
+      percursoEstagioConsulta: aberta,
     );
-    expect(config.recovery.needsRefresh, isTrue);
-    expect(escritas(), ['separacao.carrinho.reabrir', 'separacao.item.bipar']);
+    bool aceita(Map<String, Object?> campos) => filtro.aceitaLeitura(
+      ExpedicaSeparacaoItemConsultaModel.fromJson({
+        ...leitura('00004', 'SP', '1.0000'),
+        'CodCarrinho': 4,
+        ...campos,
+      }),
+    );
+    expect(aceita({'ItemCarrinhoPercurso': 1}), isTrue);
+    for (final campo in [
+      {'CodEmpresa': 2},
+      {'CodSepararEstoque': 72},
+      {'CodCarrinho': 8},
+      {'CodCarrinhoPercurso': 32},
+      {'ItemCarrinhoPercurso': '00002'},
+      {'ItemCarrinhoPercurso': null},
+      {'Situacao': 'CA'},
+    ]) {
+      expect(aceita(campo), isFalse, reason: campo.toString());
+    }
   });
+
+  for (final caso in [
+    'ausente',
+    'outro item',
+    'duplicado',
+    'saldo menor',
+    'aviso concorrente',
+  ]) {
+    test(
+      'bipagem mantém pendência se saldo inválido ou desatualizado ($caso)',
+      () async {
+        prepararDisco();
+        await reabrir();
+        socket.respond = (body) {
+          if (body.containsKey('Mutation')) {
+            socket.reply(body, recibo(body));
+          } else if (socket.sent.last['event'].endsWith(
+            ' separacao.item.consulta',
+          )) {
+            socket.reply(body, {
+              'Data': [
+                {...leitura('00004', 'SP', '1.0000'), 'CodCarrinho': 4},
+              ],
+            });
+          } else {
+            socket.reply(body, {
+              'Data': [
+                if (caso != 'ausente')
+                  {
+                    ...saldo,
+                    if (caso == 'outro item') 'Item': '00021',
+                    if (caso == 'saldo menor') 'QuantidadeSeparacao': '0.9999',
+                  },
+                if (caso == 'duplicado') saldo,
+              ],
+            });
+          }
+        };
+        await expectLater(
+          SeparacaoAdicionarItemService(
+            percursoEstagioConsulta: aberta,
+            diretorio: temporario,
+          ).add(
+            itemDemanda: '00020',
+            codProduto: 5,
+            codUnidadeMedida: 'UN',
+            quantidade: '1.0000',
+            linhaAtual: () => caso != 'aviso concorrente',
+          ),
+          throwsA(isA<AppError>()),
+        );
+        expect(config.recovery.needsRefresh, isTrue);
+        expect(
+          temporario
+              .listSync(recursive: true)
+              .where((f) => f.path.endsWith('.leitura')),
+          hasLength(1),
+        );
+        expect(escritas(), [
+          'separacao.carrinho.reabrir',
+          'separacao.item.bipar',
+        ]);
+      },
+    );
+  }
+
+  test(
+    'bipagem recusa a releitura arredondada e não repete o insert',
+    () async {
+      prepararDisco();
+      await reabrir();
+      socket.respond = (body) {
+        socket.reply(
+          body,
+          body.containsKey('Mutation')
+              ? recibo(body)
+              : {
+                  'Data': [
+                    {
+                      ...leitura('00004', 'SP', '99999999999999.0000'),
+                      'CodCarrinho': 4,
+                    },
+                  ],
+                },
+        );
+      };
+      await expectLater(
+        SeparacaoAdicionarItemService(
+          percursoEstagioConsulta: aberta,
+          diretorio: temporario,
+        ).add(
+          itemDemanda: '00020',
+          codProduto: 5,
+          codUnidadeMedida: 'UN',
+          quantidade: '99999999999999.0001',
+        ),
+        throwsA(isA<AppError>()),
+      );
+      expect(config.recovery.needsRefresh, isTrue);
+      expect(escritas(), [
+        'separacao.carrinho.reabrir',
+        'separacao.item.bipar',
+      ]);
+    },
+  );
 
   test('F6 permite nova bipagem SP no estágio reaberto', () async {
     await reabrir();
@@ -818,21 +955,42 @@ void main() {
       final evento = socket.sent.last['event'] as String;
       if (evento.endsWith(' separacao.item.bipar')) {
         final comando = (body['Mutation'] as List).single as Map;
-        expect(comando.length,10);
+        expect(comando.length, 10);
         expect(comando['Quantidade'], '99999999999999.0001');
         expect(comando['ItemCarrinhoPercurso'], '00001');
-        socket.reply(body,recibo(body));
+        socket.reply(body, recibo(body));
+      } else if (evento.endsWith(' separar.item.consulta')) {
+        expect(body['Where'], [
+          {'key': 'CodEmpresa', 'operator': '=', 'value': 1},
+          {'key': 'CodSepararEstoque', 'operator': '=', 'value': 71},
+          {'key': 'CodProduto', 'operator': '=', 'value': 5},
+        ]);
+        socket.reply(body, {
+          'Data': [saldo],
+        });
       } else {
         expect(evento, endsWith(' separacao.item.consulta'));
         socket.reply(body, {
-          'Data': [nova],
+          'Data': [
+            {...nova, 'CodCarrinho': 4},
+          ],
         });
       }
     };
-    final lida = await SeparacaoAdicionarItemService(diretorio:temporario,
-      percursoEstagioConsulta: aberta,
-    ).add(codProduto: 5, codUnidadeMedida: 'UN', quantidade: '99999999999999.0001');
-    expect(lida.situacao, 'SP');
+    final lida =
+        await SeparacaoAdicionarItemService(
+          diretorio: temporario,
+          percursoEstagioConsulta: aberta,
+        ).add(
+          itemDemanda: '00020',
+          codProduto: 5,
+          codUnidadeMedida: 'UN',
+          quantidade: '99999999999999.0001',
+        );
+    expect(lida.leitura.situacao, 'SP');
+    expect(lida.saldo.saldoEscala4, 1);
+    expect(lida.saldo.fisicoEscala4, lida.leitura.quantidadeEscala4 + 1);
+    expect(lida.saldo.faltaEscala4, 1);
     expect(escritas(), ['separacao.carrinho.reabrir', 'separacao.item.bipar']);
   });
 

@@ -23,6 +23,16 @@ Cada bipagem envia `separacao.item.bipar` com a sessão Socket.IO atual em `Sess
 
 O coletor valida a [conversão de unidade](conversao-unidade.md), o setor e o saldo. O servidor decide a gravação sob trava. O recibo devolve os dez campos com o `Item` gerado. O coletor confere o recibo e relê o item no documento, validando estágio, separador, produto, unidade, situação SP e quantidade exata. Uma leitura posterior, mesmo do mesmo produto, é outra operação.
 
+Antes de encerrar a pendência, o coletor consulta `separar.item.consulta` por empresa, separação e produto. Exige uma única linha do pedido, com o item e a unidade originais. A grade recebe o físico e a falta dessa consulta, incluindo o que outras estações já gravaram. Saldo incompatível, troca de sessão ou alteração da linha durante a consulta exigem revisão. O coletor não soma a bipagem ao saldo local.
+
+O aviso remoto `separacao.item.insert.listen` só acrescenta leituras SP da empresa, separação, carrinho, percurso e estágio exibidos. A ausência de estágio impede a inclusão mesmo quando a etiqueta coincide.
+
+## Limites da bipagem
+
+Os códigos inteiros devem estar entre 1 e 2147483647. A unidade deve ter de um a seis caracteres, sem espaços nas pontas nem controles U+0000 a U+001F. Um novo comando inválido é recusado antes de salvar ou transmitir.
+
+Se o coletor anterior já tiver salvo uma bipagem nesses limites inválidos, os dois canais V51 recusariam os mesmos dados antes de processar o UUID. Após reler e validar as grades, o desktop preserva o arquivo original com o sufixo `.<UUID>.invalida` e avisa o operador na próxima ação. Confira o físico e o saldo antes de continuar. Se a identidade divergir, o arquivo estiver malformado ou o destino já existir, a pendência continua bloqueada. Esse tratamento não se aplica às faltas do F9.
+
 O [F9](../feature/falta-estoque/implementacao.md) continua usando o registro e a correção próprios. A correção substitui o total da ocorrência. A exclusão da marca usa a lixeira com versão e permanece fora destes três comandos.
 
 ## Se a conexão cair

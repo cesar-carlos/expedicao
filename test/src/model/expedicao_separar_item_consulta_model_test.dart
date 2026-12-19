@@ -45,8 +45,12 @@ void main() {
     final linha = ExpedicaoSepararItemConsultaModel.fromJson(json);
     expect(linha.quantidade, linha.quantidadeSeparacao);
     expect(linha.saldoEscala4, 1);
-    expect(linha.somarFisico(1).isCompleto, isTrue);
-    expect(linha.somarFisico(1).toJson()['QuantidadeSeparacao'], '99999999999999.0002');
+    final atualizada = ExpedicaoSepararItemConsultaModel.fromJson({
+      ...json,
+      'QuantidadeSeparacao': '99999999999999.0002',
+    });
+    expect(atualizada.isCompleto, isTrue);
+    expect(atualizada.toJson()['QuantidadeSeparacao'], '99999999999999.0002');
     expect(linha.aindaPendente, isTrue);
     expect(linha.comportaScan(0.0001), isTrue);
     expect(linha.comportaScan(0.0002), isFalse);

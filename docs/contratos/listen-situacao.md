@@ -32,7 +32,7 @@ A tela **não** aplicou o campo (faixa de situação)? Então o próprio update 
 | Já fez na resposta da mutação | `allEvent` | Se ligar `true` |
 | --- | --- | --- |
 | `addGrid` / `removeGrid` | `false` | Linha duplicada. Fecha e abre a tela e a quantidade volta a bater. |
-| Soma `quantidadeSeparacao` / `quantidadeConferida` | `false` | Quantidade dobrada (listen chega antes; a soma local usa o total já atualizado). |
+| Soma `quantidadeConferida` | `false` | Quantidade dobrada (listen chega antes; a soma local usa o total já atualizado). |
 | Só `updateGrid` de situação (faixa / linha do carrinho) | `true` | Sem isso a faixa fica `SEPARANDO` até reabrir. |
 
 Insert/delete/update de **outro** coletor no mesmo documento continuam chegando com `allEvent: false`.
@@ -53,13 +53,13 @@ Dialog “finalizado/cancelado por outro usuário”: só se `!AppSocketListenLo
 | --- | --- | --- | --- | --- |
 | `separacao.finalizar.listen` | `SepararController` | update | `true` | [Fechamento manual ou automático](./finalizacao-separacao.md) atualiza documento, percurso e grades. Ao concluir um percurso observado, confira o recibo persistido. |
 | `separar.update.listen` | `SepararController`, `SeparacaoController` | update | `true` | Faixa de situação e [bloqueio do documento cancelado](#cancelamento-da-separação-pelo-erp) |
-| `separar.item.consulta.update.listen` | `SepararController` | update | `false` | `updateGrid` quantidade a separar. O bip já somou. |
+| `separar.item.consulta.update.listen` | `SepararController` | update | `false` | `updateGrid` quantidade a separar. A bipagem local já releu o saldo do produto. |
 | `carrinho.percurso.estagio.insert.listen` | `SeparadoCarrinhosController` | insert | `false` | `addGrid` na lista de carrinhos. `addCart` local já fez. |
 | `carrinho.percurso.estagio.update.listen` | `SeparadoCarrinhosController`, `SeparacaoController` | update | `true` | Situação do carrinho (`SEPARANDO`/`SEPARADO`) |
 | `carrinho.percurso.estagio.delete.listen` | `SeparadoCarrinhosController` | delete | `false` | `removeGrid`. Cancelar local já fez. |
 | `separacao.carrinho.separarTudo.listen` | `SepararController` | update | `false` | `ItensAdicionados` solicita releitura do documento e carrinho sem eventos individuais. |
 | `separacao.carrinho.reconferirTudo.listen` | `SepararController` | update | `false` | `ItensRemovidos` solicita releitura de grades e totais na mesma empresa e separação, inclusive em outro setor ou carrinho. |
-| `separacao.item.insert.listen` | `SeparacaoController` | insert | `false` | `addGrid` no carrinho. O bip já fez. Ignora `SessionId` da linha. |
+| `separacao.item.insert.listen` | `SeparacaoController` | insert | `false` | `addGrid` no carrinho. Exigir SP, empresa, separação, carrinho, percurso e estágio exatos. Ignorar a própria sessão. |
 | `separacao.carrinho.abrir.listen` e `separacao.carrinho.reabrir.listen` | `SepararController` | update | `false` | Outra sessão relê o documento e a grade após o commit de `SEPARANDO` na mesma empresa e separação. A origem confere o recibo e relê o estágio. |
 | `separacao.iniciar.listen` | `SepararController` | update | `false` | Outra sessão iniciou o documento pelo [F4](./consultas.md#f4-da-separação). Reconsultar cabeçalho, percurso e grades. Confirmar um percurso existente sem alteração não gera novo aviso. |
 | `separacao.carrinho.recuperar.listen` e `separacao.carrinho.recuperar.itens.listen` | `SepararController` | update | `false` | Outra sessão relê documento, percurso, carrinhos e grades após o [F11](./recuperar-carrinho.md). Ao iniciar em `AGUARDANDO`, o servidor também tenta avisar a lista por `separar.update.listen` após o commit. A tela de origem relê o documento pelo recibo, mesmo se o aviso da lista falhar. |
@@ -115,7 +115,7 @@ Se ligar listener nestes canais: insert/delete `allEvent: false`; situação `al
 | Sintoma | Causa | Contrato |
 | --- | --- | --- |
 | Dois carrinhos iguais | insert de estágio `allEvent: true` + `addCart` | esta página |
-| Item bipado duas vezes | `separacao.item.insert` próprio **ou** `separar.item.consulta.update` `allEvent: true` somando de novo | esta página |
+| Item bipado duas vezes | `separacao.item.insert` próprio **ou** `separar.item.consulta.update` `allEvent: true` aplicando novamente a leitura | esta página |
 | Faixa não muda | `separar.update` / `conferir.update` `allEvent: false`, ou `fromJson` da tabela na view | esta página |
 | Excluir item some e volta ao reabrir | `Item = '1'` no `select`; tabela `'00001'`; `removeGrid` local | [chave de Item](./item-chave.md) |
 | Conferir tudo não atualiza | `inserted.item == consulta.item`; listen próprio ignorado | [chave de Item](./item-chave.md) |

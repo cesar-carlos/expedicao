@@ -348,7 +348,7 @@ void main() {
               ? ConferenciaAdicionarItemService(percursoEstagioConsulta: stage)
                     .add(codProduto: 5, codUnidadeMedida: 'UN', quantidade: 1)
               : SeparacaoAdicionarItemService(percursoEstagioConsulta: stage,diretorio:diretorio)
-                    .add(codProduto: 5, codUnidadeMedida: 'UN', quantidade: '1.0000');
+                    .add(itemDemanda: '00001', codProduto: 5, codUnidadeMedida: 'UN', quantidade: '1.0000');
           await expectLater(action, throwsA(isA<AppError>()));
           expect(config.recovery.needsRefresh, isTrue);
           expect(

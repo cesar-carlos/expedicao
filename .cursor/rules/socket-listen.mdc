@@ -24,7 +24,7 @@ F7 e F8 usam `separacao.carrinho.separarTudo.listen` e `separacao.carrinho.recon
 
 Para F9, o ciclo de vida de `AppSocketConfig` escuta `separacao.falta.registro.listen`, `separacao.falta.correcao.listen` e a remoção de QE em `separacao.item.delete.listen`. Ignorar sessão própria e outros documentos. Deduplicar por servidor, canal, empresa, documento e UUID mesmo após troca de sessão (sessão emissora e ResponseIn na exclusão). Reler documento e carrinho pela recuperação coordenada. Nunca aplicar um delta nem repetir a mutação.
 
-Na bipagem individual SE usar `separacao.item.bipar`. Persistir a tentativa antes do envio e resolver o UUID pelo canal `.resolver` após queda, inclusive nos dois comandos de falta. Não reenviar nem recorrer ao CRUD. Ver `docs/contratos/bipagem-separacao.md`.
+Na bipagem individual SE usar `separacao.item.bipar`. Validar códigos e unidade antes de persistir. Reler a leitura e o saldo do produto, sem soma local. Exigir empresa, documento, carrinho, percurso e estágio no aviso SP. Persistir a tentativa antes do envio e resolver o UUID pelo canal `.resolver` após queda, inclusive nos dois comandos de falta. Não reenviar nem recorrer ao CRUD. Ver `docs/contratos/bipagem-separacao.md`.
 
 ## Grade e situação
 

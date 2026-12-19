@@ -66,6 +66,116 @@ void main() {
     'RevisaoEsperada': 'A' * 64,
     'SessionId': 'inicial',
   };
+  test(
+    'limites da V51 são verificados antes do arquivo e da emissão',
+    () async {
+      for (final alteracao in [
+        {'CodProduto': 2147483648},
+        {'CodCarrinho': 2147483648},
+        {'CodCarrinhoPercurso': 2147483648},
+        {'CodUnidadeMedida': '1234567'},
+        {'CodUnidadeMedida': ' UN'},
+        {'CodUnidadeMedida': 'UN '},
+        {'CodUnidadeMedida': 'U\u0000N'},
+      ]) {
+        await expectLater(
+          pendencia.executar(PendenciaLeitura.bipar, {
+            ...sp,
+            ...alteracao,
+          }, (_) async => true),
+          throwsA(isA<AppError>()),
+        );
+        expect(pendencia.arquivo.leitura.existsSync(), isFalse);
+      }
+      expect(socket.sent, isEmpty);
+      expect(config.recovery.blocksMutation, isFalse);
+    },
+  );
+
+  for (final alteracao in [
+    {'CodProduto': 2147483648},
+    {'CodUnidadeMedida': 'UN '},
+  ]) {
+    test(
+      'arquiva SP antiga fora do contrato somente após releitura $alteracao',
+      () async {
+        final file = pendencia.arquivo.leitura;
+        await file.parent.create(recursive: true);
+        final original = jsonEncode({
+          'Servidor': config.servidor,
+          'Canal': PendenciaLeitura.bipar,
+          'Dados': {...sp, ...alteracao},
+        });
+        await file.writeAsString(original);
+        pendencia.agendar();
+        config.recovery.register(
+          'falha',
+          () async => throw AppError('offline'),
+        );
+        await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+        expect(await file.readAsString(), original);
+        config.recovery.unregister('falha');
+        await config.recovery.refresh();
+        expect(file.existsSync(), isFalse);
+        final copia = file.parent.listSync().whereType<File>().singleWhere(
+          (f) => f.path.endsWith('.invalida'),
+        );
+        expect(await copia.readAsString(), original);
+        await expectLater(
+          config.recovery.beforeMutation(),
+          throwsA(
+            isA<AppError>().having(
+              (e) => e.message,
+              'aviso',
+              contains('arquivado'),
+            ),
+          ),
+        );
+        expect(config.recovery.blocksMutation, isFalse);
+        expect(socket.sent, isEmpty);
+      },
+    );
+  }
+
+  test(
+    'arquivo anterior não é sobrescrito quando o UUID já foi arquivado',
+    () async {
+      final file = pendencia.arquivo.leitura;
+      await file.parent.create(recursive: true);
+      final original = jsonEncode({
+        'Servidor': config.servidor,
+        'Canal': PendenciaLeitura.bipar,
+        'Dados': {...sp, 'CodUnidadeMedida': 'UN '},
+      });
+      await file.writeAsString(original);
+      final anterior = File('${file.path}.$id.invalida');
+      await anterior.writeAsString('evidência existente');
+      pendencia.agendar();
+      await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+      expect(await anterior.readAsString(), 'evidência existente');
+      expect(await file.readAsString(), original);
+      expect(config.recovery.blocksMutation, isTrue);
+      expect(socket.sent, isEmpty);
+    },
+  );
+
+  test('arquivo duvidoso não é arquivado nem libera edição', () async {
+    final file = pendencia.arquivo.leitura;
+    await file.parent.create(recursive: true);
+    final original = jsonEncode({
+      'Servidor': config.servidor,
+      'Canal': PendenciaLeitura.bipar,
+      'Dados': {...sp, 'CodProduto': 2147483648},
+      'Desconhecido': true,
+    });
+    await file.writeAsString(original);
+    pendencia.agendar();
+    await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+    expect(config.recovery.blocksMutation, isTrue);
+    expect(await file.readAsString(), original);
+    expect(socket.sent, isEmpty);
+  });
+
   Map<String, dynamic> resposta(Map body, Map linha) => {
     'Session': body['Session'],
     'ResponseIn': body['ResponseIn'],
@@ -225,6 +335,24 @@ void main() {
       total = '3.0001';
       await expectLater(repo.registrar(comando), throwsA(isA<AppError>()));
       expect(pendencia.arquivo.leitura.existsSync(), isTrue);
+    },
+  );
+
+  test(
+    'mudança durante a releitura do saldo mantém o UUID para recuperação',
+    () async {
+      socket.respond = (body) =>
+          socket.reply(body, resposta(body, {...sp, 'Item': '00001'}));
+      await expectLater(
+        pendencia.executar(PendenciaLeitura.bipar, sp, (_) async {
+          config.recovery.invalidate();
+          return true;
+        }),
+        throwsA(isA<AppError>()),
+      );
+      expect(pendencia.arquivo.leitura.existsSync(), isTrue);
+      expect(config.recovery.blocksMutation, isTrue);
+      expect(socket.sent.single['event'], 'inicial separacao.item.bipar');
     },
   );
 

@@ -275,11 +275,6 @@ class ExpedicaoSepararItemConsultaModel {
   /// Físico + falta válida. `QuantidadeSeparacao` não inclui `QE` (regra 31).
   double get quantidadeTratada => quantidadeSeparacao + quantidadeFaltaEstoque;
 
-  ExpedicaoSepararItemConsultaModel somarFisico(int adicional) {
-    final total = FaltaEstoqueQuantidade.deEscala4Int(fisicoEscala4 + adicional);
-    return copyWith(quantidadeSeparacao: double.parse(total), fisicoOriginal: total);
-  }
-
   bool comportaScan(double quantidadeScan) =>
       comportaEscala4(FaltaEstoqueQuantidade.paraEscala4Int(quantidadeScan.toString()) ?? 0);
 

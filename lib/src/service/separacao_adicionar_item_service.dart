@@ -8,10 +8,12 @@ import '../app/app_helper.dart';
 import '../app/app_socket_config.dart';
 import '../model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
 import '../model/expedicao_separacao_item_consulta_model.dart';
+import '../model/expedicao_separar_item_consulta_model.dart';
 import '../model/falta_estoque_quantidade.dart';
 import '../model/pagination/query_builder.dart';
 import '../model/processo_executavel_model.dart';
 import '../repository/expedicao_separacao_item/separacao_item_consulta_repository.dart';
+import '../repository/expedicao_separar_item/separar_item_consulta_repository.dart';
 import 'pendencia_leitura.dart';
 
 class SeparacaoAdicionarItemService {
@@ -23,7 +25,27 @@ class SeparacaoAdicionarItemService {
     this.diretorio,
   });
 
-  Future<ExpedicaSeparacaoItemConsultaModel> add({
+  bool aceitaLeitura(ExpedicaSeparacaoItemConsultaModel linha) {
+    final etapa = percursoEstagioConsulta;
+    return etapa.origem == 'SE' &&
+        linha.situacao == 'SP' &&
+        linha.codEmpresa == etapa.codEmpresa &&
+        linha.codSepararEstoque == etapa.codOrigem &&
+        linha.codCarrinho == etapa.codCarrinho &&
+        linha.codCarrinhoPercurso == etapa.codCarrinhoPercurso &&
+        (int.tryParse(linha.itemCarrinhoPercurso) ?? 0) > 0 &&
+        AppHelper.sameGridItem(linha.itemCarrinhoPercurso, etapa.item);
+  }
+
+  Future<
+    ({
+      ExpedicaSeparacaoItemConsultaModel leitura,
+      ExpedicaoSepararItemConsultaModel saldo,
+    })
+  >
+  add({
+    required String itemDemanda,
+    bool Function()? linhaAtual,
     required int codProduto,
     required String codUnidadeMedida,
     required String quantidade,
@@ -65,22 +87,40 @@ class SeparacaoAdicionarItemService {
         final linhas = await SeparacaoItemConsultaRepository().select(consulta);
         final linha = linhas.singleOrNull;
         if (linha == null ||
-            linha.codEmpresa != etapa.codEmpresa ||
-            linha.codSepararEstoque != etapa.codOrigem ||
-            linha.codCarrinhoPercurso != etapa.codCarrinhoPercurso ||
-            !AppHelper.sameGridItem(linha.itemCarrinhoPercurso, etapa.item) ||
+            !aceitaLeitura(linha) ||
             !AppHelper.sameGridItem(linha.item, recibo['Item']) ||
             linha.codProduto != codProduto ||
             linha.codSeparador != processo.codUsuario ||
             linha.codUnidadeMedida != codUnidadeMedida ||
-            linha.situacao != 'SP' ||
             linha.quantidadeEscala4 !=
                 FaltaEstoqueQuantidade.paraEscala4Int(quantidade)) {
           throw AppError(
             'Bipagem registrada. Confira o estado atual do carrinho antes de continuar.',
           );
         }
-        return linha;
+        // A quantidade da leitura não representa o saldo das demais estações.
+        final saldos = await SepararItemConsultaRepository().select(
+          QueryBuilder()
+              .equals('CodEmpresa', etapa.codEmpresa)
+              .equals('CodSepararEstoque', etapa.codOrigem)
+              .equals('CodProduto', codProduto),
+        );
+        final saldo = saldos.singleOrNull;
+        if (saldo == null ||
+            saldo.codEmpresa != etapa.codEmpresa ||
+            saldo.codSepararEstoque != etapa.codOrigem ||
+            saldo.item != itemDemanda ||
+            saldo.codProduto != codProduto ||
+            saldo.codUnidadeMedida != codUnidadeMedida ||
+            saldo.fisicoEscala4 < linha.quantidadeEscala4 ||
+            saldo.faltaEscala4 < 0 ||
+            saldo.excedido ||
+            linhaAtual?.call() == false) {
+          throw AppError(
+            'Bipagem registrada. Confira o saldo atualizado antes de continuar.',
+          );
+        }
+        return (leitura: linha, saldo: saldo);
       },
     );
   }

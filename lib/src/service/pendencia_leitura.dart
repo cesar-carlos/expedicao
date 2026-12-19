@@ -37,7 +37,17 @@ class PendenciaLeitura {
          diretorio,
        );
 
-  void _validar(String canal, Map<String, dynamic> dados) {
+  // Só estes limites eram omitidos pelo desktop anterior. Tanto a bipagem
+  // quanto o resolver V51 os recusam antes de consultar ou gravar o UUID.
+  static bool _foraDosLimitesSP(Map<String, dynamic> dados) {
+    final unidade = dados['CodUnidadeMedida'] as String;
+    return unidade.length > 6 ||
+        RegExp(r'^\s|\s$').hasMatch(unidade) ||
+        RegExp(r'[\x00-\x1f]').hasMatch(unidade) ||
+        dados.values.whereType<int>().any((v) => v > 2147483647);
+  }
+
+  void _validarEstrutura(String canal, Map<String, dynamic> dados) {
     final id = dados['Operacao'];
     final total = dados[canal == bipar ? 'Quantidade' : 'Total'];
     if (servidor != socket.servidor ||
@@ -139,7 +149,12 @@ class PendenciaLeitura {
     Map<String, dynamic> dados,
     Future<T> Function(Map<String, dynamic>) conferir,
   ) => socket.mutationOperation.run(() async {
-    _validar(canal, dados);
+    _validarEstrutura(canal, dados);
+    if (canal == bipar && _foraDosLimitesSP(dados)) {
+      throw AppError(
+        'Código ou unidade de medida fora dos limites da bipagem.',
+      );
+    }
     final sessao = socket.sessionId;
     late T resultado;
     await arquivo.exclusivo(() async {
@@ -171,6 +186,14 @@ class PendenciaLeitura {
             try {
               if (canal == bipar) _conferir(dados, resposta, resolver: false);
               resultado = await conferir(resposta);
+              if (canal == bipar &&
+                  (sessao != socket.sessionId ||
+                      servidor != socket.servidor ||
+                      revisao != socket.recovery.revision)) {
+                throw AppError(
+                  'A separação mudou durante a consulta do saldo.',
+                );
+              }
               await file.delete();
             } catch (_) {
               socket.recovery.mutationUncertain();
@@ -205,11 +228,34 @@ class PendenciaLeitura {
       final registro = jsonDecode(texto) as Map;
       final dados = Map<String, dynamic>.from(registro['Dados'] as Map);
       final canal = registro['Canal'] as String;
-      _validar(canal, dados);
+      _validarEstrutura(canal, dados);
       if (registro['Servidor'] != servidor ||
           (operacao != null && operacao != dados['Operacao']) ||
           (original != null && original != texto)) {
         throw AppError('A pendência mudou. Reabra a separação.');
+      }
+      if (canal == bipar && _foraDosLimitesSP(dados)) {
+        final copia = File('${file.path}.${dados["Operacao"]}.invalida');
+        if (operacao != null ||
+            texto !=
+                jsonEncode({
+                  'Servidor': servidor,
+                  'Canal': canal,
+                  'Dados': dados,
+                }) ||
+            await copia.exists()) {
+          throw AppError(
+            'Não foi possível identificar a bipagem antiga com segurança.',
+          );
+        }
+        // Os leitores e validadores já terminaram nesta rodada de recuperação.
+        await file.rename(copia.path);
+        socket.recovery.registrarResultadoLote(
+          'Bipagem antiga do produto ${dados["CodProduto"]} no carrinho ${dados["CodCarrinho"]} '
+          'fora dos limites do servidor. O registro foi arquivado sem reenvio. '
+          'Confira a quantidade física e o saldo antes de bipar.',
+        );
+        return;
       }
       original = texto;
       operacao = dados['Operacao'];

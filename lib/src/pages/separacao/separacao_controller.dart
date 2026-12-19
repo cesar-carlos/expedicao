@@ -689,37 +689,34 @@ class SeparacaoController extends GetxController {
       return;
     }
 
-    //ADD ITEM DATABASE
+    bool linhaAtual() =>
+        !isClosed &&
+        revisao == _revisaoERP &&
+        _separarGridController.itens.contains(itemSepararConsulta);
+
     try {
-      final separacaoItemConsulta = await carrinhoPercursoAdicionarItemService
-          .add(
-            codProduto: itemSepararConsulta.codProduto,
-            codUnidadeMedida: itemSepararConsulta.codUnidadeMedida,
-            quantidade: contrato,
-          );
+      final resultado = await carrinhoPercursoAdicionarItemService.add(
+        itemDemanda: itemSepararConsulta.item,
+        linhaAtual: linhaAtual,
+        codProduto: itemSepararConsulta.codProduto,
+        codUnidadeMedida: itemSepararConsulta.codUnidadeMedida,
+        quantidade: contrato,
+      );
 
       if (isClosed || viewMode) return;
-      displayController.text = itemSepararConsulta.nomeProduto;
-      _separacaoGridController.addGrid(separacaoItemConsulta);
-
       scanController.clear();
-      final repetido =
-          _separarGridController.itens
-              .where(
-                (linha) => linha.codProduto == itemSepararConsulta.codProduto,
-              )
-              .length >
-          1;
-      if (repetido || !_separarGridController.itens.contains(itemSepararConsulta)) {
-        // O scan SP identifica o produto. A distribuição física vem da API.
-        final linhas = await _separarConsultaServices.itensSaparar();
-        if (isClosed || viewMode) return;
-        _separarGridController.updateAllGrid(linhas);
-      } else {
-        _separarGridController.updateGrid(
-          itemSepararConsulta.somarFisico(separacaoItemConsulta.quantidadeEscala4),
-        );
+      quantidadeController.text = '1,000';
+      // Um aviso pode ter substituído a linha enquanto o arquivo era fechado.
+      if (!linhaAtual()) {
+        final recovery = Get.find<AppSocketConfig>().recovery;
+        recovery.invalidate();
+        await recovery.refresh();
+        return;
       }
+      final separacaoItemConsulta = resultado.leitura;
+      displayController.text = resultado.saldo.nomeProduto;
+      _separacaoGridController.addGrid(separacaoItemConsulta);
+      _separarGridController.updateGrid(resultado.saldo);
       _separarGridController.highlightItem(
         itemSepararConsulta.item,
         scrollMain: false,
@@ -730,8 +727,6 @@ class SeparacaoController extends GetxController {
         scroll: false,
       );
 
-      scanController.clear();
-      quantidadeController.text = '1,000';
       _focarLeitor();
 
       AppAudioHelper().play('/success.wav');
@@ -1185,6 +1180,9 @@ class SeparacaoController extends GetxController {
       },
     );
 
+    final filtroLeitura = SeparacaoAdicionarItemService(
+      percursoEstagioConsulta: percursoEstagioConsulta,
+    );
     final insertSeparacaoItem = RepositoryEventListenerModel(
       id: uuid.v4(),
       event: Event.insert,
@@ -1200,12 +1198,7 @@ class SeparacaoController extends GetxController {
           )) {
             continue;
           }
-          if (itemConsulta.codEmpresa == percursoEstagioConsulta.codEmpresa &&
-              ExpedicaoOrigemModel.separacao ==
-                  percursoEstagioConsulta.origem &&
-              itemConsulta.codSepararEstoque ==
-                  percursoEstagioConsulta.codOrigem &&
-              itemConsulta.codCarrinho == percursoEstagioConsulta.codCarrinho) {
+          if (filtroLeitura.aceitaLeitura(itemConsulta)) {
             final alreadyInGrid = _separacaoGridController.itens.any(
               (el) => AppHelper.sameGridItem(el.item, itemConsulta.item),
             );

@@ -2,6 +2,9 @@
 
 ## Ainda não publicado
 
+- Após bipar, o desktop consulta o saldo do produto no servidor. Avisos de outros percursos ou estágios não entram no carrinho aberto.
+- A validação da bipagem segue os limites da V51. Tentativas antigas comprovadamente fora desses limites são arquivadas para conferência sem reenvio.
+
 - A bipagem individual e o F9 preservam a tentativa até a confirmação, mesmo após reiniciar o aplicativo. O desktop resolve o UUID sem repetir a gravação. Requer servidor com V000051.
 - Avisos repetidos de registro, correção e exclusão de falta de outra sessão deixam de disparar releituras redundantes.
 
