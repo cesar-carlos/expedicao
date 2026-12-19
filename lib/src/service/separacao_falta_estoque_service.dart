@@ -27,11 +27,6 @@ class SeparacaoFaltaEstoqueService {
   final String Function() _novaOperacao;
   final String Function() _sessaoOperador;
 
-  String? _operacaoEmTransito;
-  _RegistroFaltaConteudo? _conteudoEmTransito;
-  String? _correcaoEmTransito;
-  _CorrecaoFaltaConteudo? _conteudoCorrecaoEmTransito;
-
   QueryBuilder _whereContexto({
     required int codEmpresa,
     required int codSepararEstoque,
@@ -133,8 +128,7 @@ class SeparacaoFaltaEstoqueService {
     return contexto;
   }
 
-  /// Retry de timeout reusa o mesmo UUID. `[50092]` (revisão mudou) exige
-  /// nova decisão — UUID novo na próxima confirmação.
+  /// Uma nova confirmação gera outro UUID após resolver a tentativa anterior.
   Future<ExpedicaoSeparacaoFaltaRegistroResultadoModel> registrar({
     required ExpedicaoSeparacaoFaltaContextoModel contexto,
     required String totalDisplay,
@@ -183,7 +177,7 @@ class SeparacaoFaltaEstoqueService {
       );
     }
 
-    final conteudo = _RegistroFaltaConteudo(
+    final conteudo = (
       item: AppHelper.itemSequenceKey(contexto.item),
       total: total,
       motivo: motivoLimpo,
@@ -194,55 +188,37 @@ class SeparacaoFaltaEstoqueService {
       codCarrinhoPercurso: codCarrinhoPercurso,
       itemCarrinhoPercurso: itemEstagio,
     );
-    final operacao =
-        _operacaoEmTransito != null && _conteudoEmTransito == conteudo
-        ? _operacaoEmTransito!
-        : _novaOperacao();
-    _operacaoEmTransito = operacao;
-    _conteudoEmTransito = conteudo;
-
-    try {
-      final resultado = await _repository.registrar(
-        ExpedicaoSeparacaoFaltaRegistroModel(
-          codEmpresa: contexto.codEmpresa,
-          codSepararEstoque: contexto.codSepararEstoque,
-          item: conteudo.item,
-          codCarrinho: conteudo.codCarrinho,
-          codCarrinhoPercurso: conteudo.codCarrinhoPercurso,
-          itemCarrinhoPercurso: conteudo.itemCarrinhoPercurso,
-          operacao: operacao,
-          total: conteudo.total,
-          revisaoEsperada: conteudo.revisaoEsperada,
-          motivo: conteudo.motivo,
-          codUsuario: conteudo.codUsuario,
-          codSetorEstoqueUsuario: conteudo.codSetorEstoqueUsuario,
-          sessionId: _sessaoOperador(),
-        ),
-      );
-      _validarResposta(
-        resultado,
-        empresa: contexto.codEmpresa,
-        documento: contexto.codSepararEstoque,
+    final operacao = _novaOperacao();
+    final resultado = await _repository.registrar(
+      ExpedicaoSeparacaoFaltaRegistroModel(
+        codEmpresa: contexto.codEmpresa,
+        codSepararEstoque: contexto.codSepararEstoque,
         item: conteudo.item,
+        codCarrinho: conteudo.codCarrinho,
+        codCarrinhoPercurso: conteudo.codCarrinhoPercurso,
+        itemCarrinhoPercurso: conteudo.itemCarrinhoPercurso,
         operacao: operacao,
         total: conteudo.total,
-      );
-      _operacaoEmTransito = null;
-      _conteudoEmTransito = null;
-      return resultado;
-    } catch (e) {
-      final error = AppError.fromUnknown(e);
-      if (error.identifier == '50092') {
-        _operacaoEmTransito = null;
-        _conteudoEmTransito = null;
-      }
-      throw error;
-    }
+        revisaoEsperada: conteudo.revisaoEsperada,
+        motivo: conteudo.motivo,
+        codUsuario: conteudo.codUsuario,
+        codSetorEstoqueUsuario: conteudo.codSetorEstoqueUsuario,
+        sessionId: _sessaoOperador(),
+      ),
+    );
+    _validarResposta(
+      resultado,
+      empresa: contexto.codEmpresa,
+      documento: contexto.codSepararEstoque,
+      item: conteudo.item,
+      operacao: operacao,
+      total: conteudo.total,
+    );
+
+    return resultado;
   }
 
-  /// Retry de timeout reusa o mesmo UUID. `[50092]` (revisão/vínculo) exige
-  /// nova decisão — UUID novo na próxima confirmação. Destino da QE vem do
-  /// contexto, não do carrinho aberto na tela.
+  /// Uma nova confirmação gera outro UUID após resolver a tentativa anterior.
   Future<ExpedicaoSeparacaoFaltaRegistroResultadoModel> corrigir({
     required ExpedicaoSeparacaoFaltaCorrecaoContextoModel contexto,
     required String totalDisplay,
@@ -283,7 +259,7 @@ class SeparacaoFaltaEstoqueService {
       );
     }
 
-    final conteudo = _CorrecaoFaltaConteudo(
+    final conteudo = (
       item: AppHelper.itemSequenceKey(contexto.item),
       ocorrencia: contexto.ocorrencia,
       itemMarca: contexto.itemMarca,
@@ -296,162 +272,36 @@ class SeparacaoFaltaEstoqueService {
       codCarrinhoPercurso: contexto.codCarrinhoPercurso,
       itemCarrinhoPercurso: contexto.itemCarrinhoPercurso,
     );
-    final operacao =
-        _correcaoEmTransito != null && _conteudoCorrecaoEmTransito == conteudo
-        ? _correcaoEmTransito!
-        : _novaOperacao();
-    _correcaoEmTransito = operacao;
-    _conteudoCorrecaoEmTransito = conteudo;
-
-    try {
-      final resultado = await _repository.corrigir(
-        ExpedicaoSeparacaoFaltaCorrecaoModel(
-          codEmpresa: contexto.codEmpresa,
-          codSepararEstoque: contexto.codSepararEstoque,
-          item: conteudo.item,
-          ocorrencia: conteudo.ocorrencia,
-          itemMarca: conteudo.itemMarca,
-          codCarrinho: conteudo.codCarrinho,
-          codCarrinhoPercurso: conteudo.codCarrinhoPercurso,
-          itemCarrinhoPercurso: conteudo.itemCarrinhoPercurso,
-          operacao: operacao,
-          total: conteudo.total,
-          revisaoEsperada: conteudo.revisaoEsperada,
-          motivo: conteudo.motivo,
-          codUsuario: conteudo.codUsuario,
-          codSetorEstoqueUsuario: conteudo.codSetorEstoqueUsuario,
-          sessionId: _sessaoOperador(),
-        ),
-      );
-      _validarResposta(
-        resultado,
-        empresa: contexto.codEmpresa,
-        documento: contexto.codSepararEstoque,
+    final operacao = _novaOperacao();
+    final resultado = await _repository.corrigir(
+      ExpedicaoSeparacaoFaltaCorrecaoModel(
+        codEmpresa: contexto.codEmpresa,
+        codSepararEstoque: contexto.codSepararEstoque,
         item: conteudo.item,
+        ocorrencia: conteudo.ocorrencia,
+        itemMarca: conteudo.itemMarca,
+        codCarrinho: conteudo.codCarrinho,
+        codCarrinhoPercurso: conteudo.codCarrinhoPercurso,
+        itemCarrinhoPercurso: conteudo.itemCarrinhoPercurso,
         operacao: operacao,
         total: conteudo.total,
-        ocorrencia: conteudo.ocorrencia,
-      );
-      _correcaoEmTransito = null;
-      _conteudoCorrecaoEmTransito = null;
-      return resultado;
-    } catch (e) {
-      final error = AppError.fromUnknown(e);
-      if (error.identifier == '50092') {
-        _correcaoEmTransito = null;
-        _conteudoCorrecaoEmTransito = null;
-      }
-      throw error;
-    }
+        revisaoEsperada: conteudo.revisaoEsperada,
+        motivo: conteudo.motivo,
+        codUsuario: conteudo.codUsuario,
+        codSetorEstoqueUsuario: conteudo.codSetorEstoqueUsuario,
+        sessionId: _sessaoOperador(),
+      ),
+    );
+    _validarResposta(
+      resultado,
+      empresa: contexto.codEmpresa,
+      documento: contexto.codSepararEstoque,
+      item: conteudo.item,
+      operacao: operacao,
+      total: conteudo.total,
+      ocorrencia: conteudo.ocorrencia,
+    );
+
+    return resultado;
   }
-}
-
-class _RegistroFaltaConteudo {
-  const _RegistroFaltaConteudo({
-    required this.item,
-    required this.total,
-    required this.motivo,
-    required this.revisaoEsperada,
-    required this.codUsuario,
-    required this.codSetorEstoqueUsuario,
-    required this.codCarrinho,
-    required this.codCarrinhoPercurso,
-    required this.itemCarrinhoPercurso,
-  });
-
-  final String item;
-  final String total;
-  final String motivo;
-  final String revisaoEsperada;
-  final int codUsuario;
-  final int codSetorEstoqueUsuario;
-  final int codCarrinho;
-  final int codCarrinhoPercurso;
-  final String itemCarrinhoPercurso;
-
-  @override
-  bool operator ==(Object other) {
-    return other is _RegistroFaltaConteudo &&
-        other.item == item &&
-        other.total == total &&
-        other.motivo == motivo &&
-        other.revisaoEsperada == revisaoEsperada &&
-        other.codUsuario == codUsuario &&
-        other.codSetorEstoqueUsuario == codSetorEstoqueUsuario &&
-        other.codCarrinho == codCarrinho &&
-        other.codCarrinhoPercurso == codCarrinhoPercurso &&
-        other.itemCarrinhoPercurso == itemCarrinhoPercurso;
-  }
-
-  @override
-  int get hashCode => Object.hash(
-    item,
-    total,
-    motivo,
-    revisaoEsperada,
-    codUsuario,
-    codSetorEstoqueUsuario,
-    codCarrinho,
-    codCarrinhoPercurso,
-    itemCarrinhoPercurso,
-  );
-}
-
-class _CorrecaoFaltaConteudo {
-  const _CorrecaoFaltaConteudo({
-    required this.item,
-    required this.ocorrencia,
-    required this.itemMarca,
-    required this.total,
-    required this.motivo,
-    required this.revisaoEsperada,
-    required this.codUsuario,
-    required this.codSetorEstoqueUsuario,
-    required this.codCarrinho,
-    required this.codCarrinhoPercurso,
-    required this.itemCarrinhoPercurso,
-  });
-
-  final String item;
-  final String ocorrencia;
-  final String itemMarca;
-  final String total;
-  final String motivo;
-  final String revisaoEsperada;
-  final int codUsuario;
-  final int codSetorEstoqueUsuario;
-  final int codCarrinho;
-  final int codCarrinhoPercurso;
-  final String itemCarrinhoPercurso;
-
-  @override
-  bool operator ==(Object other) {
-    return other is _CorrecaoFaltaConteudo &&
-        other.item == item &&
-        other.ocorrencia == ocorrencia &&
-        other.itemMarca == itemMarca &&
-        other.total == total &&
-        other.motivo == motivo &&
-        other.revisaoEsperada == revisaoEsperada &&
-        other.codUsuario == codUsuario &&
-        other.codSetorEstoqueUsuario == codSetorEstoqueUsuario &&
-        other.codCarrinho == codCarrinho &&
-        other.codCarrinhoPercurso == codCarrinhoPercurso &&
-        other.itemCarrinhoPercurso == itemCarrinhoPercurso;
-  }
-
-  @override
-  int get hashCode => Object.hash(
-    item,
-    ocorrencia,
-    itemMarca,
-    total,
-    motivo,
-    revisaoEsperada,
-    codUsuario,
-    codSetorEstoqueUsuario,
-    codCarrinho,
-    codCarrinhoPercurso,
-    itemCarrinhoPercurso,
-  );
 }

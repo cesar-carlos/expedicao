@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import '../../service/pendencia_leitura.dart';
+
 import 'package:get/get.dart';
 
 import 'package:app_expedicao/src/app/app_error.dart';
@@ -11,7 +15,8 @@ import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 class SeparacaoFaltaRepository {
   final AppSocketConfig? _socket;
 
-  SeparacaoFaltaRepository({this._socket});
+  final Directory? diretorio;
+  SeparacaoFaltaRepository({this._socket, this.diretorio});
 
   AppSocketConfig get socket => _socket ?? Get.find<AppSocketConfig>();
 
@@ -55,33 +60,38 @@ class SeparacaoFaltaRepository {
 
   Future<ExpedicaoSeparacaoFaltaRegistroResultadoModel> registrar(
     ExpedicaoSeparacaoFaltaRegistroModel comando,
-  ) async {
-    final rows = await socket.mutateMapped(
-      eventSuffix: 'separacao.falta.registro',
-      mutation: comando.toJson(),
-      fromJson: ExpedicaoSeparacaoFaltaRegistroResultadoModel.fromJson,
-    );
-    if (rows.length != 1) {
-      throw AppError(
-        '[INVALID_PAYLOAD] Confirmação da falta inválida. Releia o documento antes de repetir.',
-      );
-    }
-    return rows.single;
-  }
+  ) => _executar(PendenciaLeitura.registrar, comando.toJson());
 
   Future<ExpedicaoSeparacaoFaltaRegistroResultadoModel> corrigir(
     ExpedicaoSeparacaoFaltaCorrecaoModel comando,
-  ) async {
-    final rows = await socket.mutateMapped(
-      eventSuffix: 'separacao.falta.correcao',
-      mutation: comando.toJson(),
-      fromJson: ExpedicaoSeparacaoFaltaRegistroResultadoModel.fromJson,
-    );
-    if (rows.length != 1) {
-      throw AppError(
-        '[INVALID_PAYLOAD] Confirmação da falta inválida. Releia o documento antes de repetir.',
-      );
-    }
-    return rows.single;
-  }
+  ) => _executar(PendenciaLeitura.corrigir, comando.toJson());
+
+  Future<ExpedicaoSeparacaoFaltaRegistroResultadoModel> _executar(
+    String canal,
+    Map<String, dynamic> dados,
+  ) =>
+      PendenciaLeitura(
+        socket,
+        dados['CodEmpresa'],
+        dados['CodSepararEstoque'],
+        dados['CodUsuario'],
+        diretorio: diretorio,
+      ).executar(canal, dados, (linha) async {
+        if (linha['CodEmpresa'] != dados['CodEmpresa'] ||
+            linha['CodSepararEstoque'] != dados['CodSepararEstoque'] ||
+            linha['Item'] != dados['Item'] ||
+            linha['Operacao']?.toString().toLowerCase() !=
+                dados['Operacao'].toString().toLowerCase() ||
+            linha['Falta'] != dados['Total'] ||
+            linha['Ocorrencia'] is! String ||
+            (linha['Ocorrencia'] as String).trim().isEmpty ||
+            (canal == PendenciaLeitura.corrigir &&
+                linha['Ocorrencia'].toLowerCase() !=
+                    dados['Ocorrencia'].toLowerCase())) {
+          throw AppError(
+            'Confirmação da falta divergente. Confira a separação.',
+          );
+        }
+        return ExpedicaoSeparacaoFaltaRegistroResultadoModel.fromJson(linha);
+      });
 }

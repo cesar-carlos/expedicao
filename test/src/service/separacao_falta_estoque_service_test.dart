@@ -175,23 +175,23 @@ void main() {
   });
 
   test(
-    'resposta de outra operação não confirma a gravação nem descarta UUID',
+    'resposta de outra operação exige revisão antes de nova decisão',
     () async {
       repo.operacaoResposta = uuids.last;
       await expectLater(registrar(), throwsA(isA<AppError>()));
       repo.operacaoResposta = null;
-      expect((await registrar()).operacao, uuids.first);
+      expect((await registrar()).operacao, uuids.last);
     },
   );
 
-  test('timeout reenvia o mesmo UUID', () async {
+  test('nova confirmação após timeout tem outro UUID', () async {
     repo.erro = AppError('[SQL-CONN] Falha de conexao com o banco.');
     await expectLater(registrar(), throwsA(isA<AppError>()));
 
     repo.erro = null;
     final resultado = await registrar();
 
-    expect(resultado.operacao, '11111111-1111-1111-1111-111111111111');
+    expect(resultado.operacao, uuids.last);
     expect(repo.ultimo!.total, '3.0000');
     expect(repo.ultimo!.codUsuario, 4);
     expect(repo.ultimo!.codSetorEstoqueUsuario, 0);
@@ -310,7 +310,7 @@ void main() {
   }
 
   test(
-    'correção usa destino da QE e reenvia o mesmo UUID no timeout',
+    'correção usa destino da QE e outra confirmação tem UUID próprio',
     () async {
       repo.erro = AppError('[SQL-CONN] Falha de conexao com o banco.');
       await expectLater(corrigir(), throwsA(isA<AppError>()));
@@ -318,7 +318,7 @@ void main() {
       repo.erro = null;
       final resultado = await corrigir();
 
-      expect(resultado.operacao, '11111111-1111-1111-1111-111111111111');
+      expect(resultado.operacao, uuids.last);
       expect(repo.ultimaCorrecao!.total, '5.0000');
       expect(repo.ultimaCorrecao!.itemMarca, '00034');
       expect(repo.ultimaCorrecao!.codCarrinho, 4);

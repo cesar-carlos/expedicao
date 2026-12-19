@@ -46,7 +46,7 @@ class PendenciaLoteSeparacao {
     Future<void> Function() enviar,
     Future<void> Function() conferir,
   ) => arquivo.exclusivo(() async {
-    if (arquivo.temLote ||
+    if (arquivo.leitura.existsSync() || arquivo.temLote ||
         arquivo.temCarrinho ||
         arquivo.temRecuperacao ||
         !_corresponde(lote)) {

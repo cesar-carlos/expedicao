@@ -2,6 +2,9 @@
 
 ## Ainda não publicado
 
+- A bipagem individual e o F9 preservam a tentativa até a confirmação, mesmo após reiniciar o aplicativo. O desktop resolve o UUID sem repetir a gravação. Requer servidor com V000051.
+- Avisos repetidos de registro, correção e exclusão de falta de outra sessão deixam de disparar releituras redundantes.
+
 - A bipagem da separação preserva até 14 dígitos inteiros e quatro casas decimais. Conversões inexatas são recusadas. As grades e a sugestão do F9 usam o saldo exato.
 - Registro, correção e exclusão de falta em outra estação atualizam o documento e os carrinhos abertos da mesma separação.
 

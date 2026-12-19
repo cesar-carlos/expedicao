@@ -314,7 +314,7 @@ void main() {
             item: '3',
             codPercursoEstagio: 8,
             origem: conferencia ? 'CO' : 'SE',
-            codOrigem: 71,
+            codOrigem: conferencia ? 71 : 10,
             situacao: 'SEPARANDO',
             carrinhoAgrupador: 'N',
             codCarrinho: 4,
@@ -329,7 +329,9 @@ void main() {
           socket.respond = (body) {
             if (body.containsKey('Mutation')) {
               socket.reply(body, {
-                'Mutation': {...body['Mutation'] as Map, 'Item': '1'},
+                'Session':body['Session'],'ResponseIn':body['ResponseIn'],
+                'Mutation': conferencia?{...body['Mutation'] as Map, 'Item': '1'}:
+                  [{...(body['Mutation'] as List).single as Map,'Item':'00001'}],
               });
             } else {
               socket.reply(
@@ -345,7 +347,7 @@ void main() {
           final action = conferencia
               ? ConferenciaAdicionarItemService(percursoEstagioConsulta: stage)
                     .add(codProduto: 5, codUnidadeMedida: 'UN', quantidade: 1)
-              : SeparacaoAdicionarItemService(percursoEstagioConsulta: stage)
+              : SeparacaoAdicionarItemService(percursoEstagioConsulta: stage,diretorio:diretorio)
                     .add(codProduto: 5, codUnidadeMedida: 'UN', quantidade: '1.0000');
           await expectLater(action, throwsA(isA<AppError>()));
           expect(config.recovery.needsRefresh, isTrue);

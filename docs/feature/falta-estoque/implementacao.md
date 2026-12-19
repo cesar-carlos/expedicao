@@ -18,7 +18,7 @@ Antes de distribuir, confira a [compatibilidade da API](./README.md#compatibilid
 | Lookup do item na lista + bind de setor | `FaltaEstoqueItemLookup` / `AppHelper.setorPermitido` |
 | Contexto + registro Socket | `SeparacaoFaltaEstoqueService` → `SeparacaoFaltaRepository` |
 | `SessionId` na Mutation | `AppSocketConfig.sessionId` (igual aos scans `SP`) |
-| Retry com o mesmo UUID; `[50092]` gera UUID novo | `SeparacaoFaltaEstoqueService` |
+| [Resolução da tentativa por UUID](../../contratos/bipagem-separacao.md) após interrupção, inclusive ao reabrir | `PendenciaLeitura` |
 | Teto no modal (`falta ≤ pedida − separado`) | `FaltaEstoqueQuantidade.cabeNaLinha` |
 | Teto no scan e no F12 do carrinho | `SeparacaoController` / `SeparacaoCarrinhoValidacao.inconsistenciaFaltaEstoque` |
 | Relê documento e grade depois do sucesso | `SepararController.recarregarDocumento` + `_fillGridSeparacaoItens` |
@@ -108,7 +108,7 @@ Essa reutilização se aplica ao registro e à correção do F9. O [salvamento](
 3. Fabricar vínculo scan↔linha (`Item` de `ItemSeparacaoEstoque` é o scan ou a marca `QE`, não a linha pedida).
 4. Enviar destinatário, permissões, senha, token ou atestado. `CodUsuario`, `SessionId` e os três campos do carrinho (regra 38) **sim**.
 5. Tratar “o evento existe” ou `/token` HTTP como “feature pronta”.
-6. Gerar UUID novo a cada retry. Timeout **não** prova rollback.
+6. Reenviar o lançamento após timeout. Resolva primeiro o UUID original. Uma nova decisão exige outro UUID.
 7. Somar faltas no `[50092]`. Não tratar `[50090] Linha já possui ocorrência.` como concorrência nem repetir o contexto.
 8. Converter `SEPARADO PARCIAL` / `PENDENCIA ESTOQUE` em `SEPARADO` / `CONFERIDO`.
 9. Inserir scan das unidades faltantes para “fechar” a conferência.

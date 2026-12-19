@@ -162,7 +162,7 @@ class PendenciaRecuperacao {
     if (escolha == null) return;
     await arquivo.exclusivo(() async {
       if (arquivo.temRecuperacao ||
-          arquivo.temCarrinho ||
+          arquivo.leitura.existsSync() || arquivo.temCarrinho ||
           arquivo.temLote ||
           sessao == null ||
           socket.sessionId != sessao ||
@@ -234,7 +234,7 @@ class PendenciaRecuperacao {
   ) async {
     bool editar = false;
     await arquivo.exclusivo(() async {
-      if (arquivo.temRecuperacao || arquivo.temCarrinho || arquivo.temLote) {
+      if (arquivo.temRecuperacao || arquivo.leitura.existsSync() || arquivo.temCarrinho || arquivo.temLote) {
         agendar();
         throw AppError(
           'Confira a operação pendente antes de recuperar o carrinho.',

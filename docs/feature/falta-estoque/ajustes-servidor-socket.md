@@ -220,7 +220,7 @@ Canal de pedido: `${socket.id} <evento>`. Resposta no `ResponseIn` (UUID do pedi
 
 Não misturar consulta e mutação no mesmo handler.
 
-Não exigir evento `*.listen` **novo** de falta nesta entrega. Depois do sucesso do registro, o coletor relê `separacao.item.consulta` / `separar.item.consulta` / documento. Se o insert de `QE` já disparar `separacao.item.insert.listen` e `separar.item.consulta.update.listen`, documentar; o coletor trata `QE` como marca, não como scan.
+O desktop escuta os avisos de registro e correção do F9. Depois do sucesso do registro, o coletor relê `separacao.item.consulta` / `separar.item.consulta` / documento. Se o insert de `QE` já disparar `separacao.item.insert.listen` e `separar.item.consulta.update.listen`, documentar; o coletor trata `QE` como marca, não como scan.
 
 ---
 
@@ -308,7 +308,7 @@ O servidor **grava** `QE` no `ItemSeparacaoEstoque`. O coletor **não** envia a 
 
 Reenvio autorizado (mesmo `Operacao` + mesmo conteúdo): devolver a **mesma** ocorrência, sem segunda linha `QE`, sem segundo histórico, sem segunda intenção de correio. Revalidar permissão atual (incluindo setor histórico da ocorrência). Documento já fechado **não** impede recuperar o resultado se a primeira gravação commitou.
 
-`ResponseIn` **não** é a chave de idempotência. `Operacao` é. Timeout / queda **não** prova rollback — o coletor reenvia o mesmo UUID.
+`ResponseIn` **não** é a chave de idempotência. `Operacao` é. Após uma queda, o [desktop com V000051](../../contratos/bipagem-separacao.md) resolve o UUID original sem reenviar o lançamento.
 
 Conteúdo diferente no mesmo UUID → conflito (`[50091]` ou prefixo de conflito de estado, ver [§9](#9-erros)).
 
@@ -513,7 +513,7 @@ Cenários de negócio (já no guia do coletor): 7+3, falta total, duplo toque, c
 
 1. Modal na **linha do pedido** (não no scan do carrinho): total + motivo. F12 confirma, ESC fecha. Sem badge de F12.
 2. `queryMapped` no contexto → `mutateMapped` no registro.
-3. Guardar `Operacao` + conteúdo para retry; UUID novo só em **nova** decisão do operador.
+3. Guardar `Operacao` e conteúdo para resolução da tentativa. Usar UUID novo só em **nova** decisão do operador.
 4. Conflito: recarregar contexto, não somar.
 5. Constantes `QE`, `SEPARADO PARCIAL`, `PENDENCIA ESTOQUE`. Não traduzir para `SEPARADO`.
 6. Conferência inalterada no fluxo de falta, além de não completar as unidades marcadas `QE`.

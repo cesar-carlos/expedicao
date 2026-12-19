@@ -11,6 +11,7 @@ import 'package:app_expedicao/src/model/expedicao_separacao_falta_correcao_conte
 import 'package:app_expedicao/src/model/expedicao_separar_item_consulta_model.dart';
 import 'package:app_expedicao/src/model/falta_estoque_item_lookup.dart';
 import 'package:app_expedicao/src/model/falta_estoque_quantidade.dart';
+import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/pages/common/message_dialog/message_dialog_view.dart';
 import 'package:app_expedicao/src/pages/separar/grid/separar_grid_controller.dart';
 import 'package:app_expedicao/src/service/separacao_falta_estoque_service.dart';
@@ -640,6 +641,12 @@ class FaltaEstoqueDialogController extends GetxController {
       if (_inativo) return;
       final error = AppError.fromUnknown(e);
       enviando = false;
+      if (Get.isRegistered<AppSocketConfig>() &&
+          Get.find<AppSocketConfig>().recovery.blocksMutation) {
+        await _mostrarErro(error);
+        if (!_inativo) cancelar();
+        return;
+      }
       if (_aplicarErroDeCampo(error)) {
         update();
         return;
@@ -693,6 +700,12 @@ class FaltaEstoqueDialogController extends GetxController {
       if (_inativo) return;
       final error = AppError.fromUnknown(e);
       enviando = false;
+      if (Get.isRegistered<AppSocketConfig>() &&
+          Get.find<AppSocketConfig>().recovery.blocksMutation) {
+        await _mostrarErro(error);
+        if (!_inativo) cancelar();
+        return;
+      }
       if (_aplicarErroDeCampo(error)) {
         update();
         return;

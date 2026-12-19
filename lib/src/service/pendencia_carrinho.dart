@@ -60,6 +60,7 @@ class PendenciaCarrinho {
   Future<String> guardar(RecuperacaoOperacaoCarrinho foto) async {
     final etapa = foto.etapa;
     if (existe ||
+        ArquivoPendencia(_arquivo).leitura.existsSync() ||
         ArquivoPendencia(_arquivo).temLote ||
         ArquivoPendencia(_arquivo).temRecuperacao ||
         foto.usuario != usuario ||
@@ -192,6 +193,7 @@ class ArquivoPendencia {
       ),
     );
   }
+  File get leitura => File('${_arquivo.path}.leitura');
   File get lote => File('${_arquivo.path}.lote');
   File get recuperacao => File('${_arquivo.path}.f11');
   File get recuperacaoConfirmada => File('${recuperacao.path}.confirmado');

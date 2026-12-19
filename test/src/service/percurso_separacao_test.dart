@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/carrinho_percurso_repository.dart';
 import 'package:app_expedicao/src/service/separacao_adicionar_item_service.dart';
 import 'package:app_expedicao/src/repository/expedicao_cancelamento/cancelamento_carrinho_separacao_repository.dart';
@@ -22,7 +23,22 @@ import 'package:app_expedicao/src/service/carrinho_percurso_estagio_adicionar_se
 
 import '../app/app_socket_recovery_test.dart' show MemorySocket;
 
+class _SocketBipagem extends AppSocketConfig {
+  _SocketBipagem(MemorySocket socket): super(socketFactory: (_,_)=>socket);
+  @override
+  String get servidor=>'http://teste';
+}
+
 void main() {
+  late Directory temporario;
+  void prepararDisco(){
+    temporario=Directory.systemTemp.createTempSync('bipagem-');
+    addTearDown(()=>temporario.delete(recursive:true));
+  }
+  Map<String,dynamic> recibo(Map<String,dynamic> body) => {
+    'Session':body['Session'],'ResponseIn':body['ResponseIn'],
+    'Mutation':[{...(body['Mutation'] as List).single as Map,'Item':'00004'}]
+  };
   late MemorySocket socket;
   late AppSocketConfig config;
   const documento = {
@@ -100,7 +116,7 @@ void main() {
     conflito = recusarEstagio = encerrarNoF6 = false;
     Get.testMode = true;
     socket = MemorySocket();
-    config = AppSocketConfig(socketFactory: (_, _) => socket);
+    config = _SocketBipagem(socket);
     config.initSocket();
     Get.put(config);
     Get.put(
@@ -778,36 +794,34 @@ void main() {
     expect(escritas(), ['separacao.carrinho.reabrir']);
   });
   test('bipagem recusa a releitura arredondada e não repete o insert', () async {
+    prepararDisco();
     await reabrir();
     socket.respond = (body) {
-      final inserir = body.containsKey('Mutation');
-      socket.reply(body, {
-        inserir ? 'Mutation' : 'Data': [
-          leitura('00004', 'SP', inserir ? '99999999999999.0001' : '99999999999999.0000'),
-        ],
+      socket.reply(body, body.containsKey('Mutation')?recibo(body):{
+        'Data': [leitura('00004', 'SP', '99999999999999.0000')],
       });
     };
     await expectLater(
-      SeparacaoAdicionarItemService(percursoEstagioConsulta: aberta)
+      SeparacaoAdicionarItemService(percursoEstagioConsulta: aberta,diretorio:temporario)
           .add(codProduto: 5, codUnidadeMedida: 'UN', quantidade: '99999999999999.0001'),
       throwsA(isA<AppError>()),
     );
     expect(config.recovery.needsRefresh, isTrue);
-    expect(escritas(), ['separacao.carrinho.reabrir', 'separacao.item.insert']);
+    expect(escritas(), ['separacao.carrinho.reabrir', 'separacao.item.bipar']);
   });
 
   test('F6 permite nova bipagem SP no estágio reaberto', () async {
     await reabrir();
+    prepararDisco();
     final nova = leitura('00004', 'SP', '99999999999999.0001');
     socket.respond = (body) {
       final evento = socket.sent.last['event'] as String;
-      if (evento.endsWith(' separacao.item.insert')) {
-        expect(body['Mutation'], containsPair('Situacao', 'SP'));
-        expect(body['Mutation'], containsPair('Quantidade', '99999999999999.0001'));
-        expect(body['Mutation'], containsPair('ItemCarrinhoPercurso', '00001'));
-        socket.reply(body, {
-          'Mutation': [nova],
-        });
+      if (evento.endsWith(' separacao.item.bipar')) {
+        final comando = (body['Mutation'] as List).single as Map;
+        expect(comando.length,10);
+        expect(comando['Quantidade'], '99999999999999.0001');
+        expect(comando['ItemCarrinhoPercurso'], '00001');
+        socket.reply(body,recibo(body));
       } else {
         expect(evento, endsWith(' separacao.item.consulta'));
         socket.reply(body, {
@@ -815,11 +829,11 @@ void main() {
         });
       }
     };
-    final lida = await SeparacaoAdicionarItemService(
+    final lida = await SeparacaoAdicionarItemService(diretorio:temporario,
       percursoEstagioConsulta: aberta,
     ).add(codProduto: 5, codUnidadeMedida: 'UN', quantidade: '99999999999999.0001');
-    expect(lida?.situacao, 'SP');
-    expect(escritas(), ['separacao.carrinho.reabrir', 'separacao.item.insert']);
+    expect(lida.situacao, 'SP');
+    expect(escritas(), ['separacao.carrinho.reabrir', 'separacao.item.bipar']);
   });
 
   test(

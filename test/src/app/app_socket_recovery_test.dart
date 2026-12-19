@@ -106,7 +106,7 @@ void main() {
                   if (canal.contains('delete'))
                     'Situacao': tipo
                   else
-                    'Operacao': 'operacao',
+                    'Operacao': '1b37ae03-588c-4e79-be98-7de14217b8a5',
                 },
               ],
             }),
@@ -120,14 +120,19 @@ void main() {
         expect(config.recovery.needsRefresh, isFalse);
         emitir();
         await config.recovery.refresh();
+        emitir();
+        await config.recovery.refresh();
         expect([reads, carrinho], [1, 1]);
+        emitir(sessao: 'nova');
+        await config.recovery.refresh();
+        expect([reads, carrinho], [2, 2]);
         expect(monitor.bloqueado, isTrue);
         expect(config.recovery.blocksMutation, isTrue);
         expect(socket.sent, isEmpty);
         config.removerMonitorSE(monitor);
-        emitir();
+        emitir(sessao: 'terceira');
         await config.recovery.refresh();
-        expect(reads, 1);
+        expect(reads, 2);
       },
     );
   }
@@ -148,7 +153,8 @@ void main() {
         'separacao.falta.registro.listen',
         {
           'Session': 'outra',
-          'Mutation': [chave],
+          'ResponseIn': 'resp',
+          'Mutation': [{...chave, 'Item':'00001','Operacao':'1b37ae03-588c-4e79-be98-7de14217b8a5'}],
         },
       ]);
       await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));

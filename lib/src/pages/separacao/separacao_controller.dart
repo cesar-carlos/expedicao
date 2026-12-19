@@ -510,11 +510,19 @@ class SeparacaoController extends GetxController {
       itemCarrinhoPercurso: percursoEstagioConsulta.item,
     );
 
-    if (gravou == true) {
-      if (Get.isRegistered<SepararController>()) {
-        await Get.find<SepararController>().recarregarDocumento();
+    if (isClosed) return;
+    final recovery = Get.find<AppSocketConfig>().recovery;
+    try {
+      if (recovery.needsRefresh) {
+        await recovery.refresh();
+      } else if (gravou == true) {
+        await _relerAposAlteracao();
       }
-      if (!isClosed) await _fillGridSeparacaoItens();
+    } catch (erro) {
+      recovery.invalidate();
+      if (!isClosed) {
+        await MessageDialogView.showError(context: Get.context!, error: erro);
+      }
     }
     _retomarLeitor();
   }
@@ -691,21 +699,6 @@ class SeparacaoController extends GetxController {
           );
 
       if (isClosed || viewMode) return;
-      if (separacaoItemConsulta == null) {
-        AppAudioHelper().play('/error.wav');
-        await MessageDialogView.show(
-          canCloseWindow: false,
-          context: Get.context!,
-          message: 'Não foi possível adicionar o item',
-          detail: 'O servidor não devolveu o item separado. Tente novamente. Se o problema continuar, verifique a conexão.',
-        );
-
-        displayController.text = '';
-        _focarLeitor();
-        scanController.clear();
-        return;
-      }
-
       displayController.text = itemSepararConsulta.nomeProduto;
       _separacaoGridController.addGrid(separacaoItemConsulta);
 

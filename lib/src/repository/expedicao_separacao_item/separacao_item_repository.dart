@@ -18,16 +18,6 @@ class SeparacaoItemRepository {
     );
   }
 
-  Future<List<ExpedicaoSeparacaoItemModel>> insert(
-    ExpedicaoSeparacaoItemModel entity,
-  ) {
-    return _socket.mutateMapped(
-      eventSuffix: 'separacao.item.insert',
-      mutation: entity.toJson(),
-      fromJson: ExpedicaoSeparacaoItemModel.fromJson,
-    );
-  }
-
   Future<List<ExpedicaoSeparacaoItemModel>> delete(
     ExpedicaoSeparacaoItemModel entity,
   ) {

@@ -8,6 +8,8 @@ Fonte no servidor: `D:\Developer\Node\expedicao-server\docs\contratos`. Comunica
 
 Para entender o que muda na grade, consulte [F7 e F8 por setor](../separacao/f7-f8-por-setor.md). A recuperação dos lotes e do encerramento do carrinho exige o servidor com [V000029](./separar-conferir-tudo.md#resolução-de-uma-tentativa-na-v000029). O desktop prepara os comandos em [LoteSeparacao](../../lib/src/service/lote_separacao.dart) e confere a versão e os recibos em [EdicaoCarrinhoSeparacaoRepository](../../lib/src/repository/expedicao_separacao_item/edicao_carrinho_separacao_repository.dart).
 
+A [bipagem individual e a recuperação do F9](bipagem-separacao.md) exigem a V000051.
+
 ## Leia nesta ordem
 
 1. [Consulta Socket.IO](./consulta-socket.md) — envelope, canal `${socket.id} <evento>`, `Data` / `Error`

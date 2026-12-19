@@ -4,6 +4,7 @@ import 'supervisao_recuperacao_dialog.dart';
 import 'previa_recuperacao_dialog.dart';
 import 'revisao_recuperacao_dialog.dart';
 import '../../service/pendencia_recuperacao.dart';
+import '../../service/pendencia_leitura.dart';
 import '../../repository/expedicao_separar/finalizacao_separacao_repository.dart';
 import '../../model/expedicao_carrinho_percurso_estagio_model.dart';
 
@@ -312,6 +313,13 @@ class SepararController extends GetxController {
           confirmarLeitura: RevisaoRecuperacaoDialog.confirmarLeitura,
         )..agendar();
         socket.recovery.registerReview(this, recuperacao.revisarRemotas);
+        PendenciaLeitura(
+          socket,
+          _processoExecutavel.codEmpresa,
+          _processoExecutavel.codOrigem,
+          _processoExecutavel.codUsuario,
+          diretorio: diretorioPendencias,
+        ).agendar();
         PendenciaLoteSeparacao(
           socket,
           _processoExecutavel.codEmpresa,

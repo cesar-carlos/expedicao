@@ -215,6 +215,9 @@ class AppSocketConfig extends GetxController {
   };
 
   static const resolucoesSE = {
+    'separacao.item.bipar.resolver',
+    'separacao.falta.registro.resolver',
+    'separacao.falta.correcao.resolver',
     'separacao.carrinho.separarTudo.resolver',
     'separacao.carrinho.reconferirTudo.resolver',
     'separacao.carrinho.salvar.resolver',
@@ -383,8 +386,10 @@ class AppSocketConfig extends GetxController {
           : _connectionError;
     }
 
-    if (resolucao && session != sessaoInicial) {
-      throw AppError('Sessão alterada durante a resolução da pendência.');
+    if ((resolucao || isMutation) && session != sessaoInicial) {
+      throw AppError(
+        'Sessão alterada. Confira o documento antes de continuar.',
+      );
     }
     // Uma sessão saudável também pode perder um aviso do ERP. Consultar
     // cada documento uma vez, antes de criar a requisição de escrita.
@@ -694,6 +699,7 @@ class AppSocketConfig extends GetxController {
     final socket = _socket;
     if (socket == null) return;
 
+    final avisosFalta = <(String, String, String, String, int, int)>{};
     // O aviso do F9 identifica a linha, mas não traz os novos saldos.
     // Reutiliza a releitura coordenada do documento e dos carrinhos abertos.
     for (final canal in const [
@@ -705,23 +711,45 @@ class AppSocketConfig extends GetxController {
         if (!identical(socket, _socket) || socket.disconnected) return;
         final aviso = BasicEventModel.parse(evento);
         if (aviso.session.isEmpty || aviso.session == socket.id) return;
-        final ativa = aviso.mutation.any((linha) {
-          final empresa = linha['CodEmpresa'];
-          final documento = linha['CodSepararEstoque'];
-          return empresa is int &&
-              documento is int &&
-              _monitores.containsKey((
-                servidor.toLowerCase(),
-                empresa,
-                documento,
-              )) &&
-              (canal != 'separacao.item.delete.listen' ||
-                  linha['Situacao'] == 'QE');
-        });
-        if (!ativa) return;
+        final linha = aviso.mutation.singleOrNull;
+        if (linha == null || aviso.responseIn.trim().isEmpty) return;
+        final empresa = linha['CodEmpresa'];
+        final documento = linha['CodSepararEstoque'];
+        final item = linha['Item'];
+        final excluir = canal == 'separacao.item.delete.listen';
+        final id = excluir ? aviso.responseIn : linha['Operacao'];
+        if (empresa is! int ||
+            documento is! int ||
+            !_monitores.containsKey((
+              servidor.toLowerCase(),
+              empresa,
+              documento,
+            )) ||
+            item is! String ||
+            !RegExp(r'^\d{5}$').hasMatch(item) ||
+            item == '00000' ||
+            id is! String ||
+            (excluir
+                ? linha['Situacao'] != 'QE'
+                : !RegExp(
+                    r'^[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}$',
+                  ).hasMatch(id))) {
+          return;
+        }
+        final chave = (
+          servidor.toLowerCase(),
+          canal,
+          aviso.session,
+          id.toLowerCase(),
+          empresa,
+          documento,
+        );
+        if (!avisosFalta.add(chave)) return;
+        if (avisosFalta.length > 256) avisosFalta.remove(avisosFalta.first);
         recovery.invalidate();
         unawaited(
           recovery.refresh().catchError((Object erro) {
+            avisosFalta.remove(chave);
             AppSocketListenLog.error(canal, erro);
           }),
         );
@@ -734,6 +762,7 @@ class AppSocketConfig extends GetxController {
       }
     });
     socket.onConnect((_) {
+      avisosFalta.clear();
       _isConnected.value = true;
       if (_everConnected &&
           !trafficPaused.value &&
