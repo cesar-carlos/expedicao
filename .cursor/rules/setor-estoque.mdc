@@ -19,12 +19,12 @@ Setor válido é **maior que zero**. `null` e `0` são indefinido (`setorDefinid
 | Fluxo | `setorUsuario` | `setorItem` |
 | --- | --- | --- |
 | Separação | `ProcessoExecutavelModel.codSetorEstoque` | `item.codSetorEstoque` |
-| Conferência | `ProcessoExecutavelModel.codSetorConferencia` | `item.codSetorEstoque` |
+| Conferência | Responsável validado no servidor | O setor de estoque do produto não participa |
 
 - Setor do usuário vem do processo (`processo.executavel.select`), não do cadastro de usuário.
-- Vale no scan, no excluir e no **Registrar falta** (`FaltaEstoqueItemLookup`: `CodSetorEstoque` do usuário × do produto). Na conferência o item do carrinho não tem setor: buscar o produto na lista a conferir.
-- TESTE: as validações de setor de conferência (scan, excluir, ícone `ban`) estão comentadas. A separação continua filtrando. Só descomentar se for pedido explicitamente.
+- Na separação, validar o setor no scan, na exclusão e no F9.
+- Com vínculo, apenas o responsável trabalha. Sem vínculo, apenas operadores sem setor de conferência podem trabalhar em carrinhos distintos.
 - A grade mostra todos os itens. Não filtrar `separar.consulta` / `conferir.item.consulta` com o setor do usuário.
 - F7 e F8 da separação usam `LoteSeparacao`. Calcular os saldos do F7 só dos produtos permitidos, descontando SP/FN/QE de todo o documento. O F8 remove só as SP permitidas do estágio atual. Preservar QE, CA, outros setores e outros estágios.
-- Consultar `separacao.carrinho.edicao` antes da foto e enviar `VersaoEdicao` em ambos os comandos. Operador e setor vêm do processo, mesmo após a identificação administrativa. O servidor valida o conjunto completo. Nunca enviar lotes via CRUD. Conferência mantém o comportamento anterior.
+- Consultar `separacao.carrinho.edicao` antes da foto e enviar `VersaoEdicao` em ambos os comandos. Operador e setor vêm do processo, mesmo após a identificação administrativa. O servidor valida o conjunto completo. Nunca enviar lotes via CRUD. Na conferência, seguir `docs/contratos/leituras-conferencia.md`.
 - Não filtrar com `LIKE` em `CodSetoresEstoque`.

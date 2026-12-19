@@ -69,8 +69,8 @@ class ConferenciaCarrinhoGridCells {
     );
   }
 
-  static Container defaultMoneyCell(double value) {
-    final display = value.toStringAsFixed(3).replaceAll('.', ',');
+  static Container defaultMoneyCell(String value) {
+    final display = value.replaceAll('.', ',');
 
     return Container(
       padding: const EdgeInsets.all(10),

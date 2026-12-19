@@ -76,16 +76,13 @@ Não escutar `separar.item.update.listen`. O picking usa `separar.item.consulta.
 | --- | --- | --- | --- | --- |
 | `conferencia.finalizar.listen` | `ConferirController` | update | `true` | [F12](./finalizacao-conferencia.md) relê documento, percurso, grades e modais após commit. A origem trata avisos tardios após timeout. |
 | `conferir.update.listen` | `ConferirController`, `ConferirCarrinhosController`, `ConferenciaController` | update | `true` | `aplicarSituacao`. A faixa é `ConferirCarrinhosController`. |
-| `conferir.item.update.listen` | `ConferenciaController` | update | `false` | Quantidade a conferir. O bip / conferir tudo já somou. |
 | `conferencia.carrinho.agrupar.listen` e `conferencia.carrinho.desagrupar.listen` | `ConferirController` | update | `false` | Recarrega a conferência, as grades e o destino do modal aberto. A própria sessão usa o recibo. |
 | `conferencia.carrinho.cancelar.listen` | `ConferirController` | update | `false` | [Cancelamento CO](./cancelamento-conferencia.md) relê documento, grades e modais. |
 | `conferencia.carrinho.salvar.listen` | `ConferirController` | update | `false` | [F10](./salvamento-conferencia.md) relê o documento, as grades e os modais abertos. |
 | `conferencia.carrinho.abrir.listen` | `ConferirController` | insert | `false` | Relê documento, percurso e ambas as listas da conferência. A sessão local relê após o recibo. |
 | `carrinho.percurso.estagio.update.listen` | `ConferidoCarrinhosController`, `ConferirCarrinhosController`, `ConferenciaController` | update | `true` | Situação do carrinho. Sem `addGrid` se a linha já existe; própria sessão não insere linha nova. |
 | `carrinho.percurso.estagio.delete.listen` | `ConferidoCarrinhosController` | delete | `false` | `removeGrid` |
-| `conferencia.item.insert.listen` | `ConferenciaController` | insert | `false` | `addGrid`. O bip / conferir tudo já fez. Ignora `SessionId` da linha. |
-| `conferencia.item.update.listen` | `ConferenciaController` | update | `false` | `updateGrid` (não `addGrid`) |
-| `conferencia.item.delete.listen` | `ConferenciaController` | delete | `false` | `removeGrid` |
+| `conferencia.item.registrar.listen` | `ConferirController` | update | `false` | Relê documento, carrinhos e grades abertas conforme [leituras CO](./leituras-conferencia.md). |
 
 ### Bound no repositório, **sem** listener de tela
 
@@ -176,7 +173,7 @@ Reassociar listeners não recupera, por si só, alterações ocorridas enquanto 
 
 Canal de emergência: [proteções do servidor](./protecoes-servidor.md). `allEvent: true`. Sem prefixar `socket.id`.
 
-Cruzado no servidor: insert/update de estágio também emite `separar.update.listen`. `conferir.update.listen` sai de `conferir.update` e de `PUT /expedicao/conferir/notify`. Envelope: [consulta Socket.IO](./consulta-socket.md). Catálogo: [consultas](./consultas.md). Overlay: [modais](./modais.md). `Item`: [chave de Item](./item-chave.md). Setor: [setor de estoque](./setor-estoque.md).
+Cruzado no servidor: insert/update de estágio também emite `separar.update.listen`. `conferir.update.listen` sai de `conferencia.observacao` e de `PUT /expedicao/conferir/notify`. Envelope: [consulta Socket.IO](./consulta-socket.md). Catálogo: [consultas](./consultas.md). Overlay: [modais](./modais.md). `Item`: [chave de Item](./item-chave.md). Setor: [setor de estoque](./setor-estoque.md).
 
 ## Log no console
 
@@ -193,7 +190,7 @@ Filtro: `SOCKET-LISTEN`. Canais: situação, estágio, `separacao.item`, `confer
 ## Teste manual
 
 1. Adicionar carrinho: **uma** linha. Insert próprio: `IGNORADO`.
-2. Bipar um item: **uma** linha e quantidade somada **uma** vez. Insert e `*.item.consulta.update` / `conferir.item.update` próprios: `IGNORADO`.
+2. Bipar um item e confirmar uma única leitura. Em CO a origem relê pelo recibo e as demais estações pelo aviso.
 3. Outro coletor no mesmo documento: carrinho e item aparecem lá.
 4. Salvar o último carrinho: a faixa muda sem fechar. `APLICADO origem=SepararController` (ou `ConferirCarrinhosController`).
 5. Separar tudo / conferir tudo: grade e totais mudam **sem** fechar. Listen próprio continua `IGNORADO`.

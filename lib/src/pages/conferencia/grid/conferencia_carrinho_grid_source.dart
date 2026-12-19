@@ -161,9 +161,9 @@ class ConferenciaCarrinhoGridSource extends DataGridSource {
                 columnName: 'horaConferencia',
                 value: i.horaConferencia,
               ),
-              DataGridCell<double>(
+              DataGridCell<String>(
                 columnName: 'quantidade',
-                value: i.quantidade,
+                value: i.quantidadeExata,
               ),
               DataGridCell<Widget>(
                 columnName: 'actions',
@@ -206,7 +206,7 @@ class ConferenciaCarrinhoGridSource extends DataGridSource {
   }
 
   Widget _cell(DataGridCell<dynamic> cell) {
-    if (cell.value is double) {
+    if (cell.columnName.startsWith('quantidade')) {
       return ConferenciaCarrinhoGridCells.defaultMoneyCell(cell.value);
     }
 

@@ -268,6 +268,48 @@ void main() {
       );
   Iterable<Map<String, dynamic>> escritas() =>
       socket.sent.where((m) => m.containsKey('Mutation'));
+  for (final exclusao in [false, true]) {
+    test(
+      'snapshot textual com 1501 leituras no limite 14+4, cancelar=$exclusao',
+      () async {
+        final fotoGrande = List.generate(
+          1501,
+          (i) => ExpedicaoConferenciaItemModel.fromJson({
+            ...leitura.toJson(),
+            'Quantidade': '99999999999999.9999',
+            'Item': (i + 1).toString().padLeft(5, '0'),
+          }),
+        );
+        socket.respond = (body) {
+          final cmd = Map.of(body['Mutation'].single as Map);
+          final lista = cmd.remove('Itens') as List;
+          expect(lista.length, 1501);
+          expect(lista.last['Quantidade'], '99999999999999.9999');
+          socket.reply(body, {
+            'Session': 'operador',
+            'Mutation': [
+              {
+                ...cmd,
+                'Situacao': exclusao ? 'CANCELADA' : 'CONFERIDO',
+                if (exclusao)
+                  'ItensCancelados': 1501
+                else
+                  'ItensFinalizados': 1501,
+              },
+            ],
+          });
+        };
+        await SalvamentoConferenciaRepository(config).executar(
+          co: co,
+          usuario: 7,
+          sessao: 'operador',
+          cancelar: exclusao,
+          itens: fotoGrande,
+        );
+        expect(escritas(), hasLength(1));
+      },
+    );
+  }
   test(
     'F10 grava uma vez e relê o CO e todas as leituras FN antes de atualizar',
     () async {
@@ -301,7 +343,7 @@ void main() {
               'CodUnidadeMedida': 'UN',
               'CodConferente': 6,
               'SessionId': 'leitor-original',
-              'Quantidade': i.quantidade,
+              'Quantidade': i.quantidadeExata,
             },
         ],
       });

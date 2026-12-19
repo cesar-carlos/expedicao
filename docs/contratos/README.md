@@ -20,7 +20,7 @@ A [bipagem individual e a recuperação do F9](bipagem-separacao.md) exigem a V0
 6. [Listen da situação](./listen-situacao.md) — inventário de todos os `*.listen`; insert/quantidade `allEvent: false`; faixa `allEvent: true`
 7. [Proteções do servidor](./protecoes-servidor.md) — já no ar; emergência **já neste desktop**; ainda não. Fonte: `docs/socket/protecoes-cliente.md`. Regras 26–27. Falta de estoque (28–39) **não** é proteção de lista: [feature](../feature/falta-estoque/README.md)
 8. [Chave de Item](./item-chave.md) — `itemSequenceKey` / `sameGridItem`; excluir e separar/conferir tudo
-9. [Setor de estoque](./setor-estoque.md) — bind `CodSetorEstoque` usuário × produto (conferência: `CodSetorConferencia`); só se os dois forem `> 0`; `null`/`0` libera. Vale no scan, na exclusão, no registro de falta e nos lotes F7/F8 da separação
+9. [Setor de estoque](./setor-estoque.md) — bind `CodSetorEstoque` usuário × produto; só se os dois forem `> 0`; `null`/`0` libera. Vale no scan, na exclusão, no registro de falta e nos lotes F7/F8 da separação
 10. [Recuperar carrinho e itens](./recuperar-carrinho.md) — F11 da V000032 na tela inicial e em edição, reserva por sessão, contagem física na retomada e autorização de supervisão
 11. [Agrupar carrinho](./agrupar-carrinho.md) — F6 destino / F7 assistente; só conferência; não move item
 12. [Modais](./modais.md) — `Navigator.pop` / `DialogCloseGuard`; `Get.back()` não fecha loading. Bloqueio de falta por ocorrência da linha: fonte `docs/socket/falta-estoque-cliente.md#bloqueio-por-ocorrência-da-linha-contrato-do-coletor` no servidor.
@@ -55,7 +55,7 @@ A [bipagem individual e a recuperação do F9](bipagem-separacao.md) exigem a V0
 | Situação + `allEvent` | `lib/src/app/app_socket_listen_log.dart`, `aplicarSituacao` em `SepararController` / `ConferirController` |
 | `Item` `00001` vs `1` | `lib/src/app/app_helper.dart` (`itemSequenceKey`, `sameGridItem`) |
 | Conversão `Codigo` | `AppHelper.conversaoCodigo` / `sameBarCode`; `_itemUnids` no grid; atalho `X*codigo` em `AppScanQuantidade` |
-| Setor estoque / conferência | `AppHelper.setorPermitido`; usuário `codSetorEstoque` ou `codSetorConferencia` × item `codSetorEstoque`; falta: `FaltaEstoqueItemLookup` |
+| Setor estoque / conferência | `AppHelper.setorPermitido`; separação por setor de estoque e conferência por responsabilidade no servidor; falta: `FaltaEstoqueItemLookup` |
 | Recuperar carrinho / itens | [PercursoSeparacao.prepararRecuperacao](../../lib/src/service/percurso_separacao.dart) valida a origem e relê o destino. [PreviaRecuperacao e TentativaRecuperacao](../../lib/src/repository/expedicao_carrinho_percurso/recuperacao_carrinho_repository.dart) consultam as versões, enviam o comando e conferem o recibo. |
 | Agrupar carrinho | `CarrinhoPercursoEstagioAgruparService`; F6 destino, F7 assistente |
 | Fechar modal | `lib/src/app/app_dialog_close.dart` — não usar `Get.back()` no loading |
@@ -74,6 +74,8 @@ A [bipagem individual e a recuperação do F9](bipagem-separacao.md) exigem a V0
 A conexão **não** exige token (regra 26). HTTP e Socket.IO aceitam qualquer origem. Não preencher `handshakeAuth` até o servidor migrar. Emergência: [proteções](./protecoes-servidor.md).
 
 ## Conferência
+
+[Bipagem, lixeira, F7, F8 e F5 da conferência](./leituras-conferencia.md)
 
 [Finalização do documento pelo F12 e consulta do recibo](./finalizacao-conferencia.md)
 

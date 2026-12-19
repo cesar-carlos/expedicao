@@ -1,6 +1,18 @@
 /// Quantidade do contrato `separacao.falta.*`: string decimal 14+4.
 /// Sem vírgula, expoente ou sinal. Nunca JSON number.
 abstract final class FaltaEstoqueQuantidade {
+  /// Mantém o decimal textual recebido, inclusive no limite de decimal(18,4).
+  static int escalaConferencia(String? original, double valor) {
+    final texto = original ?? valor.toString();
+    final escala = paraEscala4Int(texto);
+    if (!_contrato.hasMatch(texto) ||
+        escala == null ||
+        double.tryParse(texto) != valor) {
+      throw const FormatException('Quantidade de conferência inválida.');
+    }
+    return escala;
+  }
+
   static final _contrato = RegExp(r'^(0|[1-9]\d{0,13})(\.\d{1,4})?$');
   static final _digitoPositivo = RegExp(r'[1-9]');
 

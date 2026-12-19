@@ -68,7 +68,7 @@ class ConferirGridCell {
     );
   }
 
-  static Container defaultMoneyCell(double value) {
+  static Container defaultMoneyCell(String value) {
     return Container(
       padding: const EdgeInsets.all(10),
       alignment: Alignment.centerRight,

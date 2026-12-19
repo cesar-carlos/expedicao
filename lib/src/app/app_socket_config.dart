@@ -213,6 +213,23 @@ class AppSocketConfig extends GetxController {
     'separacao.carrinho.recuperar.progresso',
   };
 
+  // O pacote 42 contém o envelope JSON como string. Inclui o escape das aspas.
+  static void validarPacoteCO(
+    String canal,
+    String sessao,
+    Map<String, dynamic> payload,
+  ) {
+    final texto = jsonEncode({
+      ...payload,
+      'Session': sessao,
+      'ResponseIn': '0' * 36,
+    });
+    if (2 + utf8.encode(jsonEncode(['$sessao $canal', texto])).length >
+        8 * 1024 * 1024) {
+      throw AppError('A operação excede 8 MiB. Nenhum item foi enviado.');
+    }
+  }
+
   static const resolucoesSE = {
     'separacao.item.bipar.resolver',
     'separacao.falta.registro.resolver',
@@ -359,7 +376,9 @@ class AppSocketConfig extends GetxController {
       );
     }
     final resolucao =
-        recovery.isRefreshing && resolucoesSE.contains(eventSuffix);
+        recovery.isRefreshing &&
+        (resolucoesSE.contains(eventSuffix) ||
+            eventSuffix == 'conferencia.item.registrar.resolver');
     final servidorInicial = servidor.toLowerCase();
     final sessaoInicial = sessionId;
     final isMutation = requestPayload.containsKey('Mutation') && !resolucao;

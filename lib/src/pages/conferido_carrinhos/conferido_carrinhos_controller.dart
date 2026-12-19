@@ -8,6 +8,8 @@ import 'package:app_expedicao/src/service/conferir_consultas_services.dart';
 import 'package:app_expedicao/src/model/repository_event_listener_model.dart';
 
 import '../../app/app_helper.dart';
+import '../../service/leitura_conferencia.dart';
+import '../../app/app_error.dart';
 import '../../service/usuario_service.dart';
 import '../../app/app_socket_config.dart';
 import '../../model/expedicao_conferencia_item_model.dart';
@@ -267,7 +269,12 @@ class ConferidoCarrinhosController extends GetxController {
     final socket = Get.find<AppSocketConfig>();
     await socket.recovery.beforeMutation();
     final sessao = socket.sessionId ?? '';
-    if (_usuarioLogado.codUsuario != _processoExecutavel.codUsuario ||
+    bool documentoAberto() => const {
+      ExpedicaoSituacaoModel.emConverencia,
+      ExpedicaoSituacaoModel.emAndamento,
+    }.contains(Get.find<ConferirController>().expedicaoSituacaoModel);
+    if (!documentoAberto() ||
+        _usuarioLogado.codUsuario != _processoExecutavel.codUsuario ||
         item.situacao != ExpedicaoSituacaoModel.conferindo ||
         item.origem != 'CO' ||
         item.codEmpresa != _processoExecutavel.codEmpresa ||
@@ -399,6 +406,12 @@ class ConferidoCarrinhosController extends GetxController {
       );
       return false;
     }
+    if (!cancelar) {
+      LeituraConferencia.validarGrade(
+        itensConferirCarrinho!,
+        itensConferenciaCarrinho,
+      );
+    }
     final servico = CarrinhoPercursoEstagioFinalizarService(
       co: carrinhoPercursoEstagio,
       cancelar: cancelar,
@@ -426,6 +439,9 @@ class ConferidoCarrinhosController extends GetxController {
       return await LoadingProcessDialogGenericWidget.show<bool>(
         context: Get.context!,
         process: () async {
+          if (!documentoAberto()) {
+            throw AppError('A conferência não está mais em andamento.');
+          }
           await servico.execute(
             atualizarTelas: Get.find<ConferirController>().atualizarSalvamento,
           );

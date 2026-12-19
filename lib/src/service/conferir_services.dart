@@ -124,13 +124,10 @@ class ConferirServices {
     );
   }
 
-  static Future<void> atualizar(ExpedicaoConferirModel conferir) async {
-    try {
-      await ConferirRepository().update(conferir);
-    } catch (e) {
-      throw AppError.fromUnknown(e);
-    }
-  }
+  static Future<void> atualizar(ExpedicaoConferirModel conferir, int usuario) =>
+      runSocketMutation(
+        () => ConferirRepository().observacao(conferir, usuario),
+      );
 
   Future<ExpedicaoCarrinhoPercursoModel?> percursoUnico({int? esperado}) async {
     final repo = CarrinhoPercursoRepository();

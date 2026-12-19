@@ -156,13 +156,13 @@ class ConferirSource extends DataGridSource {
                   columnName: 'enderecoDescricao',
                   value: i.enderecoDescricao,
                 ),
-                DataGridCell<double>(
+                DataGridCell<String>(
                   columnName: 'quantidade',
-                  value: i.quantidade,
+                  value: i.quantidadeExata,
                 ),
-                DataGridCell<double>(
+                DataGridCell<String>(
                   columnName: 'quantidadeConferida',
-                  value: i.quantidadeConferida,
+                  value: i.quantidadeConferidaExata,
                 ),
               ],
             );
@@ -196,7 +196,7 @@ class ConferirSource extends DataGridSource {
   }
 
   Widget _cell(DataGridCell<dynamic> cell) {
-    if (cell.value is double) {
+    if (cell.columnName.startsWith('quantidade')) {
       return ConferirGridCell.defaultMoneyCell(cell.value);
     }
 

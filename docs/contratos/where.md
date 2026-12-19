@@ -79,7 +79,7 @@ Extensão `QueryBuilderExtension.search` gera `LIKE '%termo%'`. Não usar isso e
 4. `conferir.item.select` **não** devolve `CodCarrinho`. Para a janela do carrinho usar `conferir.item.consulta`.
 5. Não filtrar estágio `CO` (`Item = '00010'`) e concluir que não há item a conferir. O vínculo do snapshot aponta para o estágio `SE`.
 6. `Item` / `ItemCarrinhoPercurso` na tabela são `'00001'`. `equals('Item', '1')` não acha a linha. Usar `AppHelper.itemSequenceKey`. [Chave de Item](./item-chave.md).
-7. Não mandar o setor do usuário em `conferir.item.consulta`. A view traz `CodSetorEstoque` do produto; a conferência compara com `CodSetorConferencia` do processo.
+7. Não mandar o setor do usuário em `conferir.item.consulta`. A view traz `CodSetorEstoque` do produto; o servidor autoriza a conferência pelo vínculo do documento.
 8. Unidade de medida do item **não** filtra `CodCarrinho`. A coluna do bip é `ConversaoUnidadeMedida.Codigo` (JSON `CodigoBarras`). [Conversão](./conversao-unidade.md).
 
 ## HTTP

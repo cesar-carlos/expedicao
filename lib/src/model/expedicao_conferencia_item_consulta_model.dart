@@ -1,3 +1,5 @@
+import 'falta_estoque_quantidade.dart';
+
 import 'package:app_expedicao/src/app/app_helper.dart';
 
 class ExpedicaConferenciaItemConsultaModel {
@@ -32,6 +34,11 @@ class ExpedicaConferenciaItemConsultaModel {
   final DateTime dataConferencia;
   final String horaConferencia;
   final double quantidade;
+  final String? quantidadeOriginal;
+  int get quantidadeEscala =>
+      FaltaEstoqueQuantidade.escalaConferencia(quantidadeOriginal, quantidade);
+  String get quantidadeExata =>
+      FaltaEstoqueQuantidade.deEscala4Int(quantidadeEscala);
 
   ExpedicaConferenciaItemConsultaModel({
     required this.codEmpresa,
@@ -65,6 +72,7 @@ class ExpedicaConferenciaItemConsultaModel {
     required this.dataConferencia,
     required this.horaConferencia,
     required this.quantidade,
+    this.quantidadeOriginal,
   });
 
   ExpedicaConferenciaItemConsultaModel copyWith({
@@ -132,6 +140,7 @@ class ExpedicaConferenciaItemConsultaModel {
       dataConferencia: dataConferencia ?? this.dataConferencia,
       horaConferencia: horaConferencia ?? this.horaConferencia,
       quantidade: quantidade ?? this.quantidade,
+      quantidadeOriginal: quantidade == null ? quantidadeOriginal : null,
     );
   }
 
@@ -170,6 +179,7 @@ class ExpedicaConferenciaItemConsultaModel {
         nomeConferente: json['NomeConferente'],
         dataConferencia: AppHelper.tryStringToDate(json['DataConferencia']),
         horaConferencia: json['HoraConferencia'] ?? '00:00:00',
+        quantidadeOriginal: json['Quantidade']?.toString(),
         quantidade: AppHelper.stringToDouble(json['Quantidade']),
       );
     } catch (_) {
@@ -209,7 +219,7 @@ class ExpedicaConferenciaItemConsultaModel {
       'NomeConferente': nomeConferente,
       'DataConferencia': dataConferencia,
       'HoraConferencia': horaConferencia,
-      'Quantidade': quantidade.toStringAsFixed(4),
+      'Quantidade': quantidadeExata,
     };
   }
 

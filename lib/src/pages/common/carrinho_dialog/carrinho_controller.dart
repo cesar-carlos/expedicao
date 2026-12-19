@@ -222,17 +222,15 @@ class CarrinhoController extends GetxController {
       return 'Carrinho não listado para esta conferência.';
     }
 
-    final situacaoInfalidas = [
-      ExpedicaoCarrinhoSituacaoModel.liberado,
-      ExpedicaoCarrinhoSituacaoModel.conferido,
-      ExpedicaoCarrinhoSituacaoModel.conferindo,
-      ExpedicaoCarrinhoSituacaoModel.agrupado,
-    ];
-
-    if (situacaoInfalidas.contains(
-      carrinhoConsulta.situacaoCarrinhoConferencia,
-    )) {
-      return 'Carrinho com situação inválida. Situacao carrinho: ${carrinhoConsulta.situacaoCarrinhoConferencia}';
+    final estado = carrinhoConsulta.situacaoCarrinhoConferencia;
+    final retomada =
+        estado == ExpedicaoCarrinhoSituacaoModel.conferindo &&
+        const {
+          'EM PAUSA',
+          'EM CONFERENCIA',
+        }.contains(carrinhoConsulta.situacao);
+    if (estado != 'AGUARDANDO' && !retomada) {
+      return 'Carrinho indisponível para conferência. Situação atual: $estado.';
     }
 
     return null;

@@ -13,14 +13,14 @@ Contrato: `docs/contratos/listen-situacao.md`. Emergência: `docs/contratos/prot
 O servidor emite `*.listen` para **todos** os sockets, inclusive quem gravou. Default `allEvent: false` ignora a própria sessão.
 
 - **Insert/delete** de carrinho ou item: `allEvent: false`. A mutação já fez `addGrid` / `removeGrid`. `true` duplica a linha.
-- **Update de quantidade** (`separar.item.consulta.update.listen`, `conferir.item.update.listen`): `allEvent: false`. O bip e Conferir tudo já atualizaram a grade.
+- **Update de quantidade** (`separar.item.consulta.update.listen` e `conferencia.item.registrar.listen`) usa `allEvent: false`. Na conferência o aviso solicita releitura das grades.
 - **Update de situação** (`separar.update.listen`, `conferir.update.listen`, `carrinho.percurso.estagio.update.listen`): `allEvent: true`. Sem isso a faixa não muda ao salvar o último carrinho.
 - **F12 do documento SE e fechamento automático ao salvar ou cancelar** (`separacao.finalizar.listen`) usa `allEvent: true`. Filtrar empresa e documento, atualizar grades por releitura e ignorar avisos antigos que reabram a faixa. [Recibo e recuperação](../../docs/contratos/finalizacao-separacao.md).
 - **Emergência** (`servidor.emergencia.listen`): `allEvent: true`, bind na conexão (`ServidorEmergenciaService`), sem prefixar `socket.id`. Canal sem `Session`. Contrato: `docs/contratos/protecoes-servidor.md`.
 
 Não “consertar” duplicata só com `alreadyInGrid` no listen de insert e deixar `allEvent: true`: o listen pode chegar antes do `addCart` local.
 
-F7 e F8 usam `separacao.carrinho.separarTudo.listen` e `separacao.carrinho.reconferirTudo.listen` com `allEvent: false`. Os recibos trazem `ItensAdicionados` ou `ItensRemovidos`, sem situação. Reler documento e carrinho na mesma empresa e separação mesmo quando a mudança ocorrer em outro setor ou carrinho. A origem relê após a resposta. Conferir tudo mantém `sameGridItem`.
+F7 e F8 usam `separacao.carrinho.separarTudo.listen` e `separacao.carrinho.reconferirTudo.listen` com `allEvent: false`. Os recibos trazem `ItensAdicionados` ou `ItensRemovidos`, sem situação. Reler documento e carrinho na mesma empresa e separação mesmo quando a mudança ocorrer em outro setor ou carrinho. A origem relê após a resposta.
 
 Para F9, o ciclo de vida de `AppSocketConfig` escuta `separacao.falta.registro.listen`, `separacao.falta.correcao.listen` e a remoção de QE em `separacao.item.delete.listen`. Ignorar sessão própria e outros documentos. Deduplicar por servidor, canal, empresa, documento e UUID mesmo após troca de sessão (sessão emissora e ResponseIn na exclusão). Reler documento e carrinho pela recuperação coordenada. Nunca aplicar um delta nem repetir a mutação.
 
@@ -43,6 +43,7 @@ Na bipagem individual SE usar `separacao.item.bipar`. Validar códigos e unidade
 
 Não usar `Get.back()` para fechar loading com `PopScope(canPop: false)`. `Navigator.of(dialogContext).pop()` ou `DialogCloseGuard.popPage`.
 
+- Bipagem, lixeira, F7 e F8 da conferência usam `conferencia.item.registrar`. Persistir antes do envio, resolver pendência apenas pelo `.resolver` e reler pelo recibo ou aviso remoto. Preservar CA e comparar produto e unidade por estágio. F5 usa `conferencia.observacao`.
 - F10 da conferência usa somente `conferencia.carrinho.salvar`. O `.listen` pós-commit atualiza outras sessões do documento com `allEvent: false`. Validar recibo e reler o estágio e as leituras exatas na origem. Sem reenvio ou CRUD complementar. Ver `docs/contratos/salvamento-conferencia.md`.
 - Delete na conferência usa somente `conferencia.carrinho.cancelar`. O `.listen` segue o F10. Exigir permissão de exclusão para carrinho alheio. Reconciliar CP, estágio, cadastro SEPARADO, leituras CA e totais. Ver `docs/contratos/cancelamento-conferencia.md`.
 - F12 principal CO usa `conferencia.finalizar` e `.listen` com `allEvent: true` para avisos tardios da própria sessão. Na resposta normal a origem relê pelo recibo. Relê documento e percurso SE na abertura e após queda. Conferir recibo por `conferencia.finalizar.recibo` na recuperação. Sem repetir comando nem fechar via CRUD. Ver `docs/contratos/finalizacao-conferencia.md`.

@@ -10,7 +10,7 @@ A confirmação identifica o carrinho, o percurso e o estágio. Mostra quantas l
 
 ## Transação e recibo
 
-O canal `conferencia.carrinho.cancelar` recebe um objeto na lista `Mutation`, no mesmo formato do [F10](./salvamento-conferencia.md). Inclui `CodEmpresa`, `CodConferir`, `CodCarrinhoPercurso`, `CodCarrinho`, `ItemCarrinhoPercurso`, `CodUsuario`, `Operacao` (UUID v4 por confirmação) e `Itens` (0 a 1500 leituras CO, sem dividir). A sessão atual identifica o envio. Cada leitura preserva seu próprio autor e sessão.
+O canal `conferencia.carrinho.cancelar` recebe um objeto na lista `Mutation`, no mesmo formato do [F10](./salvamento-conferencia.md). Inclui `CodEmpresa`, `CodConferir`, `CodCarrinhoPercurso`, `CodCarrinho`, `ItemCarrinhoPercurso`, `CodUsuario`, `Operacao` (UUID v4 por confirmação) e `Itens` (0 a 99.999 leituras CO em até 8 MiB, sem dividir). A sessão atual identifica o envio. Cada leitura preserva seu próprio autor e sessão.
 
 A transação grava auditoria CP com motivo 1, estágio `CANCELADA`, cadastro `SEPARADO`, leituras `CA` e quantidade conferida zero na demanda desse carrinho. O recibo devolve a mesma identidade, inclusive o UUID, substitui `Itens` por `ItensCancelados` e inclui `Situacao` igual a `CANCELADA`. Somente a primeira gravação emite `conferencia.carrinho.cancelar.listen`. As outras sessões do documento releem as grades e os modais abertos. Um carrinho cancelado fica em modo de consulta.
 

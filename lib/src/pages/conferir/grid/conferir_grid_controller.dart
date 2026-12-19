@@ -5,15 +5,9 @@ import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 import 'package:app_expedicao/src/app/app_color.dart';
 import 'package:app_expedicao/src/app/app_data_grid.dart';
 import 'package:app_expedicao/src/app/app_helper.dart';
-import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
-// TESTE: import só usado na validação de setor de conferência (desligada).
-// Só descomentar se for pedido explicitamente.
-// import 'package:app_expedicao/src/model/processo_executavel_model.dart';
 import 'package:app_expedicao/src/model/expedicao_conferir_item_consulta_model.dart';
 import 'package:app_expedicao/src/pages/conferir/grid/conferir_grid_source.dart';
 import 'package:app_expedicao/src/model/expedicao_conferir_item_unidade_medida_consulta_model.dart';
-import 'package:app_expedicao/src/repository/expedicao_separacao_item/separacao_item_repository.dart';
-import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 import 'package:bootstrap_icons/bootstrap_icons.dart';
 
 class ConferirGridController extends GetxController {
@@ -29,9 +23,6 @@ class ConferirGridController extends GetxController {
   final List<ExpedicaoConferirItemConsultaModel> _itensSort = [];
   final List<ConferirSource> _sources = [];
   final List<ExpedicaoConferirItemUnidadeMedidaConsultaModel> _itemUnids = [];
-  // TESTE: validação de setor de conferência desligada temporariamente.
-  // Só descomentar se for pedido explicitamente.
-  // final _processoExecutavel = Get.find<ProcessoExecutavelModel>();
   final dataGridController = DataGridController();
   final dataGridControllerConferencia = DataGridController();
 
@@ -101,8 +92,8 @@ class ConferirGridController extends GetxController {
     _itensSort[sortIndex] = item;
     _syncRow(sortIndex);
 
-    final wasComplete = previous.quantidade == previous.quantidadeConferida;
-    final nowComplete = item.quantidade == item.quantidadeConferida;
+    final wasComplete = previous.isComplited();
+    final nowComplete = item.isComplited();
     if (wasComplete != nowComplete) {
       _bumpListListen();
     }
@@ -338,29 +329,9 @@ class ConferirGridController extends GetxController {
     _changeListListen.value = DateTime.now().toString();
   }
 
-  double totalQuantity() {
-    return _itens.fold<double>(0.00, (acm, el) => acm + el.quantidade);
-  }
-
-  double totalQuantitySeparetion() {
-    return _itens.fold<double>(0.00, (acm, el) => acm + el.quantidadeConferida);
-  }
-
-  double totalQtdProduct(int codProduto) {
-    return _itens
-        .where((el) => el.codProduto == codProduto)
-        .fold<double>(0.00, (acm, el) => acm + el.quantidade);
-  }
-
-  double totalQtdProductChecked(int codProduto) {
-    return _itens
-        .where((el) => el.codProduto == codProduto)
-        .fold<double>(0.00, (acm, el) => acm + el.quantidadeConferida);
-  }
-
   bool isComplite() {
     if (_itens.isEmpty) return false;
-    return _itens.every((el) => el.quantidade == el.quantidadeConferida);
+    return _itens.every((el) => el.isComplited());
   }
 
   bool isCompliteCart(int codCarrinho) {
@@ -368,7 +339,7 @@ class ConferirGridController extends GetxController {
         .where((el) => el.codCarrinho == codCarrinho)
         .toList();
     if (itensCarrinho.isEmpty) return false;
-    return itensCarrinho.every((el) => el.quantidade == el.quantidadeConferida);
+    return itensCarrinho.every((el) => el.isComplited());
   }
 
   ExpedicaoConferirItemConsultaModel? findItem(String item) {
@@ -398,13 +369,34 @@ class ConferirGridController extends GetxController {
   ExpedicaoConferirItemUnidadeMedidaConsultaModel? findUnidadeByCodigo(
     String codigo,
   ) {
-    ExpedicaoConferirItemUnidadeMedidaConsultaModel? padrao;
-    for (final el in _itemUnids) {
-      if (!AppHelper.sameBarCode(el.codigoBarras, codigo)) continue;
-      if (el.unidadeMedidaPadrao != 'S') return el;
-      padrao ??= el;
+    final opcoes = _itemUnids
+        .where(
+          (u) =>
+              AppHelper.sameBarCode(u.codigoBarras, codigo) &&
+              _itens.any(
+                (i) =>
+                    i.codProduto == u.codProduto &&
+                    AppHelper.sameGridItem(i.item, u.item),
+              ),
+        )
+        .toList();
+    final conversoes = opcoes.where((u) => u.unidadeMedidaPadrao != 'S');
+    final candidatas = conversoes.isNotEmpty ? conversoes : opcoes;
+    if (candidatas
+            .map(
+              (u) => (
+                u.codProduto,
+                u.codUnidadeMedida,
+                u.tipoFatorConversao,
+                u.fatorOriginal ?? u.fatorConversao.toString(),
+              ),
+            )
+            .toSet()
+            .length !=
+        1) {
+      return null;
     }
-    return padrao;
+    return candidatas.first;
   }
 
   int findIndexCodProduto(int codProduto) {
@@ -418,10 +410,21 @@ class ConferirGridController extends GetxController {
   /// Same lookup order as [SepararGridController.linhaParaScan]: conversion
   /// `Codigo`, then barcode on the line, then product code.
   ///
-  /// Quantity and sector stay on the caller. Conferência checks remaining qty
-  /// against the product total after conversion.
+  /// Do not choose an arbitrary unit when a product has multiple lines.
   ExpedicaoConferirItemConsultaModel? linhaParaScan(String codigo) {
     final unidade = findUnidadeByCodigo(codigo);
+    if (unidade == null &&
+        _itemUnids.any(
+          (u) =>
+              AppHelper.sameBarCode(u.codigoBarras, codigo) &&
+              _itens.any(
+                (i) =>
+                    i.codProduto == u.codProduto &&
+                    AppHelper.sameGridItem(i.item, u.item),
+              ),
+        )) {
+      return null;
+    }
     final porBarras = _itens.where(
       (linha) =>
           AppHelper.sameBarCode(linha.codigoBarras, codigo) ||
@@ -430,9 +433,15 @@ class ConferirGridController extends GetxController {
     final candidatas = unidade != null
         ? _itens.where((linha) => linha.codProduto == unidade.codProduto)
         : porBarras.isNotEmpty
-            ? porBarras
-            : _itens.where((linha) => linha.codProduto == int.tryParse(codigo));
-    return candidatas.firstOrNull;
+        ? porBarras
+        : _itens.where((linha) => linha.codProduto == int.tryParse(codigo));
+    if (unidade != null) {
+      final mesma = candidatas.where(
+        (i) => i.codUnidadeMedida == unidade.codUnidadeMedida,
+      );
+      if (mesma.isNotEmpty) return mesma.singleOrNull;
+    }
+    return candidatas.singleOrNull;
   }
 
   ExpedicaoConferirItemConsultaModel? findBarCode(String barCode) {
@@ -452,43 +461,11 @@ class ConferirGridController extends GetxController {
     return el;
   }
 
-  Future<void> recalc() async {
-    final repository = SeparacaoItemRepository();
-    List<ExpedicaoConferirItemConsultaModel> conferirItem = [];
-
-    for (var el in _itens) {
-      final queryBuilder = QueryBuilder()
-          .equals('CodEmpresa', el.codEmpresa)
-          .equals('CodConferirEstoque', el.codConferir)
-          .equals('CodProduto', el.codProduto)
-          .notEquals('Situacao', ExpedicaoSituacaoModel.cancelada)
-          .allRows();
-
-      final separacaoItens = await repository.select(queryBuilder);
-
-      if (separacaoItens.isEmpty) {
-        conferirItem.add(el.copyWith(quantidadeConferida: 0.00));
-        continue;
-      }
-
-      double totalSeparado = separacaoItens.fold<double>(
-        0.00,
-        (previousValue, element) => previousValue + element.quantidade,
-      );
-
-      conferirItem.add(el.copyWith(quantidadeConferida: totalSeparado));
-    }
-
-    for (var el in conferirItem) {
-      updateGrid(el);
-    }
-  }
-
   Color rowColor(
     DataGridRow dataGridRow,
     ExpedicaoConferirItemConsultaModel item,
   ) {
-    if (item.quantidade == item.quantidadeConferida) {
+    if (item.isComplited()) {
       return AppColor.gridRowSelectedComplit;
     }
 
@@ -504,7 +481,7 @@ class ConferirGridController extends GetxController {
   }
 
   Icon iconIndicator(ExpedicaoConferirItemConsultaModel item) {
-    if (item.quantidade == item.quantidadeConferida) {
+    if (item.isComplited()) {
       return Icon(
         BootstrapIcons.check_circle_fill,
         color: Colors.green,
@@ -512,22 +489,13 @@ class ConferirGridController extends GetxController {
       );
     }
 
-    if (item.quantidade < item.quantidadeConferida) {
+    if (item.quantidadeEscala < item.quantidadeConferidaEscala) {
       return Icon(
         BootstrapIcons.exclamation_circle_fill,
         color: Colors.red,
         size: iconSize,
       );
     }
-
-    // TESTE: validação de setor de conferência desligada temporariamente.
-    // Só descomentar se for pedido explicitamente.
-    // if (!AppHelper.setorPermitido(
-    //   _processoExecutavel.codSetorConferencia,
-    //   item.codSetorEstoque,
-    // )) {
-    //   return Icon(BootstrapIcons.ban, color: Colors.red, size: iconSize);
-    // }
 
     return Icon(BootstrapIcons.box, color: Colors.blue, size: iconSize);
   }

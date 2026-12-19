@@ -5,9 +5,7 @@ class ConferenciaItemEventRepository extends SocketEventRepository {
   static ConferenciaItemEventRepository? _instancia;
 
   ConferenciaItemEventRepository._() {
-    bind('conferencia.item.insert.listen', Event.insert);
-    bind('conferencia.item.update.listen', Event.update);
-    bind('conferencia.item.delete.listen', Event.delete);
+    bind('conferencia.item.registrar.listen', Event.update);
   }
 
   static ConferenciaItemEventRepository get instancia {

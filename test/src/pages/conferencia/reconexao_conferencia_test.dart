@@ -114,6 +114,7 @@ void main() {
     bool desconectar = false,
     bool semResposta = false,
     bool aguardando = false,
+    bool pausa = false,
     String? erro,
     String? token,
   }) {
@@ -126,6 +127,7 @@ void main() {
             {
               ...Get.find<ExpedicaoConferirConsultaModel>().toJson(),
               if (aguardando && !atualizado) 'Situacao': 'AGUARDANDO',
+              if (pausa && !atualizado) 'Situacao': 'EM PAUSA',
             },
           ],
         });
@@ -336,6 +338,18 @@ void main() {
       expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(1));
     },
   );
+  test('F4 retoma pausa pelo servidor e respeita recusa sem vínculo', () async {
+    rotas([percurso], [], pausa: true, erro: '[50090] Sem vínculo.');
+    await expectLater(abrir(), throwsA(isA<AppError>()));
+    rotas([percurso], [], pausa: true);
+    await abrir();
+    expect(
+      socket.sent
+          .where((e) => e.containsKey('Mutation'))
+          .map((e) => e['event']),
+      List.filled(2, 'inicial conferencia.carrinho.abrir'),
+    );
+  });
   for (final codigo in ['50090', '50092']) {
     test('recusa [$codigo] sem reenvio ou CRUD', () async {
       rotas([percurso], [], erro: '[$codigo] Carrinho indisponível.');
@@ -459,7 +473,10 @@ void main() {
         });
         return;
       }
-      final item = servidor.makeRow(1, quantidade, 'inicial');
+      final item = {
+        ...servidor.makeRow(1, quantidade, 'inicial'),
+        'Situacao': 'CO',
+      };
       final rows = switch (canal) {
         'carrinho.percurso.estagio.select' => etapas,
         'carrinho.percurso.select' =>
@@ -475,7 +492,7 @@ void main() {
             'Origem': 'SE',
             'CodOrigem': 71,
             'SituacaoCarrinhoPercurso': 'SEPARADO',
-            'QuantidadeConferida': '0',
+            'QuantidadeConferida': quantidade.toString(),
           },
         ],
         'conferir.item.unidade.medida.consulta' => [],

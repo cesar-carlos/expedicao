@@ -39,7 +39,7 @@ Na separação, a [lixeira individual](./excluir-cancelar-item.md) consulta `sep
 - **F7** envia os saldos por produto e unidade. O servidor numera as novas SP. O desktop confere o recibo e relê as novas leituras do estágio e da sessão.
 - **F8** envia o `Item` de cada SP permitida em cinco dígitos. O `ItemCarrinhoPercurso` identifica o estágio no comando. O desktop compara as leituras exibidas antes da confirmação e as preservadas depois da resposta.
 - Outras sessões recebem [um aviso por lote](./listen-situacao.md). A sessão de origem relê o estado após a resposta. Veja o [exemplo com dois carrinhos](../separacao/f7-f8-por-setor.md).
-- Na conferência, `ConferenciaAdicionarItemService.addAll` continua comparando as chaves da inclusão e da consulta com `AppHelper.sameGridItem`.
+- Na [conferência](./leituras-conferencia.md), a lixeira e o F8 identificam a leitura original com cinco dígitos. O servidor mantém o item como CA.
 
 ### Cancelar carrinho
 

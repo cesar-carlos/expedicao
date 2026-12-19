@@ -1,3 +1,5 @@
+import 'falta_estoque_quantidade.dart';
+
 import 'package:app_expedicao/src/app/app_helper.dart';
 
 class ExpedicaoConferirItemConsultaModel {
@@ -29,7 +31,19 @@ class ExpedicaoConferirItemConsultaModel {
   final String? endereco;
   final String? enderecoDescricao;
   final double quantidade;
+  final String? quantidadeOriginal;
+  int get quantidadeEscala =>
+      FaltaEstoqueQuantidade.escalaConferencia(quantidadeOriginal, quantidade);
+  String get quantidadeExata =>
+      FaltaEstoqueQuantidade.deEscala4Int(quantidadeEscala);
   final double quantidadeConferida;
+  final String? quantidadeConferidaOriginal;
+  int get quantidadeConferidaEscala => FaltaEstoqueQuantidade.escalaConferencia(
+    quantidadeConferidaOriginal,
+    quantidadeConferida,
+  );
+  String get quantidadeConferidaExata =>
+      FaltaEstoqueQuantidade.deEscala4Int(quantidadeConferidaEscala);
 
   ExpedicaoConferirItemConsultaModel({
     required this.codEmpresa,
@@ -60,7 +74,9 @@ class ExpedicaoConferirItemConsultaModel {
     this.endereco,
     this.enderecoDescricao,
     required this.quantidade,
+    this.quantidadeOriginal,
     required this.quantidadeConferida,
+    this.quantidadeConferidaOriginal,
   });
 
   ExpedicaoConferirItemConsultaModel copyWith({
@@ -125,12 +141,17 @@ class ExpedicaoConferirItemConsultaModel {
       endereco: endereco ?? this.endereco,
       enderecoDescricao: enderecoDescricao ?? this.enderecoDescricao,
       quantidade: quantidade ?? this.quantidade,
+      quantidadeOriginal: quantidade == null ? quantidadeOriginal : null,
       quantidadeConferida: quantidadeConferida ?? this.quantidadeConferida,
+      quantidadeConferidaOriginal: quantidadeConferida == null
+          ? quantidadeConferidaOriginal
+          : null,
     );
   }
 
   factory ExpedicaoConferirItemConsultaModel.fromJson(
-      Map<String, dynamic> json) {
+    Map<String, dynamic> json,
+  ) {
     try {
       return ExpedicaoConferirItemConsultaModel(
         codEmpresa: json['CodEmpresa'],
@@ -160,9 +181,12 @@ class ExpedicaoConferirItemConsultaModel {
         codigoOriginal: json['CodigoOriginal'],
         endereco: json['Endereco'],
         enderecoDescricao: json['EnderecoDescricao'],
+        quantidadeOriginal: json['Quantidade']?.toString(),
         quantidade: AppHelper.stringToDouble(json['Quantidade']),
-        quantidadeConferida:
-            AppHelper.stringToDouble(json['QuantidadeConferida']),
+        quantidadeConferidaOriginal: json['QuantidadeConferida']?.toString(),
+        quantidadeConferida: AppHelper.stringToDouble(
+          json['QuantidadeConferida'],
+        ),
       );
     } catch (_) {
       rethrow;
@@ -198,13 +222,13 @@ class ExpedicaoConferirItemConsultaModel {
       'CodigoOriginal': codigoOriginal,
       'Endereco': endereco,
       'EnderecoDescricao': enderecoDescricao,
-      'Quantidade': quantidade.toStringAsFixed(4),
-      'QuantidadeConferida': quantidadeConferida.toStringAsFixed(4),
+      'Quantidade': quantidadeExata,
+      'QuantidadeConferida': quantidadeConferidaExata,
     };
   }
 
   bool isComplited() {
-    return quantidade == quantidadeConferida;
+    return quantidadeEscala == quantidadeConferidaEscala;
   }
 
   @override

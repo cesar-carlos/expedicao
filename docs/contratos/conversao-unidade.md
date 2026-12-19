@@ -61,7 +61,7 @@ A leitura SP envia `Quantidade` textual com quatro casas. A grade soma a leitura
 
 ### Atalho `quantidade*codigo`
 
-No leitor do carrinho (separação e conferência) o operador pode digitar `5*12345` ou `5*codigoDeBarras`. `AppScanQuantidade.parse` separa **antes** da busca. A quantidade `5` segue as validações do processo. Na separação, o leitor verifica setor e saldo da linha, incluindo a falta. Na [conferência](../conferencia/README.md), a validação local de setor está comentada. Sem `*`, o campo Quantidade continua valendo. Com `*`, o atalho vence o campo.
+No leitor do carrinho (separação e conferência) o operador pode digitar `5*12345` ou `5*codigoDeBarras`. `AppScanQuantidade.parse` separa **antes** da busca. A quantidade `5` segue as validações do processo. Na separação, o leitor verifica setor e saldo da linha, incluindo a falta. Na [conferência](../conferencia/README.md), o servidor valida a responsabilidade pelo documento. Sem `*`, o campo Quantidade continua valendo. Com `*`, o atalho vence o campo.
 
 Não vale em separar/conferir tudo, agrupar carrinho nem no F9. Esquerda que não é quantidade (`ABC*123`) permanece código inteiro.
 
@@ -79,6 +79,6 @@ O saldo de cada linha é `Quantidade − QuantidadeSeparacao − QuantidadeFalta
 
 A linha destacada orienta o operador. A leitura `SP` identifica produto e unidade. A gravação no servidor exige uma única linha de pedido para o produto, mesmo que a grade encontre uma candidata.
 
-Na **conferência**, `ConferirGridController.linhaParaScan(codigo)` retorna a primeira candidata. O atalho de quantidade segue a mesma ordem de busca de código nos dois processos.
+Na **conferência**, `ConferirGridController.linhaParaScan(codigo)` exige uma linha inequívoca. Com várias unidades do mesmo produto, o código da unidade identifica a linha correspondente. A conversão só é necessária quando a unidade lida difere da unidade da demanda. O resultado deve ser exato em quatro casas. O atalho de quantidade segue a mesma ordem de busca de código nos dois processos.
 
 Veja também o [roteiro de validação](../validacao-windows.md) e as [regras de falta](../feature/falta-estoque/regras.md).

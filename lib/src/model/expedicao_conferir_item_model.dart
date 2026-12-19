@@ -1,3 +1,5 @@
+import 'falta_estoque_quantidade.dart';
+
 import 'package:app_expedicao/src/app/app_helper.dart';
 import 'package:app_expedicao/src/model/expedicao_conferir_item_consulta_model.dart';
 
@@ -10,7 +12,19 @@ class ExpedicaoConferirItemModel {
   final int codProduto;
   final String codUnidadeMedida;
   final double quantidade;
+  final String? quantidadeOriginal;
+  int get quantidadeEscala =>
+      FaltaEstoqueQuantidade.escalaConferencia(quantidadeOriginal, quantidade);
+  String get quantidadeExata =>
+      FaltaEstoqueQuantidade.deEscala4Int(quantidadeEscala);
   final double quantidadeConferida;
+  final String? quantidadeConferidaOriginal;
+  int get quantidadeConferidaEscala => FaltaEstoqueQuantidade.escalaConferencia(
+    quantidadeConferidaOriginal,
+    quantidadeConferida,
+  );
+  String get quantidadeConferidaExata =>
+      FaltaEstoqueQuantidade.deEscala4Int(quantidadeConferidaEscala);
 
   ExpedicaoConferirItemModel({
     required this.codEmpresa,
@@ -21,7 +35,9 @@ class ExpedicaoConferirItemModel {
     required this.codProduto,
     required this.codUnidadeMedida,
     required this.quantidade,
+    this.quantidadeOriginal,
     required this.quantidadeConferida,
+    this.quantidadeConferidaOriginal,
   });
 
   ExpedicaoConferirItemModel copyWith({
@@ -44,7 +60,11 @@ class ExpedicaoConferirItemModel {
       codProduto: codProduto ?? this.codProduto,
       codUnidadeMedida: codUnidadeMedida ?? this.codUnidadeMedida,
       quantidade: quantidade ?? this.quantidade,
+      quantidadeOriginal: quantidade == null ? quantidadeOriginal : null,
       quantidadeConferida: quantidadeConferida ?? this.quantidadeConferida,
+      quantidadeConferidaOriginal: quantidadeConferida == null
+          ? quantidadeConferidaOriginal
+          : null,
     );
   }
 
@@ -62,7 +82,9 @@ class ExpedicaoConferirItemModel {
       codProduto: item.codProduto,
       codUnidadeMedida: item.codUnidadeMedida,
       quantidade: item.quantidade,
+      quantidadeOriginal: item.quantidadeOriginal,
       quantidadeConferida: item.quantidadeConferida,
+      quantidadeConferidaOriginal: item.quantidadeConferidaOriginal,
     );
   }
 
@@ -78,7 +100,9 @@ class ExpedicaoConferirItemModel {
         ),
         codProduto: json['CodProduto'],
         codUnidadeMedida: json['CodUnidadeMedida'],
+        quantidadeOriginal: json['Quantidade']?.toString(),
         quantidade: AppHelper.stringToDouble(json['Quantidade']),
+        quantidadeConferidaOriginal: json['QuantidadeConferida']?.toString(),
         quantidadeConferida: AppHelper.stringToDouble(
           json['QuantidadeConferida'],
         ),
@@ -99,8 +123,8 @@ class ExpedicaoConferirItemModel {
     );
     data['CodProduto'] = codProduto;
     data['CodUnidadeMedida'] = codUnidadeMedida;
-    data['Quantidade'] = quantidade.toStringAsFixed(4);
-    data['QuantidadeConferida'] = quantidadeConferida.toStringAsFixed(4);
+    data['Quantidade'] = quantidadeExata;
+    data['QuantidadeConferida'] = quantidadeConferidaExata;
     return data;
   }
 

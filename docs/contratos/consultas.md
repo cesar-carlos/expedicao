@@ -20,7 +20,7 @@ O [bloqueio temporário pelo ERP](./listen-situacao.md#cancelamento-da-separaç�
 | `separar.item.select` | `SepararItemRepository` | Tabela `ItemSepararEstoque` |
 | `separacao.item.consulta` | `SeparacaoItemConsultaRepository` | O que já foi para o carrinho. Depois de `separacao.falta.registro`, a marca `QE` **pode** aparecer aqui. Não converter em `FN`/`SP` nem somar no físico. Lixeira (`delete`) com estágio `SEPARANDO` faz a linha sumir |
 | `separacao.item.resumo.consulta` | `SeparacaoItemResumoConsultaRepository` | Quantidade agregada por produto. `QuantidadeSeparacao` **não** inclui `QE` |
-| `separacao.item.select` | `SeparacaoItemRepository` | Leituras da tabela `ItemSeparacaoEstoque`. O F7 e o F8 leem todas as páginas e validam os vínculos de estágio. Inclusão e edição genéricas aceitam somente uma SP por chamada. |
+| `separacao.item.select` | `SeparacaoItemRepository` | Leituras da tabela `ItemSeparacaoEstoque`. O F7 e o F8 leem todas as páginas e validam os vínculos de estágio. A inclusão usa `separacao.item.bipar`. |
 | `separacao.carrinho.contexto` | `AberturaCarrinhoRepository.consultarVersao` | F4, F6 e F11 consultam por `CodEmpresa` e `CodCarrinho`. A única linha de `Data` devolve as duas chaves e `VersaoCarrinho` com 64 dígitos hexadecimais maiúsculos. |
 | `separacao.carrinho.recuperar.previa` | `PreviaRecuperacao.consultar` | `Where` com a empresa, o operador, ambas as separações, a etiqueta identificada por código, o estágio de origem, o destino conforme a tela e `VersaoCarrinho`. Retorna `VersaoPrevia` e `Itens`. |
 | `separacao.carrinho.recuperar.resolver` | `TentativaRecuperacao.resolver` | [Decisão da V000030](./recuperar-carrinho.md#falha-e-revisão) para ambos os comandos, com `Aplicada` e `Recibo`. |
@@ -76,7 +76,7 @@ O update da tela de picking escuta `separar.item.consulta.update.listen` (emitid
 | `conferir.item.unidade.medida.consulta` | `ConferirItemUnidadeConsultaRepository` | Documento inteiro (`CodEmpresa` + `CodConferir`), **sem** `CodCarrinho`. `allRows(thenBy: ItemUnidadeMedida)`. [Conversão](./conversao-unidade.md) |
 | `conferir.separacao.item.consulta` | `ConferirItemConsultaSeparacaoRepository` | Item da separação visto na conferência |
 | `conferir.item.select` | `ConferirItemRepository` | Sem `CodCarrinho` |
-| `conferencia.item.consulta` | `ConferenciaItemConsultaRepository` | Scans. Mandar `CodCarrinho` no `WHERE`. **Não** traz setor — na exclusão buscar o item em `conferir.item.consulta` |
+| `conferencia.item.consulta` | `ConferenciaItemConsultaRepository` | Leituras por empresa, conferência e carrinho. Conferir o estágio CO e excluir CA dos totais. |
 | `conferencia.item.select` | `ConferenciaItemRepository` | Tabela `ItemConferencia` |
 
 ### F4 da conferência
@@ -85,7 +85,7 @@ A abertura exige servidor com `conferencia.carrinho.abrir`. Após validar o docu
 
 A única `Mutation` contém uma lista com um objeto formado por `CodEmpresa`, `CodConferir`, `CodCarrinho`, `CodCarrinhoPercurso`, `CodUsuario` (inteiros positivos) e `VersaoCarrinho` intacta. O servidor inicia o documento e o percurso SE, reserva o cadastro e cria o estágio CO. O recibo contém os cinco códigos, `ItemCarrinhoPercurso` com cinco dígitos diferente de zero e `Situacao = CONFERINDO`. A resposta do próprio operador pode confirmar o mesmo estágio sem novo evento.
 
-O coletor relê documento, percurso, demanda, estágio exato e grades. Falha ou perda de resposta exige releitura e revisão, sem repetir a mutação ou recorrer ao CRUD. Editar abre o estágio existente. Agrupar e desagrupar atualizam estágios existentes. Cancelar CO devolve o cadastro a `SEPARADO` e continua sendo uma operação em etapas.
+O coletor relê documento, percurso, demanda, estágio exato e grades. Falha ou perda de resposta exige releitura e revisão, sem repetir a mutação ou recorrer ao CRUD. Editar abre o estágio existente. Agrupar e desagrupar atualizam estágios existentes. Cancelar CO devolve o cadastro a `SEPARADO` em [uma única transação](./cancelamento-conferencia.md).
 
 Lista vazia em `conferir.item.consulta` **não** significa conferência completa.
 
@@ -93,11 +93,11 @@ Lista vazia em `conferir.item.consulta` **não** significa conferência completa
 
 | Pedido | Listen |
 | --- | --- |
-| `conferir.insert` / `update` / `delete` | `conferir.*.listen` |
-| `conferir.item.*` | `conferir.item.*.listen` |
-| `conferencia.item.insert` / `update` / `delete` | `conferencia.item.*.listen` **e** `conferir.item.update.listen` |
+| `conferencia.observacao` | `conferir.update.listen` |
+| `conferencia.item.registrar` | `conferencia.item.registrar.listen` |
+| `conferencia.item.registrar.resolver` | Decisão pelo UUID original, sem novo aviso |
 
-Scan emite `conferir.item.update.listen` para a quantidade conferida atualizar na tela. Esse update e o insert de `conferencia.item` usam `allEvent: false` — o bip / conferir tudo já atualizou a grade.
+O [registro de leituras](./leituras-conferencia.md) cobre bipagem, lixeira, F7 e F8. A origem relê pelo recibo e as outras sessões pelo aviso.
 
 O [salvamento do carrinho](./salvamento-conferencia.md) usa `conferencia.carrinho.salvar` e o respectivo `.listen`. O [F12 do documento](./finalizacao-conferencia.md) usa `conferencia.finalizar` e consulta `conferencia.finalizar.recibo` na recuperação.
 
@@ -144,7 +144,7 @@ A tela mostra Situação, Local (`Origem`) e Setor. O scan **não** navega até 
 | Origem da tela | Depois do `carrinho.consulta` |
 | --- | --- |
 | Separação | Só aceita `Situacao = LIBERADO`. Ocupado em outro ponto → recusa |
-| Conferência | Segunda consulta `carrinho.conferir.consulta` (`ConferenciaSituacaoCarrinhoService`): o código precisa existir **neste** conferir. Recusa `LIBERADO` / `CONFERIDO` / `CONFERINDO` / `AGRUPADO` em `SituacaoCarrinhoConferencia` |
+| Conferência | `carrinho.conferir.consulta` exige carrinho único no documento. F4 admite `AGUARDANDO` ou o próprio estágio `CONFERINDO` com documento em pausa ou em conferência, sujeito à autorização do servidor. |
 | Agrupar | Outro scan (`faindCart`): `carrinho.percurso.agrupamento.consulta` com `equals` em `CodigoBarrasCarrinho`, já filtrado pelo documento. Destino tem de estar `CONFERIDO`. [Agrupar](./agrupar-carrinho.md) |
 
 Não há um `getSituacao(codCarrinho)` genérico fora desses fluxos. Cadastro: `CarrinhoService.consulta` / `select`. Conferência do documento: `ConferenciaSituacaoCarrinhoService`.
@@ -201,7 +201,7 @@ QueryBuilder()
     .equals('CodCarrinho', codCarrinho);
 ```
 
-Usar em `conferir.item.consulta` e `conferencia.item.consulta`. Sem `CodCarrinho`, o servidor responde `[INVALID_PAYLOAD] <evento> exige CodCarrinho no Where.` A consulta depois do `insert` (bipar item / Conferir tudo) também precisa do campo — filtrar só por `Item` não basta.
+Usar em `conferir.item.consulta` e `conferencia.item.consulta`. Sem `CodCarrinho`, o servidor responde `[INVALID_PAYLOAD] <evento> exige CodCarrinho no Where.` A releitura após `conferencia.item.registrar` também precisa do campo — filtrar só por `Item` não basta.
 
 `ConferirConsultaServices.validarTotaisDocumento()` usa `conferir.item.select` sem `CodCarrinho`. O F12 exibe o número de linhas do documento depois de verificar que há itens e que todas as quantidades foram conferidas.
 

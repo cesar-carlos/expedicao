@@ -103,7 +103,7 @@ Listen cruzado (sai de **outro** handler):
 | Canal | Quem emite | Quando |
 | --- | --- | --- |
 | `separar.update.listen` | `carrinho.percurso.estagio` insert/update | estágio muda a separação |
-| `conferir.update.listen` | `conferir.update` e `PUT /expedicao/conferir/notify` | situação da conferência |
+| `conferir.update.listen` | `conferencia.observacao` e `PUT /expedicao/conferir/notify` | situação da conferência |
 | `carrinho.percurso.update.listen` | `carrinho.percurso.estagio` update | estágio muda o percurso |
 | `separar.item.consulta.update.listen` | `separacao.item` insert/update/delete | item no carrinho altera o item a separar |
 | `conferir.item.update.listen` | `conferencia.item` insert/update/delete | scan altera o item a conferir |

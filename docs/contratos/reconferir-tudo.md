@@ -1,5 +1,7 @@
 # Reconferir tudo na separação
 
+Para a conferência, consulte [leituras CO e recuperação](./leituras-conferencia.md). As referências ao CRUD de leituras da conferência são históricas.
+
 ## F8 por setor com V000028
 
 A recuperação desta revisão exige também a [V000029](./separar-conferir-tudo.md#resolução-de-uma-tentativa-na-v000029).

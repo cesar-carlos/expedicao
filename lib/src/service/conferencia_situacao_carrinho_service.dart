@@ -16,21 +16,32 @@ class ConferenciaSituacaoCarrinhoService {
   });
 
   Future<ExpedicaoCarrinhoConferirConsultaModel?> consulta(
-      int codCarrinho) async {
+    int codCarrinho,
+  ) async {
     try {
       final queryBuilder = QueryBuilder()
           .equals('CodEmpresa', codEmpresa)
           .equals('CodConferir', codConferir)
-          .equals('CodCarrinho', codCarrinho);
+          .equals('CodCarrinho', codCarrinho)
+          .allRows();
 
-      final carrinhos =
-          await conferirCarrinhoConsultaRepository.select(queryBuilder);
+      final carrinhos = await conferirCarrinhoConsultaRepository.select(
+        queryBuilder,
+      );
 
       if (carrinhos.isEmpty) {
         return null;
       }
 
-      final carrinho = carrinhos.last;
+      final carrinho = carrinhos.singleOrNull;
+      if (carrinho == null ||
+          carrinho.codEmpresa != codEmpresa ||
+          carrinho.codConferir != codConferir ||
+          carrinho.codCarrinho != codCarrinho) {
+        throw AppError(
+          'Não foi possível confirmar um único carrinho nesta conferência.',
+        );
+      }
       return carrinho;
     } catch (e) {
       throw AppError.fromUnknown(e);

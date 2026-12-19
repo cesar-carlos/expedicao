@@ -134,6 +134,34 @@ void main() {
       final controller = Get.put(ConferirController());
       await tester.pumpAndSettle();
       expect(conferidos.leituras, 1);
+      for (final (sessao, empresa, doc) in [
+        ('sessao', 1, 71),
+        ('remota', 2, 71),
+        ('remota', 1, 72),
+        ('remota', 1, 71),
+      ]) {
+        socket.emitEvent([
+          'conferencia.item.registrar.listen',
+          {
+            'Session': sessao,
+            'Mutation': [
+              {
+                'CodEmpresa': empresa,
+                'CodConferir': doc,
+                'CodCarrinhoPercurso': 10,
+                'CodCarrinho': 8,
+                'CodUsuario': 3,
+                'ItemCarrinhoPercurso': '00001',
+                'Acao': 'BIPAR',
+                'Operacao': '02e0fb08-69b7-4886-a08a-4ff5f52edac3',
+                'Aplicada': true,
+              },
+            ],
+          },
+        ]);
+        await tester.pumpAndSettle();
+      }
+      expect(conferidos.leituras, 2);
       final primeira = controller.btnFinalizarConferencia();
       await controller.btnFinalizarConferencia();
       await tester.pumpAndSettle();
@@ -187,13 +215,13 @@ void main() {
       avisar('sessao');
       await tester.pumpAndSettle();
       expect(pendentes.ultimaSituacao, 'CONFERIDO');
-      expect(conferidos.leituras, 2);
+      expect(conferidos.leituras, 3);
       avisar('sessao');
       await tester.pumpAndSettle();
-      expect(conferidos.leituras, 2);
+      expect(conferidos.leituras, 3);
       avisar('remota');
       await tester.pumpAndSettle();
-      expect(conferidos.leituras, 3);
+      expect(conferidos.leituras, 4);
       socket.emitEvent([
         'conferir.update.listen',
         {

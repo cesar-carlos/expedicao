@@ -205,7 +205,7 @@ class ConferirConsultaServices {
       );
       if (itensConferirList.isEmpty ||
           itensConferirList.any(
-            (el) => el.quantidade != el.quantidadeConferida,
+            (el) => el.quantidadeEscala != el.quantidadeConferidaEscala,
           )) {
         throw AppError('Ainda há itens pendentes de conferência.');
       }

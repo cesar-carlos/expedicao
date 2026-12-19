@@ -1,5 +1,7 @@
 # Exclusão e cancelamento individual de itens
 
+Para a conferência, consulte [leituras CO e recuperação](./leituras-conferencia.md). As referências ao CRUD de leituras da conferência são históricas.
+
 ## Separação com V000028
 
 A lixeira de uma SP relê a linha por empresa, documento e item. Exige uma única leitura no mesmo carrinho e estágio, com setor permitido, produto, unidade, autor, sessão, data, hora e quantidade exata da seleção. Após excluir, o desktop relê as grades e os totais do servidor. Se a leitura tiver sido removida pelo [F8](./reconferir-tudo.md), o desktop recusa a seleção vencida.

@@ -1,4 +1,7 @@
+import 'package:app_expedicao/src/service/leitura_conferencia.dart';
+
 import '../../repository/expedicao_conferir/finalizacao_conferencia_repository.dart';
+import '../../repository/expedicao_conferencia_item/conferencia_item_event_repository.dart';
 import '../../repository/expedicao_conferir/salvamento_conferencia_repository.dart';
 import '../conferencia/conferencia_controller.dart';
 
@@ -155,8 +158,21 @@ class ConferirController extends GetxController {
     _liteners();
     formFocusNode.requestFocus();
     try {
-      await _reloadAfterConnection();
-      await validarCarrinhos();
+      final socket = Get.find<AppSocketConfig>();
+      if (socket.servidor.isNotEmpty) {
+        LeituraConferencia(
+          socket,
+          _processoExecutavel.codEmpresa,
+          _processoExecutavel.codOrigem,
+          _processoExecutavel.codUsuario,
+        ).agendar();
+      }
+      if (socket.recovery.needsRefresh) {
+        await socket.recovery.refresh();
+      } else {
+        await _reloadAfterConnection();
+        await validarCarrinhos();
+      }
     } catch (erro) {
       if (isClosed) return;
       Get.find<AppSocketConfig>().recovery.invalidate();
@@ -455,62 +471,71 @@ class ConferirController extends GetxController {
   }
 
   bool get podeEditarObservacao =>
-      !ExpedicaoSituacaoModel.bloqueiaObservacao(_expedicaoSituacao);
+      const {'EM CONFERENCIA', 'EM ANDAMENTO'}.contains(_expedicaoSituacao);
 
   Future<void> btnAdicionarObservacao() async {
-    if (_processando) return;
-    if (!podeEditarObservacao) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: '$_expedicaoSituacao!',
-        detail: 'Não é possível alterar histórico/observação.',
-      );
-      return;
-    }
-
-    final currentConferir = await _conferirConsultaServices.conferir();
-    if (currentConferir == null || isClosed) return;
-    if (currentConferir.situacao != _expedicaoSituacao ||
-        currentConferir.codCarrinhoPercurso !=
-            _conferirConsulta.codCarrinhoPercurso) {
-      await _atualizarPorEvento();
-      return;
-    }
-
-    _conferirConsulta = _conferirConsulta.copyWith(
-      historico: currentConferir.historico,
-      observacao: currentConferir.observacao,
-    );
-
-    final result = await ObservacaoDialogView.show(
-      context: Get.context!,
-      viewModel: ObservacaoDialogViewModel(
-        title: 'Adicionar Observação',
-        historico: currentConferir.historico,
-        observacao: currentConferir.observacao,
-      ),
-    );
-
-    if (result != null && !isClosed && podeEditarObservacao && !_processando) {
-      _conferirConsulta = _conferirConsulta.copyWith(
-        historico: result.historico,
-        observacao: result.observacao,
-      );
-
-      final separar = ExpedicaoConferirModel.fromConsulta(_conferirConsulta);
-      try {
-        await ConferirServices.atualizar(separar);
-      } catch (erro) {
-        if (!isClosed) {
-          await _atualizarPorEvento();
-          if (!isClosed) {
-            await MessageDialogView.showError(
-              context: Get.context!,
-              error: erro,
-            );
-          }
-        }
+    if (_processando || _conferidoCarrinhosController.processando) return;
+    _processando = true;
+    try {
+      if (!podeEditarObservacao) {
+        throw AppError(
+          'Inicie ou retome a conferência antes de editar o histórico e a observação.',
+        );
       }
+      final socket = Get.find<AppSocketConfig>();
+      await socket.recovery.beforeMutation();
+      final sessao = socket.sessionId;
+      final servidor = socket.servidor;
+      Future<ExpedicaoConferirConsultaModel> ler() async {
+        final doc = await _conferirConsultaServices.conferir();
+        if (isClosed ||
+            doc == null ||
+            doc.situacao != _expedicaoSituacao ||
+            !podeEditarObservacao ||
+            doc.codEmpresa != _processoExecutavel.codEmpresa ||
+            doc.codConferir != _processoExecutavel.codOrigem ||
+            doc.codCarrinhoPercurso != _conferirConsulta.codCarrinhoPercurso ||
+            sessao != socket.sessionId ||
+            servidor != socket.servidor) {
+          throw AppError(
+            'A conferência mudou. Confira o documento antes de editar.',
+          );
+        }
+        return doc;
+      }
+
+      final original = await ler();
+      final result = await ObservacaoDialogView.show(
+        context: Get.context!,
+        viewModel: ObservacaoDialogViewModel(
+          title: 'Adicionar Observação',
+          historico: original.historico,
+          observacao: original.observacao,
+        ),
+      );
+      if (result == null || isClosed) return;
+      final atual = await ler();
+      if (atual.historico != original.historico ||
+          atual.observacao != original.observacao) {
+        throw AppError(
+          'Outra estação alterou os textos. Reabra o histórico antes de salvar.',
+        );
+      }
+      await ConferirServices.atualizar(
+        ExpedicaoConferirModel.fromConsulta(
+          atual,
+        ).copyWith(historico: result.historico, observacao: result.observacao),
+        _processoExecutavel.codUsuario,
+      );
+      await _reloadAfterConnection();
+    } catch (erro) {
+      if (isClosed) return;
+      await _atualizarPorEvento();
+      if (!isClosed) {
+        await MessageDialogView.showError(context: Get.context!, error: erro);
+      }
+    } finally {
+      _processando = false;
     }
   }
 
@@ -742,6 +767,7 @@ class ConferirController extends GetxController {
         }
       },
     );
+    ConferenciaItemEventRepository.instancia.addListener(salvamento);
     SalvamentoConferenciaEventRepository.instancia.addListener(salvamento);
     _pageListerner.add(salvamento);
     final agrupamento = RepositoryEventListenerModel(
@@ -794,6 +820,7 @@ class ConferirController extends GetxController {
     AgrupamentoConferenciaEventRepository.instancia.removeListeners(
       _pageListerner,
     );
+    ConferenciaItemEventRepository.instancia.removeListeners(_pageListerner);
     SalvamentoConferenciaEventRepository.instancia.removeListeners(
       _pageListerner,
     );

@@ -19,6 +19,14 @@ class SalvamentoConferenciaRepository {
   final AppSocketConfig socket;
   SalvamentoConferenciaRepository(this.socket);
 
+  bool _positiva(ExpedicaoConferenciaItemModel i) {
+    try {
+      return i.quantidadeEscala > 0;
+    } on FormatException {
+      return false;
+    }
+  }
+
   Future<void> executar({
     required ExpedicaoCarrinhoPercursoEstagioModel co,
     required int usuario,
@@ -46,7 +54,7 @@ class SalvamentoConferenciaRepository {
         sessao.isEmpty ||
         sessao != socket.sessionId ||
         (!cancelar && itens.isEmpty) ||
-        itens.length > 1500 ||
+        itens.length > 99999 ||
         itens.any(
           (i) =>
               i.codEmpresa != co.codEmpresa ||
@@ -64,10 +72,7 @@ class SalvamentoConferenciaRepository {
               i.sessionId.length > 1000 ||
               i.codUnidadeMedida.trim().isEmpty ||
               i.sessionId.trim().isEmpty ||
-              !i.quantidade.isFinite ||
-              i.quantidade <= 0 ||
-              i.quantidade >= 1e14 ||
-              double.parse(i.quantidade.toStringAsFixed(4)) != i.quantidade,
+              !_positiva(i),
         )) {
       throw AppError(
         'Confira a sessão, o estágio e as leituras do carrinho antes de confirmar.',
@@ -78,29 +83,29 @@ class SalvamentoConferenciaRepository {
       'ItemCarrinhoPercurso': co.item,
       'Operacao': const Uuid().v4(),
     };
-    final resposta = await socket.request(
-      eventSuffix: cancelar
-          ? 'conferencia.carrinho.cancelar'
-          : 'conferencia.carrinho.salvar',
-      payload: {
-        'Mutation': [
-          {
-            ...chave,
-            'Itens': [
-              for (final i in itens)
-                {
-                  'Item': i.item,
-                  'CodProduto': i.codProduto,
-                  'CodUnidadeMedida': i.codUnidadeMedida,
-                  'Quantidade': i.quantidade,
-                  'CodConferente': i.codConferente,
-                  'SessionId': i.sessionId,
-                },
-            ],
-          },
-        ],
-      },
-    );
+    final canal = cancelar
+        ? 'conferencia.carrinho.cancelar'
+        : 'conferencia.carrinho.salvar';
+    final payload = <String, dynamic>{
+      'Mutation': [
+        {
+          ...chave,
+          'Itens': [
+            for (final i in itens)
+              {
+                'Item': i.item,
+                'CodProduto': i.codProduto,
+                'CodUnidadeMedida': i.codUnidadeMedida,
+                'Quantidade': i.quantidadeExata,
+                'CodConferente': i.codConferente,
+                'SessionId': i.sessionId,
+              },
+          ],
+        },
+      ],
+    };
+    AppSocketConfig.validarPacoteCO(canal, sessao, payload);
+    final resposta = await socket.request(eventSuffix: canal, payload: payload);
     final contador = cancelar ? 'ItensCancelados' : 'ItensFinalizados';
     final mutation = resposta['Mutation'];
     final recibo = mutation is List ? mutation.singleOrNull : null;
@@ -110,7 +115,9 @@ class SalvamentoConferenciaRepository {
         recibo.length != chave.length + 2 ||
         chave.entries.any(
           (e) =>
-              recibo[e.key] != e.value ||
+              (e.key == 'Operacao'
+                  ? recibo[e.key]?.toString().toLowerCase() != e.value
+                  : recibo[e.key] != e.value) ||
               (e.value is int && recibo[e.key] is! int),
         ) ||
         recibo['Situacao'] != (cancelar ? 'CANCELADA' : 'CONFERIDO') ||

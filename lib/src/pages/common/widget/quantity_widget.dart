@@ -39,7 +39,7 @@ class QuantityWidget extends StatelessWidget {
         textInputAction: textInputAction,
         keyboardType: TextInputType.numberWithOptions(decimal: true),
         inputFormatters: [
-          // Em SE/F9, validar o texto integral na confirmação. O formatador
+          // Em SE, F9 e CO, validar o texto integral na confirmação. O formatador
           // descartaria silenciosamente dígitos excedentes ao colar.
           if (casasDecimais != 4)
             NumberTextInputFormatter(

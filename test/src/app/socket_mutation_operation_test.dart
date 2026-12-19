@@ -10,7 +10,7 @@ import 'package:app_expedicao/src/app/app_socket_config.dart';
 import 'package:app_expedicao/src/model/processo_executavel_model.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
 import 'package:app_expedicao/src/service/separacao_adicionar_item_service.dart';
-import 'package:app_expedicao/src/service/conferencia_adicionar_item_service.dart';
+import 'package:app_expedicao/src/service/leitura_conferencia.dart';
 
 import 'app_socket_recovery_test.dart' show MemorySocket;
 import 'two_collectors_recovery_test.dart' show ServerFixture;
@@ -188,7 +188,7 @@ void main() {
           codPercursoEstagio: 8,
           origem: conferencia ? 'CO' : 'SE',
           codOrigem: 10,
-          situacao: 'SEPARANDO',
+          situacao: conferencia ? 'CONFERINDO' : 'SEPARANDO',
           carrinhoAgrupador: 'N',
           codCarrinho: 94,
           nomeCarrinho: 'Teste',
@@ -267,12 +267,12 @@ void main() {
               ],
             });
           } else if (body.containsKey('Mutation')) {
-            final inputs = body['Mutation'] as List;
-            expect(inputs, hasLength(2));
+            final dados = Map.of(body['Mutation'].single as Map);
+            expect(dados.remove('Itens'), hasLength(2));
             socket.reply(body, {
+              'Session': body['Session'],
               'Mutation': [
-                for (var i = 0; i < inputs.length; i++)
-                  {...inputs[i] as Map, 'Item': '${i + 1}'},
+                {...dados, 'Aplicada': true},
               ],
             });
           } else if (event.endsWith('separar.item.select') ||
@@ -287,8 +287,29 @@ void main() {
           }
         };
         final action = conferencia
-            ? ConferenciaAdicionarItemService(percursoEstagioConsulta: stage)
-                  .addAll()
+            ? LeituraConferencia(
+                config,
+                1,
+                10,
+                7,
+                diretorio: diretorio,
+              ).executar(
+                stage,
+                [
+                  for (var i = 1; i <= 2; i++)
+                    LeituraConferencia.bipar(i, 'UN', 10000),
+                ],
+                remover: false,
+                editavel: () => true,
+                reler: () async {
+                  final result = await config.request(
+                    eventSuffix: 'conferencia.item.consulta',
+                  );
+                  if ((result['Data'] as List).length != 2) {
+                    throw AppError('Consulta incompleta.');
+                  }
+                },
+              )
             : LoteSeparacao.preparar(
                 stage,
                 diretorio: diretorio,
@@ -311,11 +332,11 @@ void main() {
           final stage = ExpedicaoCarrinhoPercursoEstagioConsultaModel(
             codEmpresa: 1,
             codCarrinhoPercurso: 31,
-            item: '3',
+            item: '00003',
             codPercursoEstagio: 8,
             origem: conferencia ? 'CO' : 'SE',
-            codOrigem: conferencia ? 71 : 10,
-            situacao: 'SEPARANDO',
+            codOrigem: 10,
+            situacao: conferencia ? 'CONFERINDO' : 'SEPARANDO',
             carrinhoAgrupador: 'N',
             codCarrinho: 4,
             nomeCarrinho: 'Teste',
@@ -329,9 +350,22 @@ void main() {
           socket.respond = (body) {
             if (body.containsKey('Mutation')) {
               socket.reply(body, {
-                'Session':body['Session'],'ResponseIn':body['ResponseIn'],
-                'Mutation': conferencia?{...body['Mutation'] as Map, 'Item': '1'}:
-                  [{...(body['Mutation'] as List).single as Map,'Item':'00001'}],
+                'Session': body['Session'],
+                'ResponseIn': body['ResponseIn'],
+                'Mutation': conferencia
+                    ? [
+                        {
+                          ...Map.of(body['Mutation'].single as Map)
+                            ..remove('Itens'),
+                          'Aplicada': true,
+                        },
+                      ]
+                    : [
+                        {
+                          ...(body['Mutation'] as List).single as Map,
+                          'Item': '00001',
+                        },
+                      ],
               });
             } else {
               socket.reply(
@@ -345,10 +379,35 @@ void main() {
             }
           };
           final action = conferencia
-              ? ConferenciaAdicionarItemService(percursoEstagioConsulta: stage)
-                    .add(codProduto: 5, codUnidadeMedida: 'UN', quantidade: 1)
-              : SeparacaoAdicionarItemService(percursoEstagioConsulta: stage,diretorio:diretorio)
-                    .add(itemDemanda: '00001', codProduto: 5, codUnidadeMedida: 'UN', quantidade: '1.0000');
+              ? LeituraConferencia(
+                  config,
+                  1,
+                  10,
+                  7,
+                  diretorio: diretorio,
+                ).executar(
+                  stage,
+                  [LeituraConferencia.bipar(5, 'UN', 10000)],
+                  remover: false,
+                  editavel: () => true,
+                  reler: () async {
+                    final result = await config.request(
+                      eventSuffix: 'conferencia.item.consulta',
+                    );
+                    if ((result['Data'] as List).isEmpty) {
+                      throw AppError('Consulta vazia.');
+                    }
+                  },
+                )
+              : SeparacaoAdicionarItemService(
+                  percursoEstagioConsulta: stage,
+                  diretorio: diretorio,
+                ).add(
+                  itemDemanda: '00001',
+                  codProduto: 5,
+                  codUnidadeMedida: 'UN',
+                  quantidade: '1.0000',
+                );
           await expectLater(action, throwsA(isA<AppError>()));
           expect(config.recovery.needsRefresh, isTrue);
           expect(

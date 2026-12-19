@@ -1,5 +1,7 @@
 # Separar tudo e conferir tudo: saldo, linhas e unidades
 
+Para a conferência, consulte [leituras CO e recuperação](./leituras-conferencia.md). As referências ao CRUD de leituras da conferência são históricas.
+
 ## F7 da separação por setor
 
 O desktop bloqueia novos lotes antes da primeira consulta. `LoteSeparacao` consulta `separacao.carrinho.edicao` com `Where` em lista de `key` e `value` para empresa, separação, carrinho, percurso e item do estágio. Confere a chave e conserva `VersaoEdicao` (64 hexadecimais maiúsculos). Carrega todas as páginas de pedido, leituras e estágios SE. Verifica o último uso por data e hora, com desempate por item numérico apenas no mesmo percurso.
@@ -14,7 +16,7 @@ O pedido exige uma única linha por produto, mesmo que a unidade se repita. O sa
 
 O recibo devolve somente a chave com o UUID e `ItensAdicionados`. Conferir sessão, identidade e contagem. Reler os novos SP do estágio e conferir operador, sessão, produto, unidade e quantidade. Atualizar as grades do documento e do carrinho. O aviso `separacao.carrinho.separarTudo.listen` solicita releitura nas demais sessões sem depender de `Situacao` ou de eventos individuais.
 
-Em conflito, erro ou perda da resposta, consultar o estado persistido e exigir revisão. Nunca repetir automaticamente nem dividir em inserts. O bip individual continua usando `separacao.item.insert` com um SP. F12 e cancelamento usam exclusivamente os comandos integrais do carrinho. Publicar o servidor compatível com V000029 antes do desktop. O [F8](./reconferir-tudo.md) usa a mesma consulta de edição e o mesmo setor.
+Em conflito, erro ou perda da resposta, consultar o estado persistido e exigir revisão. Nunca repetir automaticamente nem dividir em inserts. O bip individual usa `separacao.item.bipar` com uma SP. F12 e cancelamento usam exclusivamente os comandos integrais do carrinho. Publicar o servidor compatível com V000029 antes do desktop. O [F8](./reconferir-tudo.md) usa a mesma consulta de edição e o mesmo setor.
 
 ## Recuperação do F7 e do F8
 

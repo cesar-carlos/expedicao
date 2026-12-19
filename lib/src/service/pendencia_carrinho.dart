@@ -193,6 +193,7 @@ class ArquivoPendencia {
       ),
     );
   }
+  File get leituraCO => File('${_arquivo.path}.co');
   File get leitura => File('${_arquivo.path}.leitura');
   File get lote => File('${_arquivo.path}.lote');
   File get recuperacao => File('${_arquivo.path}.f11');

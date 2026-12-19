@@ -238,11 +238,11 @@ if (!_separarGridController.existsBarCode(scanValue.trim()) &&
 
 Contrato completo: [setor-estoque.md](../contratos/setor-estoque.md).
 
-Bloqueia só se **usuário e item** tiverem setor **maior que zero** e os códigos forem diferentes. `null` ou `0` no usuário ou no item libera. Separação usa `codSetorEstoque` no usuário; conferência usa `codSetorConferencia`. O item é sempre `codSetorEstoque`.
+Bloqueia só se **usuário e item** tiverem setor **maior que zero** e os códigos forem diferentes. `null` ou `0` no usuário ou no item libera. Esta comparação de setores de estoque vale para a separação.
 
 ```dart
 if (!AppHelper.setorPermitido(
-      _processoExecutavel.codSetorEstoque, // ou codSetorConferencia
+      _processoExecutavel.codSetorEstoque,
       item.codSetorEstoque,
     )) {
   // ERRO: Produto fora do setor
@@ -414,7 +414,7 @@ Ao salvar ou cancelar o último carrinho aberto, o servidor também pode finaliz
 Contrato: [setor-estoque.md](../contratos/setor-estoque.md).
 
 - Usuário só separa produtos do próprio setor (`ProcessoExecutavelModel.codSetorEstoque`)
-- Conferência usa a mesma regra com `codSetorConferencia` no usuário e `codSetorEstoque` no item
+- Na conferência o servidor valida a responsabilidade pelo documento.
 - Libera se o usuário **ou** o item estiver sem setor (`null` ou `0`; só `> 0` conta)
 - Vale no scan, na exclusão do item no carrinho e no **Registrar falta** (`AppHelper.setorPermitido`: usuário × produto, só se os dois forem `> 0`)
 - F7, F8 e os dois fluxos do F11 respeitam a mesma regra de setor na separação. As grades continuam mostrando todos os itens.

@@ -1,20 +1,20 @@
-# Conferência
+# Conferência no desktop
 
-Não há um guia de páginas paralelo ao de [separação](../separacao/separacao_estoque_documentation.md). Regras deste coletor que valem na conferência:
+O ERP escolhe a ordem da fila e entrega o processo ao desktop. A responsabilidade permanece até a finalização explícita pelo F12, inclusive quando o operador muda de setor. A transferência supervisionada cabe ao ERP. O servidor valida o vínculo em cada ação. O setor de estoque de um produto não define quem pode conferir o documento.
 
-1. [Setor](../contratos/setor-estoque.md) — usuário `CodSetorConferencia`, item `CodSetorEstoque`; `null` ou `0` em qualquer lado libera. **TESTE: validações de setor de conferência comentadas (scan, excluir, ícone). Só descomentar se for pedido explicitamente.**
-2. [Listen da situação](../contratos/listen-situacao.md) — insert/quantidade `allEvent: false`; faixa `allEvent: true`. Emergência: [proteções](../contratos/protecoes-servidor.md) (`allEvent: true`, na conexão)
-3. [Chave de Item](../contratos/item-chave.md) — `'00001'` na tabela, `'1'` na grade; excluir e conferir tudo
-4. [Consultas](../contratos/consultas.md) — `conferir.item.consulta` e `conferencia.item.consulta` exigem `CodCarrinho`
-5. [Conversão de unidade](../contratos/conversao-unidade.md) — bip em `ConversaoUnidadeMedida.Codigo`; atalho `X*codigo` no leitor (as mesmas regras de quantidade); carga do conferir inteiro ao abrir o carrinho
-6. [Agrupar carrinho](../contratos/agrupar-carrinho.md) — F6 destino `CONFERIDO` / F7 assistente; origem vira `AGRUPADO` e o cadastro `LIBERADO`
-7. [Modais](../contratos/modais.md) — não usar `Get.back()` no overlay de carregamento
-8. [Conferir tudo / separar tudo](../contratos/separar-conferir-tudo.md) — revisão de saldo com linhas repetidas, unidades e escopos SE/CO; achados ainda não corrigidos
-9. [Reconferir tudo](../contratos/reconferir-tudo.md) — exclusão física, falha parcial e recomposição dos saldos; achados ainda não corrigidos
-10. [Excluir/cancelar item](../contratos/excluir-cancelar-item.md) — exclusão na UI, CA nos serviços, seleção antiga e falhas posteriores ao DML
+| Situação | Como trabalhar |
+| --- | --- |
+| Com vínculo | Só o responsável trabalha. Salvar ou cancelar o carrinho de outro autor exige também a permissão correspondente na empresa. |
+| Sem vínculo | Somente operadores sem setor de conferência (nulo ou zero) trabalham, em carrinhos distintos. |
+| Em pausa | A fila ignora o documento. Apenas o responsável vinculado pode retomar pelo [F4](../contratos/consultas.md#f4-da-conferência), inclusive com o próprio carrinho aberto. |
+| Em conferência ou em andamento | O F5 envia histórico e observação com o código do operador. Só o autor da abertura edita as leituras de seu estágio CO. |
 
-Não há **Recuperar Carrinho** / **Recuperar Itens** na conferência. [Recuperar](../contratos/recuperar-carrinho.md) é só da separação. Agrupar é só da conferência.
+## Conferir um carrinho
 
-Falta de estoque **não** entra na conferência: só o físico (`FN`/`SP`). Marca `QE` e `separacao.falta.registro` ficam na [feature](../feature/falta-estoque/README.md); não inventar scan das unidades faltantes.
+1. Use F4 e leia a etiqueta. O servidor confirma o percurso herdado da separação e o estágio CO. A demanda vem do físico separado. As faltas QE ficam fora.
+2. Leia o produto ou use o atalho `quantidade*código`. A [conversão de unidade](../contratos/conversao-unidade.md) precisa ser exata em quatro casas. Se houver duas unidades do mesmo produto, use um código que identifique a linha.
+3. F7 preenche os saldos por produto e unidade. A lixeira retira a leitura selecionada. F8 cancela as leituras ativas do estágio em lote e mantém o histórico CA. Confira os [comandos e a recuperação após queda](../contratos/leituras-conferencia.md).
+4. O [F10](../contratos/salvamento-conferencia.md) salva o carrinho. O [cancelamento](../contratos/cancelamento-conferencia.md) devolve o cadastro a SEPARADO. Para reunir carrinhos já conferidos, use o [agrupamento](../contratos/agrupar-carrinho.md).
+5. O [F12 do documento](../contratos/finalizacao-conferencia.md) encerra a conferência e o percurso. O último F10 e o saldo zerado mantêm o documento em andamento até essa confirmação.
 
-Código: `lib/src/pages/conferir/`, `lib/src/pages/conferencia/`.
+O F11 de recuperação de carrinho pertence à separação.

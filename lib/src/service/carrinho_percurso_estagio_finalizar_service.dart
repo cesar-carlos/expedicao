@@ -178,7 +178,7 @@ class CarrinhoPercursoEstagioFinalizarService {
           i.codConferente != original.codConferente ||
           i.codUnidadeMedida != original.codUnidadeMedida ||
           i.sessionId != original.sessionId ||
-          i.quantidade != original.quantidade) {
+          i.quantidadeExata != original.quantidadeExata) {
         conflito();
       }
     }
@@ -195,7 +195,7 @@ class CarrinhoPercursoEstagioFinalizarService {
                 d.codConferir != co.codOrigem ||
                 d.codCarrinhoPercurso != co.codCarrinhoPercurso ||
                 d.codCarrinho != co.codCarrinho ||
-                d.quantidadeConferida != 0,
+                d.quantidadeConferidaEscala != 0,
           )) {
         conflito();
       }

@@ -11,6 +11,7 @@ class ExpedicaoConferirItemUnidadeMedidaConsultaModel {
   final String unidadeMedidaPadrao;
   final String tipoFatorConversao;
   final double fatorConversao;
+  final String? fatorOriginal;
 
   /// `ConversaoUnidadeMedida.Codigo` (JSON `CodigoBarras` ou `Codigo`).
   /// Na linha padrão da view é `Produto.CodigoBarras1`.
@@ -28,6 +29,7 @@ class ExpedicaoConferirItemUnidadeMedidaConsultaModel {
     required this.unidadeMedidaPadrao,
     required this.tipoFatorConversao,
     required this.fatorConversao,
+    this.fatorOriginal,
     this.codigoBarras,
     this.observacao,
   });
@@ -57,6 +59,7 @@ class ExpedicaoConferirItemUnidadeMedidaConsultaModel {
           unidadeMedidaDescricao ?? this.unidadeMedidaDescricao,
       unidadeMedidaPadrao: unidadeMedidaPadrao ?? this.unidadeMedidaPadrao,
       tipoFatorConversao: tipoFatorConversao ?? this.tipoFatorConversao,
+      fatorOriginal: fatorConversao == null ? fatorOriginal : null,
       fatorConversao: fatorConversao ?? this.fatorConversao,
       codigoBarras: codigoBarras ?? this.codigoBarras,
       observacao: observacao ?? this.observacao,
@@ -64,7 +67,8 @@ class ExpedicaoConferirItemUnidadeMedidaConsultaModel {
   }
 
   factory ExpedicaoConferirItemUnidadeMedidaConsultaModel.fromJson(
-      Map<String, dynamic> json) {
+    Map<String, dynamic> json,
+  ) {
     try {
       return ExpedicaoConferirItemUnidadeMedidaConsultaModel(
         codEmpresa: json['CodEmpresa'],
@@ -76,7 +80,9 @@ class ExpedicaoConferirItemUnidadeMedidaConsultaModel {
         unidadeMedidaDescricao: json['UnidadeMedidaDescricao'],
         unidadeMedidaPadrao: json['UnidadeMedidaPadrao'] ?? 'S',
         tipoFatorConversao: json['TipoFatorConversao'] ?? 'M',
-        fatorConversao: json['FatorConversao'] == null ||
+        fatorOriginal: json['FatorConversao']?.toString(),
+        fatorConversao:
+            json['FatorConversao'] == null ||
                 json['FatorConversao'].toString().trim().isEmpty
             ? 1.0
             : AppHelper.stringToDouble(json['FatorConversao'].toString()),

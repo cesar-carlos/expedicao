@@ -50,6 +50,7 @@ class ScanConferenciaItemWidget extends StatelessWidget {
                       Expanded(
                         flex: 2,
                         child: QuantityWidget(
+                          casasDecimais: 4,
                           viewMode: !controller.viewMode,
                           qtdController: controller.quantidadeController,
                           qtdFocusNode: controller.quantidadeFocusNode,

@@ -1,3 +1,5 @@
+import 'falta_estoque_quantidade.dart';
+
 import 'package:app_expedicao/src/app/app_helper.dart';
 import 'package:app_expedicao/src/model/expedicao_conferencia_item_consulta_model.dart';
 
@@ -16,6 +18,11 @@ class ExpedicaoConferenciaItemModel {
   final int codProduto;
   final String codUnidadeMedida;
   final double quantidade;
+  final String? quantidadeOriginal;
+  int get quantidadeEscala =>
+      FaltaEstoqueQuantidade.escalaConferencia(quantidadeOriginal, quantidade);
+  String get quantidadeExata =>
+      FaltaEstoqueQuantidade.deEscala4Int(quantidadeEscala);
 
   ExpedicaoConferenciaItemModel({
     required this.codEmpresa,
@@ -32,6 +39,7 @@ class ExpedicaoConferenciaItemModel {
     required this.codProduto,
     required this.codUnidadeMedida,
     required this.quantidade,
+    this.quantidadeOriginal,
   });
 
   ExpedicaoConferenciaItemModel copyWith({
@@ -65,6 +73,7 @@ class ExpedicaoConferenciaItemModel {
       codProduto: codProduto ?? this.codProduto,
       codUnidadeMedida: codUnidadeMedida ?? this.codUnidadeMedida,
       quantidade: quantidade ?? this.quantidade,
+      quantidadeOriginal: quantidade == null ? quantidadeOriginal : null,
     );
   }
 
@@ -88,6 +97,7 @@ class ExpedicaoConferenciaItemModel {
       codProduto: model.codProduto,
       codUnidadeMedida: model.codUnidadeMedida,
       quantidade: model.quantidade,
+      quantidadeOriginal: model.quantidadeOriginal,
     );
   }
 
@@ -109,6 +119,7 @@ class ExpedicaoConferenciaItemModel {
         horaConferencia: json['HoraConferencia'],
         codProduto: json['CodProduto'],
         codUnidadeMedida: json['CodUnidadeMedida'],
+        quantidadeOriginal: json['Quantidade']?.toString(),
         quantidade: AppHelper.stringToDouble(json['Quantidade']),
       );
     } catch (_) {
@@ -131,7 +142,7 @@ class ExpedicaoConferenciaItemModel {
       'HoraConferencia': horaConferencia,
       'CodProduto': codProduto,
       'CodUnidadeMedida': codUnidadeMedida,
-      'Quantidade': quantidade.toStringAsFixed(4),
+      'Quantidade': quantidadeExata,
     };
   }
 

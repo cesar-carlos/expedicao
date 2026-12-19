@@ -3,6 +3,8 @@ import 'package:app_expedicao/src/service/conferir_services.dart';
 
 import 'dart:async';
 
+import '../../service/leitura_conferencia.dart';
+
 import 'package:app_expedicao/src/app/app_error.dart';
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 import 'package:app_expedicao/src/service/carrinho_percurso_estagio_services.dart';
@@ -21,22 +23,16 @@ import 'package:app_expedicao/src/model/expedicao_conferir_consulta_model.dart';
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
 import 'package:app_expedicao/src/pages/conferir/conferir_controller.dart';
 import 'package:app_expedicao/src/model/repository_event_listener_model.dart';
-import 'package:app_expedicao/src/service/conferencia_remover_item_service.dart';
-import 'package:app_expedicao/src/model/expedicao_conferir_item_consulta_model.dart';
-import 'package:app_expedicao/src/model/expedicao_conferencia_item_consulta_model.dart';
 import 'package:app_expedicao/src/pages/common/widget/loading_process_dialog_generic_widget.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
 import 'package:app_expedicao/src/pages/common/Identificacao_dialog/identificacao_dialog_view.dart';
 import 'package:app_expedicao/src/repository/expedicao_carrinho_percurso/carrinho_percurso_estagio_event_repository.dart';
-import 'package:app_expedicao/src/repository/expedicao_conferencia_item/conferencia_item_event_repository.dart';
-import 'package:app_expedicao/src/repository/expedicao_conferir_item/conferir_item_event_repository.dart';
 import 'package:app_expedicao/src/repository/expedicao_conferir/conferir_event_repository.dart';
 import 'package:app_expedicao/src/pages/conferencia/grid/conferencia_carrinho_grid_controller.dart';
 import 'package:app_expedicao/src/pages/common/confirmation_dialog/confirmation_dialog_view.dart';
 import 'package:app_expedicao/src/pages/conferido_carrinhos/conferido_carrinhos_controller.dart';
 import 'package:app_expedicao/src/pages/common/message_dialog/message_dialog_view.dart';
 import 'package:app_expedicao/src/pages/conferir/grid/conferir_grid_controller.dart';
-import 'package:app_expedicao/src/service/conferencia_adicionar_item_service.dart';
 import 'package:app_expedicao/src/service/conferir_consultas_services.dart';
 import 'package:app_expedicao/src/service/cancelamento_service.dart';
 import 'package:app_expedicao/src/model/processo_executavel_model.dart';
@@ -58,8 +54,6 @@ class ConferenciaController extends GetxController {
   bool _cartIndicatorComplit = false;
   bool _processando = false;
 
-  // Reservado para a validação de setor de conferência (hoje comentada).
-  // ignore: unused_field
   late ProcessoExecutavelModel _processoExecutavel;
   late ConferirGridController _conferirGridController;
   late ConferenciaCarrinhoGridController _conferenciaGridController;
@@ -269,7 +263,15 @@ class ConferenciaController extends GetxController {
 
   Future<void> atualizarSalvamento() => _reloadAfterConnection();
 
-  Future<void> _reloadAfterConnection() async {
+  Future<void> _fila = Future.value();
+  Future<void> _reloadAfterConnection() {
+    final leitura = _fila.then((_) => _reler());
+    _fila = leitura.catchError((Object _) {});
+    return leitura;
+  }
+
+  Future<void> _reler() async {
+    if (isClosed) return;
     final stages = await CarrinhoPercursoEstagioServices().select(
       QueryBuilder()
           .equals('CodEmpresa', percursoEstagioConsulta.codEmpresa)
@@ -298,6 +300,7 @@ class ConferenciaController extends GetxController {
             documento.codCarrinhoPercurso != alvo.codCarrinhoPercurso) ||
         alvo.codCarrinho <= 0 ||
         (int.tryParse(alvo.item) ?? 0) <= 0 ||
+        stages.single.codUsuarioInicio != alvo.codUsuarioInicio ||
         stages.single.codEmpresa != alvo.codEmpresa ||
         stages.single.origem != alvo.origem ||
         stages.single.codOrigem != alvo.codOrigem ||
@@ -339,6 +342,8 @@ class ConferenciaController extends GetxController {
           (i) =>
               i.codEmpresa != alvo.codEmpresa ||
               i.codConferir != alvo.codOrigem ||
+              i.origem != documento.origem ||
+              i.codOrigem != documento.codOrigem ||
               i.codCarrinho != alvo.codCarrinho,
         ) ||
         unidades.any(
@@ -362,17 +367,21 @@ class ConferenciaController extends GetxController {
     final realizados = conferidos
         .where(
           (i) =>
+              i.situacao != 'CA' &&
               i.codCarrinhoPercurso == alvo.codCarrinhoPercurso &&
               AppHelper.sameGridItem(i.itemCarrinhoPercurso, alvo.item),
         )
         .toList();
 
+    if (situacao == ExpedicaoSituacaoModel.conferindo) {
+      LeituraConferencia.validarGrade(pendentes, realizados);
+    }
+    _versaoGrade++;
     // Só substitua as grades após a leitura completa, sem aguardar entre elas.
     setSituacao = situacao;
     _viewMode.value =
-        !(situacao == ExpedicaoSituacaoModel.conferindo ||
-            situacao == ExpedicaoSituacaoModel.emAndamento ||
-            situacao == ExpedicaoSituacaoModel.emConverencia);
+        situacao != ExpedicaoSituacaoModel.conferindo ||
+        alvo.codUsuarioInicio != _processoExecutavel.codUsuario;
     _conferirGridController.removeAllGrid();
     _conferirGridController.addAllUnidade(unidades);
     _conferirGridController.addAllGrid(pendentes);
@@ -385,9 +394,7 @@ class ConferenciaController extends GetxController {
   bool get viewMode {
     if (Get.isRegistered<ExpedicaoConferirConsultaModel>()) {
       final situacao = Get.find<ExpedicaoConferirConsultaModel>().situacao;
-      if (situacao == ExpedicaoSituacaoModel.cancelada ||
-          situacao == ExpedicaoSituacaoModel.conferido ||
-          situacao == ExpedicaoSituacaoModel.agrupado) {
+      if (!const {'EM CONFERENCIA', 'EM ANDAMENTO'}.contains(situacao)) {
         return true;
       }
     }
@@ -401,19 +408,22 @@ class ConferenciaController extends GetxController {
   }
 
   Future<void> onSubmittedScan(String? value) async {
-    if (value == null) return;
+    if (value == null || _leiturasEmCurso > 0 || _processando) return;
     if (value.isNotEmpty) scanController.text = value;
     await _addItemConferencia();
   }
 
   Future<void> onSubmittedQuantity(String? value) async {
-    if (value != null) _addItemConferencia();
+    if (value != null) await _addItemConferencia();
   }
 
   int _leiturasEmCurso = 0;
 
   Future<void> _addItemConferencia() async {
-    if (_processando || _conferidoCarrinhosController.processando) return;
+    if (viewMode || _processando || _conferidoCarrinhosController.processando) {
+      return;
+    }
+    if (_leiturasEmCurso > 0) return;
     _leiturasEmCurso++;
     try {
       await _registrarLeitura();
@@ -431,7 +441,7 @@ class ConferenciaController extends GetxController {
       }
       return;
     }
-    if (isClosed) return;
+    if (isClosed || viewMode) return;
     final scanValue = scanController.text;
     final textQuantityValue = quantidadeController.text;
     final leitura = AppScanQuantidade.parse(scanValue);
@@ -480,7 +490,7 @@ class ConferenciaController extends GetxController {
       await MessageDialogView.show(
         context: Get.context!,
         message: 'Valor invalido!',
-        detail: 'Digite a quantidade do produto para fazer a separação!',
+        detail: 'Digite a quantidade do produto para conferir.',
       );
 
       quantidadeController.text = '1,000';
@@ -498,68 +508,7 @@ class ConferenciaController extends GetxController {
       await MessageDialogView.show(
         context: Get.context!,
         message: 'Produto não encontrado!',
-        detail: 'Este produto não esta na lista de conferencia deste carrinho!',
-      );
-
-      displayController.text = '';
-      scanFocusNode.requestFocus();
-      scanController.clear();
-      return;
-    }
-
-    // TESTE: validação de setor de conferência desligada temporariamente.
-    // Só descomentar se for pedido explicitamente.
-    // if (!AppHelper.setorPermitido(
-    //   _processoExecutavel.codSetorConferencia,
-    //   itemConferirConsulta.codSetorEstoque,
-    // )) {
-    //   AppAudioHelper().play('/error.wav');
-    //   await MessageDialogView.show(
-    //     context: Get.context!,
-    //     message: 'Produto fora do setor conferência!',
-    //     detail: 'Este produto não esta no seu setor de conferência!',
-    //   );
-    //
-    //   displayController.text = '';
-    //   scanFocusNode.requestFocus();
-    //   scanController.clear();
-    //   return;
-    // }
-
-    double qtdConfDigitada = leitura.quantidadeDigitada(textQuantityValue);
-
-    final unidadeMedida = _conferirGridController.findUnidadeByCodigo(scanText);
-
-    if (unidadeMedida != null &&
-        unidadeMedida.codProduto == itemConferirConsulta.codProduto) {
-      if (unidadeMedida.tipoFatorConversao != 'M') {
-        qtdConfDigitada = qtdConfDigitada / unidadeMedida.fatorConversao;
-      } else {
-        qtdConfDigitada = qtdConfDigitada * unidadeMedida.fatorConversao;
-      }
-    }
-
-    double qtdProductConferirGrid = _conferirGridController.totalQtdProduct(
-      itemConferirConsulta.codProduto,
-    );
-
-    double qtdProductConferidaGrid =
-        _conferirGridController.totalQtdProductChecked(
-          itemConferirConsulta.codProduto,
-        ) +
-        qtdConfDigitada;
-
-    final carrinhoPercursoAdicionarItemService =
-        ConferenciaAdicionarItemService(
-          percursoEstagioConsulta: percursoEstagioConsulta,
-        );
-
-    if (qtdProductConferidaGrid > qtdProductConferirGrid) {
-      AppAudioHelper().play('/error.wav');
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Quantidade excedida!',
-        detail: 'Quantidade excedida para o produto!',
+        detail: 'Confira o código e a unidade. A leitura deve identificar uma única linha deste carrinho.',
       );
 
       displayController.text = '';
@@ -569,84 +518,78 @@ class ConferenciaController extends GetxController {
     }
 
     try {
-      final conferenciaItemConsulta = await carrinhoPercursoAdicionarItemService
-          .add(
-            codProduto: itemConferirConsulta.codProduto,
-            codUnidadeMedida: itemConferirConsulta.codUnidadeMedida,
-            quantidade: qtdConfDigitada,
-          );
-
-      if (conferenciaItemConsulta == null) {
-        AppAudioHelper().play('/error.wav');
-        await MessageDialogView.show(
-          context: Get.context!,
-          message: 'Não foi possível conferir o item',
-          detail: 'O servidor não devolveu o item conferido. Tente novamente. Se o problema continuar, verifique a conexão.',
-        );
-
-        displayController.text = '';
-        scanFocusNode.requestFocus();
-        scanController.clear();
-        return;
-      }
-
-      displayController.text = itemConferirConsulta.nomeProduto;
-      _conferenciaGridController.addGrid(conferenciaItemConsulta);
-
-      final itemSeparar = _findItemConferirGrid(
-        conferenciaItemConsulta.codProduto,
+      final unidade = _conferirGridController.findUnidadeByCodigo(scanText);
+      final converter =
+          unidade != null &&
+          unidade.codUnidadeMedida != itemConferirConsulta.codUnidadeMedida;
+      final escala = leitura.quantidadeSeparacao(
+        textQuantityValue,
+        fator: converter
+            ? unidade.fatorOriginal ?? unidade.fatorConversao.toString()
+            : '1',
+        multiplicar: unidade == null || unidade.tipoFatorConversao == 'M',
       );
-      if (itemSeparar == null) {
-        AppAudioHelper().play('/error.wav');
-        await MessageDialogView.show(
-          context: Get.context!,
-          message: 'Produto não encontrado',
-          detail: 'O item conferido não está na lista de conferência deste carrinho.',
+      if (escala == null) {
+        throw AppError(
+          'Quantidade inválida. A conversão deve ser exata em até quatro casas decimais.',
         );
-        scanController.text = '';
-        scanFocusNode.requestFocus();
-        return;
       }
-
-      _conferirGridController.updateGrid(
-        itemSeparar.copyWith(
-          quantidadeConferida:
-              itemSeparar.quantidadeConferida +
-              conferenciaItemConsulta.quantidade,
+      if (escala >
+          itemConferirConsulta.quantidadeEscala -
+              itemConferirConsulta.quantidadeConferidaEscala) {
+        throw AppError('Quantidade excedida para o produto nesta unidade.');
+      }
+      await _registrar([
+        LeituraConferencia.bipar(
+          itemConferirConsulta.codProduto,
+          itemConferirConsulta.codUnidadeMedida,
+          escala,
         ),
-      );
-
-      _conferenciaGridController.highlightItem(conferenciaItemConsulta.item);
+      ]);
+      if (isClosed) return;
+      displayController.text = itemConferirConsulta.nomeProduto;
       _conferirGridController.highlightItem(
-        itemSeparar.item,
+        itemConferirConsulta.item,
         scrollMain: false,
       );
-
       scanController.text = '';
       quantidadeController.text = '1,000';
       AppAudioHelper().play('/success.wav');
       scanFocusNode.requestFocus();
     } catch (e) {
+      if (isClosed) return;
+      scanController.clear();
       AppAudioHelper().play('/error.wav');
       await MessageDialogView.showError(context: Get.context!, error: e);
       scanFocusNode.requestFocus();
     }
   }
 
-  bool validQuantitySeparate(String scanText, double value) {
-    bool isBarCode = AppHelper.isBarCode(scanText);
-    int? codProduto = isBarCode
-        ? _conferirGridController.findcodProdutoFromBarCode(scanText.trim())
-        : AppHelper.tryStringToIntOrNull(scanText.trim());
-
-    if (codProduto == null) return false;
-
-    final totalConferir = _conferirGridController.totalQtdProduct(codProduto);
-    final totalSeparada = _conferirGridController.totalQtdProductChecked(
-      codProduto,
+  Future<void> _registrar(List<LinhaCO> itens, {bool remover = false}) async {
+    final socket = Get.find<AppSocketConfig>();
+    final versao = _versaoGrade;
+    await LeituraConferencia(
+      socket,
+      _processoExecutavel.codEmpresa,
+      _processoExecutavel.codOrigem,
+      _processoExecutavel.codUsuario,
+    ).executar(
+      percursoEstagioConsulta,
+      itens,
+      remover: remover,
+      editavel: () =>
+          !isClosed &&
+          versao == _versaoGrade &&
+          !viewMode &&
+          !_conferidoCarrinhosController.processando,
+      reler: () async {
+        if (isClosed) {
+          throw AppError('Reabra a conferência para consultar o saldo.');
+        }
+        await Get.find<ConferirController>().atualizarSalvamento();
+        if (isClosed) throw AppError('Confira os itens da conferência.');
+      },
     );
-    if ((totalSeparada + value) > totalConferir) return false;
-    return true;
   }
 
   Future<void> _onRemoveItemConferenciaGrid() async {
@@ -661,219 +604,103 @@ class ConferenciaController extends GetxController {
         return;
       }
 
-      // TESTE: validação de setor de conferência desligada temporariamente.
-      // Só descomentar se for pedido explicitamente.
-      // final itemConferirSetor = _findItemConferirGrid(el.codProduto);
-      // if (itemConferirSetor != null &&
-      //     !AppHelper.setorPermitido(
-      //       _processoExecutavel.codSetorConferencia,
-      //       itemConferirSetor.codSetorEstoque,
-      //     )) {
-      //   await MessageDialogView.show(
-      //     context: Get.context!,
-      //     message: 'Não é possivel remover!',
-      //     detail: 'O produto não esta no seu setor conferência!',
-      //   );
-      //
-      //   return;
-      // }
-
       final bool? confirmation = await ConfirmationDialogView.show(
         context: Get.context!,
         message: 'Deseja realmente excluir o item?',
         detail: 'O item será removido do carrinho.',
       );
 
-      if (confirmation != null && confirmation) {
+      if (confirmation == true &&
+          !isClosed &&
+          !_processando &&
+          _leiturasEmCurso == 0) {
+        _processando = true;
         try {
           await LoadingProcessDialogGenericWidget.show<bool>(
             context: Get.context!,
             process: () async {
-              await ConferenciaRemoverItemService(
-                percursoEstagioConsulta: percursoEstagioConsulta,
-              ).remove(item: el.item);
-
-              _conferenciaGridController.removeGrid(el);
-
-              final itemConferir = _findItemConferirGrid(el.codProduto);
-              if (itemConferir != null) {
-                final quantidadeConferida =
-                    itemConferir.quantidadeConferida - el.quantidade;
-                _conferirGridController.updateGrid(
-                  itemConferir.copyWith(
-                    quantidadeConferida: quantidadeConferida < 0
-                        ? 0.00
-                        : quantidadeConferida,
-                  ),
-                );
-              }
-
-              _conferenciaGridController.update();
-              _conferirGridController.clearHighlight();
+              await _registrar(
+                LeituraConferencia.excluir(percursoEstagioConsulta, [el]),
+                remover: true,
+              );
               return true;
             },
           );
         } catch (_) {
           // O snackbar do loading já mostrou AppError.display.
+        } finally {
+          _processando = false;
         }
       }
 
-      if (scanFocusNode.canRequestFocus) {
+      if (!isClosed && scanFocusNode.canRequestFocus) {
         scanFocusNode.requestFocus();
       }
     };
   }
 
-  Future<void> onConferirTudo() async {
-    if (_processando) {
+  Future<void> onConferirTudo() => _lote(remover: false);
+
+  Future<void> onReconferirTudo() => _lote(remover: true);
+
+  int _versaoGrade = 0;
+  Future<void> _lote({required bool remover}) async {
+    if (_processando ||
+        _leiturasEmCurso > 0 ||
+        _conferidoCarrinhosController.processando) {
       return;
     }
-
-    final double totalSeparar = _conferirGridController.totalQuantity();
-    final double totalSeparado = _conferirGridController
-        .totalQuantitySeparetion();
-
-    if (viewMode) {
-      await MessageDialogView.show(
+    _processando = true;
+    try {
+      if (viewMode ||
+          (remover
+              ? _conferenciaGridController.itens.isEmpty
+              : isComplitCart)) {
+        await MessageDialogView.show(
+          context: Get.context!,
+          message: remover
+              ? 'Não é possível reconferir o carrinho'
+              : 'Não é possível conferir o carrinho',
+          detail: viewMode
+              ? 'O carrinho está em modo de consulta.'
+              : remover
+              ? 'Não há leituras ativas.'
+              : 'Todos os itens já foram conferidos.',
+        );
+        return;
+      }
+      final versao = _versaoGrade;
+      final confirmation = await IdentificacaoDialogView.show(
         context: Get.context!,
-        message: 'Não é possivel conferir tudo!',
-        detail: 'O carrinho esta em modo de visualização..',
       );
-
-      return;
-    }
-
-    if (totalSeparado >= totalSeparar) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Não existe itens para conferir!',
-        detail: 'Todos os itens ja foram separados!',
-      );
-
-      return;
-    }
-
-    final confirmation = await IdentificacaoDialogView.show(
-      context: Get.context!,
-    );
-
-    if (confirmation != null) {
-      final carrinhoPercursoAdicionarItemService =
-          ConferenciaAdicionarItemService(
-            percursoEstagioConsulta: percursoEstagioConsulta,
-          );
-
-      _processando = true;
+      if (confirmation == null || isClosed) return;
       try {
         await LoadingProcessDialogGenericWidget.show<bool>(
           context: Get.context!,
           process: () async {
-            final response = await carrinhoPercursoAdicionarItemService
-                .addAll();
-            _conferenciaGridController.addAllGrid(response);
-
-            final atualizados = <int, ExpedicaoConferirItemConsultaModel>{};
-            for (final el in response) {
-              final itemConferir =
-                  atualizados[el.codProduto] ??
-                  _findItemConferirGrid(el.codProduto);
-              if (itemConferir == null) {
-                continue;
-              }
-
-              atualizados[el.codProduto] = itemConferir.copyWith(
-                quantidadeConferida:
-                    itemConferir.quantidadeConferida + el.quantidade,
+            if (isClosed || versao != _versaoGrade) {
+              throw AppError(
+                'A grade mudou. Confira os itens antes de confirmar novamente.',
               );
             }
-
-            _conferirGridController.updateAllGrid(atualizados.values.toList());
-            _conferirGridController.clearHighlight();
-            _conferenciaGridController.clearHighlight();
-            _conferenciaGridController.update();
-            _conferirGridController.update();
+            final itens = remover
+                ? LeituraConferencia.excluir(
+                    percursoEstagioConsulta,
+                    _conferenciaGridController.itens,
+                  )
+                : LeituraConferencia.saldos(_conferirGridController.itens);
+            await _registrar(itens, remover: remover);
             return true;
           },
         );
       } catch (_) {
-        // O snackbar do loading já mostrou AppError.display.
-      } finally {
-        _processando = false;
+        // O diálogo de processamento já mostrou o erro.
       }
-    }
-
-    if (scanFocusNode.canRequestFocus) {
-      scanFocusNode.requestFocus();
-    }
-  }
-
-  Future<void> onReconferirTudo() async {
-    if (_processando) {
-      return;
-    }
-
-    if (viewMode) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Não é possivel reconferir!',
-        detail: 'O carrinho esta em modo de visualização..',
-      );
-
-      return;
-    }
-
-    if (_conferenciaGridController.totalQuantity() == 0) {
-      await MessageDialogView.show(
-        context: Get.context!,
-        message: 'Não existe itens no carrinho!',
-        detail: 'Não é possivel reconferir, pois não existe itens no carrinho!',
-      );
-
-      return;
-    }
-
-    final confirmation = await IdentificacaoDialogView.show(
-      context: Get.context!,
-    );
-
-    if (confirmation != null) {
-      _processando = true;
-      try {
-        await LoadingProcessDialogGenericWidget.show<bool>(
-          context: Get.context!,
-          process: () async {
-            await ConferenciaRemoverItemService(
-              percursoEstagioConsulta: percursoEstagioConsulta,
-            ).removeAllItensCart();
-
-            final atualizados = <int, ExpedicaoConferirItemConsultaModel>{};
-            for (final el in List.of(_conferenciaGridController.itens)) {
-              final itemConferir = _findItemConferirGrid(el.codProduto);
-              if (itemConferir == null) {
-                continue;
-              }
-
-              atualizados[el.codProduto] = itemConferir.copyWith(
-                quantidadeConferida: 0.00,
-              );
-            }
-
-            _conferirGridController.updateAllGrid(atualizados.values.toList());
-            _conferenciaGridController.removeAllGrid();
-            _conferirGridController.clearHighlight();
-            _conferenciaGridController.update();
-            return true;
-          },
-        );
-      } catch (_) {
-        // O snackbar do loading já mostrou AppError.display.
-      } finally {
-        _processando = false;
+    } finally {
+      _processando = false;
+      if (!isClosed && scanFocusNode.canRequestFocus) {
+        scanFocusNode.requestFocus();
       }
-    }
-
-    if (scanFocusNode.canRequestFocus) {
-      scanFocusNode.requestFocus();
     }
   }
 
@@ -911,11 +738,6 @@ class ConferenciaController extends GetxController {
     _conferirGridController.ensureHighlightedVisible(scrollMain: false);
   }
 
-  ExpedicaoConferirItemConsultaModel? _findItemConferirGrid(int codProduto) {
-    final el = _conferirGridController.findCodProduto(codProduto);
-    return el;
-  }
-
   void _aplicarSituacaoDocumento(String situacao) {
     if (Get.isRegistered<ExpedicaoConferirConsultaModel>()) {
       Get.find<ExpedicaoConferirConsultaModel>().situacao = situacao;
@@ -934,8 +756,6 @@ class ConferenciaController extends GetxController {
     final carrinhoPercursoEvent =
         CarrinhoPercursoEstagioEventRepository.instancia;
 
-    final conferenciaItemEvent = ConferenciaItemEventRepository.instancia;
-    final conferirItemEvent = ConferirItemEventRepository.instancia;
     final conferirEvent = ConferirEventRepository.instancia;
 
     final updateCarrinhoPercurso = RepositoryEventListenerModel(
@@ -973,6 +793,10 @@ class ConferenciaController extends GetxController {
             continue;
           }
 
+          if (itemConsulta.situacao == 'CONFERINDO' &&
+              percursoEstagioConsulta.situacao != 'CONFERINDO') {
+            continue;
+          }
           setSituacao = itemConsulta.situacao;
           AppSocketListenLog.applied(
             origem: 'ConferenciaController.carrinho',
@@ -984,7 +808,8 @@ class ConferenciaController extends GetxController {
           if (itemConsulta.situacao == ExpedicaoSituacaoModel.conferindo ||
               itemConsulta.situacao == ExpedicaoSituacaoModel.emAndamento ||
               itemConsulta.situacao == ExpedicaoSituacaoModel.emConverencia) {
-            _viewMode.value = false;
+            _viewMode.value =
+                itemConsulta.codUsuarioInicio != _processoExecutavel.codUsuario;
             update();
           }
 
@@ -1067,120 +892,21 @@ class ConferenciaController extends GetxController {
       },
     );
 
-    final updateConferirItem = RepositoryEventListenerModel(
-      id: uuid.v4(),
-      event: Event.update,
-      allEvent: false,
-      callback: (data) async {
-        for (var el in data.mutation) {
-          final item = ExpedicaoConferirItemConsultaModel.fromJson(el);
-
-          if (item.codEmpresa == percursoEstagioConsulta.codEmpresa &&
-              ExpedicaoOrigemModel.conferencia ==
-                  percursoEstagioConsulta.origem &&
-              item.codConferir == percursoEstagioConsulta.codOrigem &&
-              item.codCarrinho == percursoEstagioConsulta.codCarrinho) {
-            _conferirGridController.updateGrid(item);
-            _conferirGridController.update();
-          }
-        }
-      },
-    );
-
-    final insertConferenciaItem = RepositoryEventListenerModel(
-      id: uuid.v4(),
-      event: Event.insert,
-      allEvent: false,
-      callback: (data) async {
-        for (var el in data.mutation) {
-          final item = ExpedicaConferenciaItemConsultaModel.fromJson(el);
-          if (AppSocketListenLog.isOwnSession(
-            envelopeSession: data.session,
-            socketId: Get.find<AppSocketConfig>().sessionId,
-            rowSessionId: item.sessionId,
-          )) {
-            continue;
-          }
-
-          if (item.codEmpresa == percursoEstagioConsulta.codEmpresa &&
-              ExpedicaoOrigemModel.conferencia ==
-                  percursoEstagioConsulta.origem &&
-              item.codConferir == percursoEstagioConsulta.codOrigem &&
-              item.codCarrinho == percursoEstagioConsulta.codCarrinho) {
-            _conferenciaGridController.addGrid(item);
-            _conferenciaGridController.update();
-          }
-        }
-      },
-    );
-
-    final updateConferenciaItem = RepositoryEventListenerModel(
-      id: uuid.v4(),
-      event: Event.update,
-      allEvent: false,
-      callback: (data) async {
-        for (var el in data.mutation) {
-          final item = ExpedicaConferenciaItemConsultaModel.fromJson(el);
-          if (AppSocketListenLog.isOwnSession(
-            envelopeSession: data.session,
-            socketId: Get.find<AppSocketConfig>().sessionId,
-            rowSessionId: item.sessionId,
-          )) {
-            continue;
-          }
-
-          if (item.codEmpresa == percursoEstagioConsulta.codEmpresa &&
-              ExpedicaoOrigemModel.conferencia ==
-                  percursoEstagioConsulta.origem &&
-              item.codConferir == percursoEstagioConsulta.codOrigem &&
-              item.codCarrinho == percursoEstagioConsulta.codCarrinho) {
-            _conferenciaGridController.updateGrid(item);
-            _conferenciaGridController.update();
-          }
-        }
-      },
-    );
-
-    final deleteConferenciaItem = RepositoryEventListenerModel(
-      id: uuid.v4(),
-      event: Event.delete,
-      allEvent: false,
-      callback: (data) async {
-        for (var el in data.mutation) {
-          final item = ExpedicaConferenciaItemConsultaModel.fromJson(el);
-
-          _conferenciaGridController.removeGrid(item);
-          _conferenciaGridController.update();
-        }
-      },
-    );
-
-    conferirItemEvent.addListener(updateConferirItem);
     conferirEvent.addListener(conferir);
     carrinhoPercursoEvent.addListener(updateCarrinhoPercurso);
-    conferenciaItemEvent.addListener(insertConferenciaItem);
-    conferenciaItemEvent.addListener(updateConferenciaItem);
-    conferenciaItemEvent.addListener(deleteConferenciaItem);
 
     _pageListerner.add(updateCarrinhoPercurso);
     _pageListerner.add(conferir);
-    _pageListerner.add(updateConferenciaItem);
-    _pageListerner.add(insertConferenciaItem);
-    _pageListerner.add(deleteConferenciaItem);
-    _pageListerner.add(updateConferirItem);
   }
 
   void _removeliteners() {
     final carrinhoPercursoEvent =
         CarrinhoPercursoEstagioEventRepository.instancia;
 
-    final conferenciaItemEvent = ConferenciaItemEventRepository.instancia;
-    final conferirItemEvent = ConferirItemEventRepository.instancia;
     final conferirEvent = ConferirEventRepository.instancia;
 
     carrinhoPercursoEvent.removeListeners(_pageListerner);
-    conferenciaItemEvent.removeListeners(_pageListerner);
-    conferirItemEvent.removeListeners(_pageListerner);
+
     conferirEvent.removeListeners(_pageListerner);
     _pageListerner.clear();
   }
