@@ -230,6 +230,7 @@ class AppSocketConfig extends GetxController {
   // Conservar o bloqueio inclusive após fechar o diálogo que iniciou a ação.
   final _canceladasSE = <(String, int, int)>{};
 
+  final _avisosFalta = <(String, String, String, String, int, int)>{};
   final _monitores = <(String, int, int), BloqueioCancelamentoSE>{};
 
   BloqueioCancelamentoSE monitorarSE(
@@ -698,7 +699,6 @@ class AppSocketConfig extends GetxController {
     final socket = _socket;
     if (socket == null) return;
 
-    final avisosFalta = <(String, String, String, String, int, int)>{};
     // O aviso do F9 identifica a linha, mas não traz os novos saldos.
     // Reutiliza a releitura coordenada do documento e dos carrinhos abertos.
     for (final canal in const [
@@ -756,17 +756,17 @@ class AppSocketConfig extends GetxController {
         final chave = (
           servidor.toLowerCase(),
           canal,
-          sessao,
+          excluir ? sessao : '',
           id.toLowerCase(),
           empresa,
           documento,
         );
-        if (!avisosFalta.add(chave)) return;
-        if (avisosFalta.length > 256) avisosFalta.remove(avisosFalta.first);
+        if (!_avisosFalta.add(chave)) return;
+        if (_avisosFalta.length > 256) _avisosFalta.remove(_avisosFalta.first);
         recovery.invalidate();
         unawaited(
           recovery.refresh().catchError((Object erro) {
-            avisosFalta.remove(chave);
+            _avisosFalta.remove(chave);
             AppSocketListenLog.error(canal, erro);
           }),
         );
@@ -779,7 +779,6 @@ class AppSocketConfig extends GetxController {
       }
     });
     socket.onConnect((_) {
-      avisosFalta.clear();
       _isConnected.value = true;
       if (_everConnected &&
           !trafficPaused.value &&

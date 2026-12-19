@@ -93,6 +93,7 @@ void main() {
           String sessao = 'outra',
           String tipo = 'QE',
           bool erro = false,
+          String uuid = '1b37ae03-588c-4e79-be98-7de14217b8a5',
         }) {
           socket.emitEvent([
             canal,
@@ -108,7 +109,7 @@ void main() {
                   if (canal.contains('delete'))
                     'Situacao': tipo
                   else
-                    'Operacao': '1b37ae03-588c-4e79-be98-7de14217b8a5',
+                    'Operacao': uuid,
                 },
               ],
             }),
@@ -126,7 +127,12 @@ void main() {
         emitir();
         await config.recovery.refresh();
         expect([reads, carrinho], [1, 1]);
-        emitir(sessao: 'nova');
+        if (!canal.contains('delete')) {
+          emitir(sessao: 'nova', uuid: '1B37AE03-588C-4E79-BE98-7DE14217B8A5');
+          await config.recovery.refresh();
+          expect([reads, carrinho], [1, 1]);
+        }
+        emitir(sessao: 'nova', uuid: '1b37ae03-588c-4e79-be98-7de14217b8a6');
         await config.recovery.refresh();
         expect([reads, carrinho], [2, 2]);
         expect(monitor.bloqueado, isTrue);
