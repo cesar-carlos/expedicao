@@ -11,7 +11,6 @@ import 'package:app_expedicao/src/app/socket_recovery.dart';
 import 'package:app_expedicao/src/app/socket_mutation_operation.dart';
 import 'package:app_expedicao/src/app/app_socket_listen_log.dart';
 import 'package:app_expedicao/src/app/app_api_file_init.dart';
-import 'package:app_expedicao/src/model/basic_event_model.dart';
 import 'package:app_expedicao/src/model/pagination/paged_query.dart';
 import 'package:app_expedicao/src/model/pagination/pagination.dart';
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
@@ -709,15 +708,33 @@ class AppSocketConfig extends GetxController {
     ]) {
       socket.on(canal, (evento) {
         if (!identical(socket, _socket) || socket.disconnected) return;
-        final aviso = BasicEventModel.parse(evento);
-        if (aviso.session.isEmpty || aviso.session == socket.id) return;
-        final linha = aviso.mutation.singleOrNull;
-        if (linha == null || aviso.responseIn.trim().isEmpty) return;
+        final dynamic envelope;
+        try {
+          envelope = _decodePayload(evento);
+        } on FormatException {
+          return;
+        }
+        if (envelope is! Map || envelope['Error'] != null) return;
+        final sessao = envelope['Session'];
+        final resposta = envelope['ResponseIn'];
+        final linhas = envelope['Mutation'];
+        if (sessao is! String ||
+            sessao.trim().isEmpty ||
+            sessao == socket.id ||
+            resposta is! String ||
+            resposta.trim().isEmpty ||
+            linhas is! List ||
+            linhas.length != 1 ||
+            linhas.single is! Map) {
+          return;
+        }
+        final linha = linhas.single as Map;
         final empresa = linha['CodEmpresa'];
         final documento = linha['CodSepararEstoque'];
         final item = linha['Item'];
         final excluir = canal == 'separacao.item.delete.listen';
-        final id = excluir ? aviso.responseIn : linha['Operacao'];
+        if (!excluir && linha.length != 4) return;
+        final id = excluir ? resposta : linha['Operacao'];
         if (empresa is! int ||
             documento is! int ||
             !_monitores.containsKey((
@@ -739,7 +756,7 @@ class AppSocketConfig extends GetxController {
         final chave = (
           servidor.toLowerCase(),
           canal,
-          aviso.session,
+          sessao,
           id.toLowerCase(),
           empresa,
           documento,

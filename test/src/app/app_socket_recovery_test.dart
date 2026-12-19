@@ -92,11 +92,13 @@ void main() {
           int doc = 71,
           String sessao = 'outra',
           String tipo = 'QE',
+          bool erro = false,
         }) {
           socket.emitEvent([
             canal,
             jsonEncode({
               'Session': sessao,
+              if (erro) 'Error': 'falha',
               'ResponseIn': 'resposta',
               'Mutation': [
                 {
@@ -113,6 +115,7 @@ void main() {
           ]);
         }
 
+        emitir(erro: true);
         emitir(empresa: 2);
         emitir(doc: 72);
         emitir(sessao: 'session-1');
@@ -154,7 +157,13 @@ void main() {
         {
           'Session': 'outra',
           'ResponseIn': 'resp',
-          'Mutation': [{...chave, 'Item':'00001','Operacao':'1b37ae03-588c-4e79-be98-7de14217b8a5'}],
+          'Mutation': [
+            {
+              ...chave,
+              'Item': '00001',
+              'Operacao': '1b37ae03-588c-4e79-be98-7de14217b8a5',
+            },
+          ],
         },
       ]);
       await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
