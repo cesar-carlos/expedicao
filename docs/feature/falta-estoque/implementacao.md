@@ -77,7 +77,7 @@ Envelope legado. Canal `${socket.id} <evento>`. Sem JWT.
 | `separacao.falta.contexto` | `Where` → `Revisao`, saldos, produto | `queryMapped`. Where: `CodEmpresa`, `CodSepararEstoque`, `Item`, `CodUsuario`, `CodSetorEstoqueUsuario`. Não chamar se a linha já tem ocorrência |
 | `separacao.falta.registro` | Um objeto em `Mutation` | `mutateMapped`. Servidor grava ocorrência + `QE` no mesmo commit. Linha com ocorrência ativa: o modal **não** chama |
 | `separacao.falta.correcao.contexto` | `Where` → ocorrência, `ItemMarca`, destino da QE, saldos | `queryMapped`. Mesmo Where do contexto inicial. V15; `[NOT_FOUND]`/timeout → fluxo legado |
-| `separacao.falta.correcao` | Um objeto em `Mutation` | `mutateMapped`. Substitui o total; preserva ocorrência/`QE`. Destino copiado do contexto. Sem listen novo |
+| `separacao.falta.correcao` | Um objeto em `Mutation` | `mutateMapped`. Substitui o total; preserva ocorrência/`QE`. Destino copiado do contexto. Avisa por `separacao.falta.correcao.listen` |
 | `separacao.item.delete` (linha `QE`) | Lixeira do carrinho | Mesmo evento do scan. Servidor lê a situação no banco: estágio `SEPARANDO` cancela ocorrência + `DELETE` da marca; depois do F12 → `[50090]`. Flag desligada também `[50090]`. Sem `separacao.falta.delete` |
 | HTTP `/token` `/registros` | Teste interno da API | **Não** usar |
 | `POST /scans` | Scan físico + vínculo | Desligado; não usar para falta |

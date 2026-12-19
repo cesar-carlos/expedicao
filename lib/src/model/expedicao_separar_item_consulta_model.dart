@@ -128,6 +128,7 @@ class ExpedicaoSepararItemConsultaModel {
     double? quantidadeInterna,
     double? quantidadeExterna,
     double? quantidadeSeparacao,
+    String? fisicoOriginal,
     double? quantidadeFaltaEstoque,
   }) {
     return ExpedicaoSepararItemConsultaModel(
@@ -163,9 +164,9 @@ class ExpedicaoSepararItemConsultaModel {
       demandaOriginal: quantidade == null
           ? FaltaEstoqueQuantidade.deEscala4Int(demandaEscala4)
           : null,
-      fisicoOriginal: quantidadeSeparacao == null
+      fisicoOriginal: fisicoOriginal ?? (quantidadeSeparacao == null
           ? FaltaEstoqueQuantidade.deEscala4Int(fisicoEscala4)
-          : null,
+          : null),
       faltaOriginal: quantidadeFaltaEstoque == null
           ? FaltaEstoqueQuantidade.deEscala4Int(faltaEscala4)
           : null,
@@ -274,27 +275,29 @@ class ExpedicaoSepararItemConsultaModel {
   /// Físico + falta válida. `QuantidadeSeparacao` não inclui `QE` (regra 31).
   double get quantidadeTratada => quantidadeSeparacao + quantidadeFaltaEstoque;
 
-  /// Já existe ocorrência nesta linha pedida (`QuantidadeFaltaEstoque > 0`).
-  bool comportaScan(double quantidadeScan) {
-    final adicional = FaltaEstoqueQuantidade.paraEscala4Int(
-      quantidadeScan.toStringAsFixed(4),
-    );
-    return adicional != null && adicional <= _saldoEscala4;
+  ExpedicaoSepararItemConsultaModel somarFisico(int adicional) {
+    final total = FaltaEstoqueQuantidade.deEscala4Int(fisicoEscala4 + adicional);
+    return copyWith(quantidadeSeparacao: double.parse(total), fisicoOriginal: total);
   }
+
+  bool comportaScan(double quantidadeScan) =>
+      comportaEscala4(FaltaEstoqueQuantidade.paraEscala4Int(quantidadeScan.toString()) ?? 0);
+
+  bool comportaEscala4(int adicional) => adicional > 0 && adicional <= saldoEscala4;
 
   bool get temFaltaRegistrada => quantidadeFaltaEstoque > 0;
 
   /// Item completo quando físico + falta cobrem a demanda (regra 31).
-  bool get isCompleto => _saldoEscala4 == 0;
+  bool get isCompleto => saldoEscala4 == 0;
 
   // O contrato representa cada parcela em decimal com quatro casas.
-  int get _saldoEscala4 => demandaEscala4 - fisicoEscala4 - faltaEscala4;
+  int get saldoEscala4 => demandaEscala4 - fisicoEscala4 - faltaEscala4;
 
   /// Físico + falta ultrapassam a demanda.
-  bool get excedido => _saldoEscala4 < 0;
+  bool get excedido => saldoEscala4 < 0;
 
   /// Ainda falta tratar a linha: físico + falta válida não cobrem a demanda.
-  bool get aindaPendente => _saldoEscala4 > 0;
+  bool get aindaPendente => saldoEscala4 > 0;
 
   @override
   String toString() {

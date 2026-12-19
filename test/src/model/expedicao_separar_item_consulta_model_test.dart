@@ -44,6 +44,9 @@ void main() {
     };
     final linha = ExpedicaoSepararItemConsultaModel.fromJson(json);
     expect(linha.quantidade, linha.quantidadeSeparacao);
+    expect(linha.saldoEscala4, 1);
+    expect(linha.somarFisico(1).isCompleto, isTrue);
+    expect(linha.somarFisico(1).toJson()['QuantidadeSeparacao'], '99999999999999.0002');
     expect(linha.aindaPendente, isTrue);
     expect(linha.comportaScan(0.0001), isTrue);
     expect(linha.comportaScan(0.0002), isFalse);
@@ -73,8 +76,8 @@ void main() {
     grid.addAllGrid([primeira, segunda]);
     grid.highlightedItem = primeira.item;
     for (final codigo in ['41946', '789001']) {
-      expect(grid.linhaParaScan(codigo, 3), same(segunda));
-      expect(grid.linhaParaScan(codigo, 4)!.comportaScan(4), isFalse);
+      expect(grid.linhaParaScan(codigo, 30000), same(segunda));
+      expect(grid.linhaParaScan(codigo, 40000)!.comportaScan(4), isFalse);
     }
   });
   group('ExpedicaoSepararItemConsultaModel conclusão (regra 31)', () {

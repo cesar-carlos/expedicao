@@ -22,6 +22,8 @@ Não “consertar” duplicata só com `alreadyInGrid` no listen de insert e dei
 
 F7 e F8 usam `separacao.carrinho.separarTudo.listen` e `separacao.carrinho.reconferirTudo.listen` com `allEvent: false`. Os recibos trazem `ItensAdicionados` ou `ItensRemovidos`, sem situação. Reler documento e carrinho na mesma empresa e separação mesmo quando a mudança ocorrer em outro setor ou carrinho. A origem relê após a resposta. Conferir tudo mantém `sameGridItem`.
 
+Para F9, o ciclo de vida de `AppSocketConfig` escuta `separacao.falta.registro.listen`, `separacao.falta.correcao.listen` e a remoção de QE em `separacao.item.delete.listen`. Ignorar sessão própria e outros documentos. Reler documento e carrinho pela recuperação coordenada. Nunca aplicar um delta nem repetir a mutação.
+
 ## Grade e situação
 
 - `addGrid` de carrinho recusa chave repetida (`codCarrinhoPercurso` + `item`).

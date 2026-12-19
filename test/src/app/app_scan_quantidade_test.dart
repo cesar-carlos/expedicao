@@ -1,8 +1,72 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:app_expedicao/src/model/expedicao_separar_item_unidade_medida_consulta_model.dart';
 
 import 'package:app_expedicao/src/app/app_scan_quantidade.dart';
 
 void main() {
+  test('fator textual não perde dígitos na unidade de separação', () {
+    final unidade = ExpedicaoSepararItemUnidadeMedidaConsultaModel.fromJson({
+      'CodEmpresa': 1,
+      'CodSepararEstoque': 2,
+      'Item': '00001',
+      'CodProduto': 3,
+      'ItemUnidadeMedida': '00001',
+      'CodUnidadeMedida': 'UN',
+      'UnidadeMedidaDescricao': 'Unidade',
+      'FatorConversao': '99999999999999.0001',
+    });
+    expect(unidade.toJson()['FatorConversao'], '99999999999999.0001');
+    expect(
+      AppScanQuantidade.parse('1*123')
+          .quantidadeSeparacao('2', fator: unidade.fatorConversao),
+      999999999999990001,
+    );
+  });
+  test('SE preserva 14+4 no campo, no atalho e na conversão', () {
+    final leitura = AppScanQuantidade.parse('123');
+    expect(
+      leitura.quantidadeSeparacao('99999999999999,9999'),
+      999999999999999999,
+    );
+    expect(
+      AppScanQuantidade.parse('99999999999999.0001*123')
+          .quantidadeSeparacao('1'),
+      999999999999990001,
+    );
+    expect(
+      leitura.quantidadeSeparacao('0,0001', fator: '99999999999999.0000'),
+      99999999999999,
+    );
+    expect(
+      leitura.quantidadeSeparacao('0,3', fator: '0.1', multiplicar: false),
+      30000,
+    );
+    expect(
+      leitura.quantidadeSeparacao('99999999999999.9999', fator: '1.00000000'),
+      999999999999999999,
+    );
+  });
+
+  test('SE rejeita excesso de escala, fator inválido e divisão não exata', () {
+    final leitura = AppScanQuantidade.parse('123');
+    for (final entrada in ['0', '1,00001', '100000000000000', '-1']) {
+      expect(leitura.quantidadeSeparacao(entrada), isNull);
+    }
+    expect(
+      AppScanQuantidade.parse('1,00001*123').quantidadeSeparacao('1'),
+      isNull,
+    );
+    expect(
+      leitura.quantidadeSeparacao('1', fator: '3', multiplicar: false),
+      isNull,
+    );
+    expect(leitura.quantidadeSeparacao('0,0001', fator: '0.5'), isNull);
+    expect(leitura.quantidadeSeparacao('99999999999999', fator: '2'), isNull);
+    for (final fator in ['0', '', '-1', 'NaN']) {
+      expect(leitura.quantidadeSeparacao('1', fator: fator), isNull);
+    }
+  });
+
   group('AppScanQuantidade.parse', () {
     test('sem asterisco usa o texto inteiro e deixa a quantidade do campo', () {
       final leitura = AppScanQuantidade.parse('789123');

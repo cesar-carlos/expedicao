@@ -13,6 +13,7 @@ abstract final class FaltaEstoqueQuantidade {
     if (texto.contains('e') || texto.contains('E')) return '';
 
     if (texto.contains(',') && texto.contains('.')) {
+      if (!RegExp(r'^\d{1,3}(\.\d{3})+,\d+$').hasMatch(texto)) return '';
       texto = texto.replaceAll('.', '').replaceAll(',', '.');
     } else if (texto.contains(',')) {
       texto = texto.replaceAll(',', '.');

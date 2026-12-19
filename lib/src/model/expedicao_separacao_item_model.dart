@@ -156,7 +156,7 @@ class ExpedicaoSeparacaoItemModel {
       "HoraSeparacao": horaSeparacao,
       "CodProduto": codProduto,
       "CodUnidadeMedida": codUnidadeMedida,
-      "Quantidade": quantidade.toStringAsFixed(4),
+      "Quantidade": quantidadeOriginal ?? quantidade.toStringAsFixed(4),
     };
   }
 

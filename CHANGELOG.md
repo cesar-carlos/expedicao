@@ -2,6 +2,9 @@
 
 ## Ainda não publicado
 
+- A bipagem da separação preserva até 14 dígitos inteiros e quatro casas decimais. Conversões inexatas são recusadas. As grades e a sugestão do F9 usam o saldo exato.
+- Registro, correção e exclusão de falta em outra estação atualizam o documento e os carrinhos abertos da mesma separação.
+
 - A liberação da reserva do ERP mantém a separação em consulta quando o documento está pausado ou encerrado. A bipagem e os atalhos de alteração do carrinho exigem uma separação em andamento. A revisão física de recuperações F11 continua disponível.
 
 ## [1.3.0+28](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B28) · 18/12/2026

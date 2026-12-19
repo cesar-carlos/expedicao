@@ -63,7 +63,7 @@ Mantido: handshake sem token; F12 preserva `QE`; insert/update `QE` recusado; tr
 | `separacao.falta.correcao.contexto` | query | `Where` lista (iguais ao contexto) | `{ Session, ResponseIn, Data: [ um objeto ] }` — inclui `Ocorrencia`, `ItemMarca`, destino da QE |
 | `separacao.falta.correcao` | mutation | `Mutation: [ um objeto ]` | `{ Session, ResponseIn, Mutation: [ um objeto ] }` — mesma ocorrência/`QE` |
 
-Canal `${socket.id} <evento>`. Sem `separacao.falta.*.listen`. Depois do sucesso, **relê** `separacao.item.consulta` / `separar.item.consulta` / documento — o registro **não** emite `separacao.item.insert.listen`.
+Canal `${socket.id} <evento>`. O registro e a correção emitem o respectivo `.listen`. Depois do sucesso, **relê** `separacao.item.consulta` / `separar.item.consulta` / documento — o registro **não** emite `separacao.item.insert.listen`.
 
 ### §4 Identidade da linha
 
@@ -130,7 +130,7 @@ Atendido. **Não** usa o CRUD autocommit. `SqlServerFaltaEstoqueRepository`: SER
 
 ### §11 Listen e situação
 
-Sem canal novo. Este handler **não** emite `separacao.item.insert.listen`. O coletor relê após sucesso. Situações visíveis (não enviar): `QE`, `SEPARADO PARCIAL`, `PENDENCIA ESTOQUE`. `NÃO LOCALIZADO` não é falta.
+O registro emite `separacao.falta.registro.listen`. Este handler **não** emite `separacao.item.insert.listen`. O coletor relê após sucesso. Situações visíveis (não enviar): `QE`, `SEPARADO PARCIAL`, `PENDENCIA ESTOQUE`. `NÃO LOCALIZADO` não é falta.
 
 ### §12 Flag
 
@@ -429,7 +429,7 @@ Situações que o coletor **pode ver** e **não envia**:
 
 Não converter isso em `SEPARADO` / `CONFERIDO` no servidor nem no cliente. `NÃO LOCALIZADO` **não** é falta.
 
-Se o fechamento parcial gravar situação nova, o listen de situação (`allEvent: true` no coletor) precisa carregar essa string. Sem listen novo, a recarga do documento depois do registro basta — documentar qual caminho o servidor garante.
+Se o fechamento parcial gravar situação nova, o listen de situação (`allEvent: true` no coletor) precisa carregar essa string. As outras estações reconsultam após o aviso de registro ou correção.
 
 ---
 

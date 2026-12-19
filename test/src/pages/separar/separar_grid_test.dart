@@ -73,6 +73,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('3.0'), findsNothing);
         expect(find.text('1.5'), findsOneWidget);
+        grid.updateGrid(linha.copyWith(quantidadeFaltaEstoque: 0.0001));
+        await tester.pumpAndSettle();
+        expect(find.text('0.0001'), findsOneWidget);
       },
     );
   }

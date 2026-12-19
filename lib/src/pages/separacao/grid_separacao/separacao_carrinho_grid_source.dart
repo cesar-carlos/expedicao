@@ -170,9 +170,9 @@ class SeparacaoCarrinhoGridSource extends DataGridSource {
                 columnName: 'horaSeparacao',
                 value: i.horaSeparacao,
               ),
-              DataGridCell<double>(
+              DataGridCell<int>(
                 columnName: 'quantidade',
-                value: i.quantidade,
+                value: i.quantidadeEscala4,
               ),
               DataGridCell<Widget>(
                 columnName: 'actions',
@@ -232,7 +232,7 @@ class SeparacaoCarrinhoGridSource extends DataGridSource {
     return DataGridRowAdapter(
         color: item == null ? Colors.white : controller.rowColor(item),
         cells: row.getCells().map<Widget>((cell) {
-          if (cell.value is double) {
+          if (cell.columnName == 'quantidade') {
             return SeparacaoCarrinhoGridCells.defaultMoneyCell(cell.value);
           }
 

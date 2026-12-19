@@ -10,7 +10,7 @@ class ExpedicaoSepararItemUnidadeMedidaConsultaModel {
   final String unidadeMedidaDescricao;
   final String unidadeMedidaPadrao;
   final String tipoFatorConversao;
-  final double fatorConversao;
+  final String fatorConversao;
 
   /// `ConversaoUnidadeMedida.Codigo` (JSON `CodigoBarras` ou `Codigo`).
   /// Na linha padrão da view é `Produto.CodigoBarras1`.
@@ -42,7 +42,7 @@ class ExpedicaoSepararItemUnidadeMedidaConsultaModel {
     String? unidadeMedidaDescricao,
     String? unidadeMedidaPadrao,
     String? tipoFatorConversao,
-    double? fatorConversao,
+    String? fatorConversao,
     String? codigoBarras,
     String? observacao,
   }) {
@@ -76,10 +76,7 @@ class ExpedicaoSepararItemUnidadeMedidaConsultaModel {
         unidadeMedidaDescricao: json['UnidadeMedidaDescricao'],
         unidadeMedidaPadrao: json['UnidadeMedidaPadrao'] ?? 'S',
         tipoFatorConversao: json['TipoFatorConversao'] ?? 'M',
-        fatorConversao: json['FatorConversao'] == null ||
-                json['FatorConversao'].toString().trim().isEmpty
-            ? 1.0
-            : AppHelper.stringToDouble(json['FatorConversao'].toString()),
+        fatorConversao: json['FatorConversao']?.toString().trim() ?? '',
         codigoBarras: AppHelper.conversaoCodigo(json),
         observacao: json['Observacao'],
       );

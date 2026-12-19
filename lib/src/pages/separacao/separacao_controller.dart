@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:app_expedicao/src/app/app_helper.dart';
+import 'package:app_expedicao/src/model/falta_estoque_quantidade.dart';
 import 'package:app_expedicao/src/app/app_scan_quantidade.dart';
 import 'package:app_expedicao/src/app/app_dialog_close.dart';
 
@@ -606,16 +607,25 @@ class SeparacaoController extends GetxController {
     }
 
     final scanText = leitura.codigo;
-    final digitada = leitura.quantidadeDigitada(textQuantityValue);
     final unidade = _separarGridController.findUnidadeByCodigo(scanText);
-    final qtdConferencia = unidade == null
-        ? digitada
-        : unidade.tipoFatorConversao == 'M'
-        ? digitada * unidade.fatorConversao
-        : digitada / unidade.fatorConversao;
+    final escala = leitura.quantidadeSeparacao(
+      textQuantityValue,
+      fator: unidade?.fatorConversao ?? '1',
+      multiplicar: unidade == null || unidade.tipoFatorConversao == 'M',
+    );
+    if (escala == null) {
+      await MessageDialogView.show(
+        context: Get.context!,
+        message: 'Quantidade inválida',
+        detail: 'Informe um valor positivo com até 14 dígitos inteiros e 4 casas decimais. A conversão de unidade também deve respeitar esse limite, sem arredondamento.',
+      );
+      _focarLeitor();
+      return;
+    }
+    final contrato = FaltaEstoqueQuantidade.deEscala4Int(escala);
     final itemSepararConsulta = _separarGridController.linhaParaScan(
       scanText,
-      qtdConferencia,
+      escala,
     );
 
     if (itemSepararConsulta == null) {
@@ -653,14 +663,14 @@ class SeparacaoController extends GetxController {
       percursoEstagioConsulta: percursoEstagioConsulta,
     );
 
-    if (!itemSepararConsulta.comportaScan(qtdConferencia)) {
+    if (!itemSepararConsulta.comportaEscala4(escala)) {
       AppAudioHelper().play('/error.wav');
       await MessageDialogView.show(
         context: Get.context!,
         message: 'Quantidade invalida!',
         detail: itemSepararConsulta.temFaltaRegistrada
-            ? 'A quantidade informada ${qtdConferencia.toStringAsFixed(3)} mais a falta de estoque ultrapassa a quantidade a separar.'
-            : 'A quantidade informada ${qtdConferencia.toStringAsFixed(3)}, é maior que a quantidade a separar!',
+            ? 'A quantidade informada ${FaltaEstoqueQuantidade.paraExibicao(contrato)} mais a falta de estoque ultrapassa a quantidade a separar.'
+            : 'A quantidade informada ${FaltaEstoqueQuantidade.paraExibicao(contrato)}, é maior que a quantidade a separar!',
       );
 
       quantidadeController.text = '1,000';
@@ -677,7 +687,7 @@ class SeparacaoController extends GetxController {
           .add(
             codProduto: itemSepararConsulta.codProduto,
             codUnidadeMedida: itemSepararConsulta.codUnidadeMedida,
-            quantidade: qtdConferencia,
+            quantidade: contrato,
           );
 
       if (isClosed || viewMode) return;
@@ -707,18 +717,14 @@ class SeparacaoController extends GetxController {
               )
               .length >
           1;
-      if (repetido) {
+      if (repetido || !_separarGridController.itens.contains(itemSepararConsulta)) {
         // O scan SP identifica o produto. A distribuição física vem da API.
         final linhas = await _separarConsultaServices.itensSaparar();
         if (isClosed || viewMode) return;
         _separarGridController.updateAllGrid(linhas);
       } else {
         _separarGridController.updateGrid(
-          itemSepararConsulta.copyWith(
-            quantidadeSeparacao:
-                itemSepararConsulta.quantidadeSeparacao +
-                separacaoItemConsulta.quantidade,
-          ),
+          itemSepararConsulta.somarFisico(separacaoItemConsulta.quantidadeEscala4),
         );
       }
       _separarGridController.highlightItem(
@@ -742,22 +748,6 @@ class SeparacaoController extends GetxController {
       await MessageDialogView.showError(context: Get.context!, error: e);
       _focarLeitor();
     }
-  }
-
-  bool validQuantitySeparate(String scanText, double value) {
-    bool isBarCode = AppHelper.isBarCode(scanText);
-    int? codProduto = isBarCode
-        ? _separarGridController.findCodProdutoFromBarCode(scanText.trim())
-        : AppHelper.tryStringToIntOrNull(scanText.trim());
-
-    if (codProduto == null) return false;
-
-    final totalSeparar = _separarGridController.totalQtdProduct(codProduto);
-    final totalSeparada = _separarGridController.totalQtdProductSeparation(
-      codProduto,
-    );
-    if ((totalSeparada + value) > totalSeparar) return false;
-    return true;
   }
 
   Future<void> _cancelarFalta(ExpedicaoSeparacaoItemModel marca) async {
@@ -1243,6 +1233,14 @@ class SeparacaoController extends GetxController {
       callback: (data) async {
         if (isClosed || documentoCancelado) return;
         for (var el in data.mutation) {
+          // A exclusão de QE já aciona releitura integral no socket.
+          if (el['Situacao'] == 'QE' ||
+              el['CodEmpresa'] != percursoEstagioConsulta.codEmpresa ||
+              el['CodSepararEstoque'] != percursoEstagioConsulta.codOrigem ||
+              el['CodCarrinhoPercurso'] != percursoEstagioConsulta.codCarrinhoPercurso ||
+              !AppHelper.sameGridItem(el['ItemCarrinhoPercurso'], percursoEstagioConsulta.item)) {
+            continue;
+          }
           final sep = ExpedicaSeparacaoItemConsultaModel.fromJson(el);
           _separacaoGridController.removeGrid(sep);
         }

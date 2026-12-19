@@ -53,6 +53,12 @@ Na conferência a carga termina **antes** do foco no scan.
 
 Não usar `AppHelper.isBarCode` (tamanho > 6) para decidir se é conversão. `Codigo` pode ser curto (`43174`).
 
+### Precisão da separação
+
+O campo Quantidade e o atalho aceitam até 14 dígitos inteiros e quatro casas decimais. A bipagem preserva o texto e calcula em unidades de 0,0001. O fator decimal original é aplicado como fração com inteiros de precisão arbitrária. Se o resultado exigir arredondamento, exceder o limite ou o fator for inválido, a leitura é recusada antes do envio. Por exemplo, 1 dividido por 3 exige revisão e 0,3 dividido por 0,1 produz 3,0000.
+
+A leitura SP envia `Quantidade` textual com quatro casas. A grade soma a leitura confirmada em escala inteira. Se houver produto repetido ou a linha mudar durante a operação, o coletor relê a demanda. O F9 sugere o saldo exato da linha e valida o total pelo contexto do servidor.
+
 ### Atalho `quantidade*codigo`
 
 No leitor do carrinho (separação e conferência) o operador pode digitar `5*12345` ou `5*codigoDeBarras`. `AppScanQuantidade.parse` separa **antes** da busca. A quantidade `5` segue as validações do processo. Na separação, o leitor verifica setor e saldo da linha, incluindo a falta. Na [conferência](../conferencia/README.md), a validação local de setor está comentada. Sem `*`, o campo Quantidade continua valendo. Com `*`, o atalho vence o campo.
@@ -67,7 +73,7 @@ Não vale em separar/conferir tudo, agrupar carrinho nem no F9. Esquerda que nã
 
 ## Mesmo produto em várias linhas
 
-Na **separação**, `SepararGridController.linhaParaScan(codigo, quantidade)` prioriza a linha selecionada se o setor permitir e o saldo comportar toda a leitura. Caso contrário, procura a primeira permitida com saldo suficiente. Se nenhuma atender, o controller ainda valida setor e limite antes de gravar. Uma leitura não divide a quantidade entre linhas.
+Na **separação**, `SepararGridController.linhaParaScan(codigo, quantidadeEscala4)` prioriza a linha selecionada se o setor permitir e o saldo comportar toda a leitura. Caso contrário, procura a primeira permitida com saldo suficiente. Se nenhuma atender, o controller ainda valida setor e limite antes de gravar. Uma leitura não divide a quantidade entre linhas.
 
 O saldo de cada linha é `Quantidade − QuantidadeSeparacao − QuantidadeFaltaEstoque`. Por exemplo, se a primeira pede 5 e tem 3 físicas e 2 de falta, seu saldo é zero. Se a segunda pede 4 e tem 1 física e nenhuma falta, ela aceita uma leitura de até 3.
 

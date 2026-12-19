@@ -1,4 +1,4 @@
-import 'package:app_expedicao/src/app/app_helper.dart';
+import 'package:app_expedicao/src/model/falta_estoque_quantidade.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SeparacaoCarrinhoGridCells {
@@ -43,8 +43,8 @@ class SeparacaoCarrinhoGridCells {
     );
   }
 
-  static Container defaultMoneyCell(double value) {
-    final display = value.toStringAsFixed(3).replaceAll('.', ',');
+  static Container defaultMoneyCell(int value) {
+    final display = FaltaEstoqueQuantidade.paraExibicao(FaltaEstoqueQuantidade.deEscala4Int(value));
 
     return Container(
       padding: const EdgeInsets.all(10),
@@ -56,7 +56,7 @@ class SeparacaoCarrinhoGridCells {
         ),
       ),
       child: Text(
-        AppHelper.stringToQuantity(display),
+        display,
         style: SeparacaoCarrinhoGridCells.textStyleCell(),
       ),
     );

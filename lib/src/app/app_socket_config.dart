@@ -11,6 +11,7 @@ import 'package:app_expedicao/src/app/socket_recovery.dart';
 import 'package:app_expedicao/src/app/socket_mutation_operation.dart';
 import 'package:app_expedicao/src/app/app_socket_listen_log.dart';
 import 'package:app_expedicao/src/app/app_api_file_init.dart';
+import 'package:app_expedicao/src/model/basic_event_model.dart';
 import 'package:app_expedicao/src/model/pagination/paged_query.dart';
 import 'package:app_expedicao/src/model/pagination/pagination.dart';
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
@@ -693,6 +694,39 @@ class AppSocketConfig extends GetxController {
     final socket = _socket;
     if (socket == null) return;
 
+    // O aviso do F9 identifica a linha, mas não traz os novos saldos.
+    // Reutiliza a releitura coordenada do documento e dos carrinhos abertos.
+    for (final canal in const [
+      'separacao.falta.registro.listen',
+      'separacao.falta.correcao.listen',
+      'separacao.item.delete.listen',
+    ]) {
+      socket.on(canal, (evento) {
+        if (!identical(socket, _socket) || socket.disconnected) return;
+        final aviso = BasicEventModel.parse(evento);
+        if (aviso.session.isEmpty || aviso.session == socket.id) return;
+        final ativa = aviso.mutation.any((linha) {
+          final empresa = linha['CodEmpresa'];
+          final documento = linha['CodSepararEstoque'];
+          return empresa is int &&
+              documento is int &&
+              _monitores.containsKey((
+                servidor.toLowerCase(),
+                empresa,
+                documento,
+              )) &&
+              (canal != 'separacao.item.delete.listen' ||
+                  linha['Situacao'] == 'QE');
+        });
+        if (!ativa) return;
+        recovery.invalidate();
+        unawaited(
+          recovery.refresh().catchError((Object erro) {
+            AppSocketListenLog.error(canal, erro);
+          }),
+        );
+      });
+    }
     socket.on('separacao.cancelamento.listen', (evento) {
       if (!identical(socket, _socket) || socket.disconnected) return;
       for (final entry in _monitores.entries.toList()) {

@@ -1,3 +1,4 @@
+import 'package:app_expedicao/src/model/falta_estoque_quantidade.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SepararGridCell {
@@ -42,8 +43,10 @@ class SepararGridCell {
     );
   }
 
-  static Container defaultMoneyCell(double value, {bool destacar = false}) {
+  static Container defaultMoneyCell(int value, {bool destacar = false}) {
     final style = textStyleCell();
+    final decimal = FaltaEstoqueQuantidade.deEscala4Int(value);
+    final display = decimal.replaceFirst(RegExp(r'0{1,3}$'), '');
     return Container(
       padding: const EdgeInsets.all(10),
       alignment: Alignment.centerRight,
@@ -51,7 +54,7 @@ class SepararGridCell {
         border: Border.all(color: Colors.grey, width: 0.2),
       ),
       child: Text(
-        value.toString(),
+        display,
         style: destacar
             ? style.copyWith(
                 color: Colors.red.shade900,

@@ -510,14 +510,9 @@ class FaltaEstoqueDialogController extends GetxController {
   void _sugerirTotalDaLinha() {
     final atual = linha;
     if (atual == null) return;
-    final resto = FaltaEstoqueQuantidade.restante(
-      FaltaEstoqueQuantidade.paraContrato(atual.quantidade.toStringAsFixed(4)),
-      FaltaEstoqueQuantidade.paraContrato(
-        (atual.quantidadeSeparacao + atual.quantidadeFaltaEstoque)
-            .toStringAsFixed(4),
-      ),
-    );
-    _aplicarSugestao(resto);
+    if (atual.saldoEscala4 > 0) {
+      _aplicarSugestao(FaltaEstoqueQuantidade.deEscala4Int(atual.saldoEscala4));
+    }
   }
 
   void _sugerirTotalDoContexto() {
@@ -537,6 +532,9 @@ class FaltaEstoqueDialogController extends GetxController {
   void _aplicarSugestao(String? restoContrato) {
     if (restoContrato == null || restoContrato.isEmpty) return;
     final atual = FaltaEstoqueQuantidade.paraContrato(totalController.text);
+    // Uma resposta atrasada não deve substituir uma entrada inválida
+    // pelo saldo total e permitir gravar uma quantidade diferente.
+    if (atual.isEmpty && totalController.text.trim().isNotEmpty) return;
     final usuarioEditou =
         FaltaEstoqueQuantidade.positiva(atual) &&
         atual != _totalSugeridoContrato;

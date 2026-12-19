@@ -37,19 +37,22 @@ class QuantityWidget extends StatelessWidget {
         focusNode: qtdFocusNode,
         onSubmitted: onSubmittedQtd,
         textInputAction: textInputAction,
-        keyboardType: TextInputType.number,
+        keyboardType: TextInputType.numberWithOptions(decimal: true),
         inputFormatters: [
-          NumberTextInputFormatter(
-            integerDigits: 10,
-            decimalDigits: casasDecimais,
-            decimalSeparator: ',',
-            groupDigits: 3,
-            groupSeparator: '.',
-            allowNegative: false,
-            overrideDecimalPoint: true,
-            insertDecimalPoint: false,
-            insertDecimalDigits: true,
-          ),
+          // Em SE/F9, validar o texto integral na confirmação. O formatador
+          // descartaria silenciosamente dígitos excedentes ao colar.
+          if (casasDecimais != 4)
+            NumberTextInputFormatter(
+              integerDigits: 10,
+              decimalDigits: casasDecimais,
+              decimalSeparator: ',',
+              groupDigits: 3,
+              groupSeparator: '.',
+              allowNegative: false,
+              overrideDecimalPoint: true,
+              insertDecimalPoint: false,
+              insertDecimalDigits: true,
+            ),
         ],
         textAlign: TextAlign.right,
         decoration: const InputDecoration(
@@ -62,10 +65,7 @@ class QuantityWidget extends StatelessWidget {
             borderSide: BorderSide(color: Colors.black87),
           ),
           labelText: 'Quantidade',
-          labelStyle: TextStyle(
-            fontSize: 12,
-            color: Colors.black87,
-          ),
+          labelStyle: TextStyle(fontSize: 12, color: Colors.black87),
         ),
       ),
     );

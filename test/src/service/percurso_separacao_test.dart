@@ -777,13 +777,33 @@ void main() {
     expect(config.recovery.needsRefresh, isFalse);
     expect(escritas(), ['separacao.carrinho.reabrir']);
   });
+  test('bipagem recusa a releitura arredondada e não repete o insert', () async {
+    await reabrir();
+    socket.respond = (body) {
+      final inserir = body.containsKey('Mutation');
+      socket.reply(body, {
+        inserir ? 'Mutation' : 'Data': [
+          leitura('00004', 'SP', inserir ? '99999999999999.0001' : '99999999999999.0000'),
+        ],
+      });
+    };
+    await expectLater(
+      SeparacaoAdicionarItemService(percursoEstagioConsulta: aberta)
+          .add(codProduto: 5, codUnidadeMedida: 'UN', quantidade: '99999999999999.0001'),
+      throwsA(isA<AppError>()),
+    );
+    expect(config.recovery.needsRefresh, isTrue);
+    expect(escritas(), ['separacao.carrinho.reabrir', 'separacao.item.insert']);
+  });
+
   test('F6 permite nova bipagem SP no estágio reaberto', () async {
     await reabrir();
-    final nova = leitura('00004', 'SP', '1.0000');
+    final nova = leitura('00004', 'SP', '99999999999999.0001');
     socket.respond = (body) {
       final evento = socket.sent.last['event'] as String;
       if (evento.endsWith(' separacao.item.insert')) {
         expect(body['Mutation'], containsPair('Situacao', 'SP'));
+        expect(body['Mutation'], containsPair('Quantidade', '99999999999999.0001'));
         expect(body['Mutation'], containsPair('ItemCarrinhoPercurso', '00001'));
         socket.reply(body, {
           'Mutation': [nova],
@@ -797,7 +817,7 @@ void main() {
     };
     final lida = await SeparacaoAdicionarItemService(
       percursoEstagioConsulta: aberta,
-    ).add(codProduto: 5, codUnidadeMedida: 'UN', quantidade: 1);
+    ).add(codProduto: 5, codUnidadeMedida: 'UN', quantidade: '99999999999999.0001');
     expect(lida?.situacao, 'SP');
     expect(escritas(), ['separacao.carrinho.reabrir', 'separacao.item.insert']);
   });

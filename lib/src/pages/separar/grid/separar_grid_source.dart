@@ -174,9 +174,9 @@ class SepararSource extends DataGridSource {
                   columnName: 'EnderecoDescricao',
                   value: i.enderecoDescricao,
                 ),
-                DataGridCell<double>(
+                DataGridCell<int>(
                   columnName: 'quantidade',
-                  value: i.quantidade,
+                  value: i.demandaEscala4,
                 ),
                 DataGridCell<double>(
                   columnName: 'quantidadeInterna',
@@ -186,13 +186,13 @@ class SepararSource extends DataGridSource {
                   columnName: 'quantidadeExterna',
                   value: i.quantidadeExterna,
                 ),
-                DataGridCell<double>(
+                DataGridCell<int>(
                   columnName: 'quantidadeFaltaEstoque',
-                  value: i.quantidadeFaltaEstoque,
+                  value: i.faltaEscala4,
                 ),
-                DataGridCell<double>(
+                DataGridCell<int>(
                   columnName: 'quantidadeSeparacao',
-                  value: i.quantidadeSeparacao,
+                  value: i.fisicoEscala4,
                 ),
               ],
             );
@@ -211,7 +211,7 @@ class SepararSource extends DataGridSource {
             ? Colors.white
             : controller.rowColor(row, item),
         cells: row.getCells().map<Widget>((cell) {
-          if (cell.value is double) {
+          if (const {'quantidade', 'quantidadeFaltaEstoque', 'quantidadeSeparacao'}.contains(cell.columnName)) {
             return SepararGridCell.defaultMoneyCell(
               cell.value,
               destacar: cell.columnName == 'quantidadeFaltaEstoque' &&
@@ -219,6 +219,7 @@ class SepararSource extends DataGridSource {
             );
           }
 
+          if (cell.value is double) return SepararGridCell.defaultCells(cell.value.toString());
           if (cell.value is int) {
             return SepararGridCell.defaultIntCell(cell.value);
           }

@@ -6,14 +6,10 @@ import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 import 'package:app_expedicao/src/app/app_color.dart';
 import 'package:app_expedicao/src/app/app_data_grid.dart';
 import 'package:app_expedicao/src/app/app_helper.dart';
-import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
-import 'package:app_expedicao/src/model/expedicao_item_situacao_model.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_item_consulta_model.dart';
 import 'package:app_expedicao/src/pages/separar/grid/separar_grid_source.dart';
 import 'package:app_expedicao/src/model/expedicao_separar_item_unidade_medida_consulta_model.dart';
-import 'package:app_expedicao/src/repository/expedicao_separacao_item/separacao_item_repository.dart';
 import 'package:app_expedicao/src/model/processo_executavel_model.dart';
-import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 
 class SepararGridController extends GetxController {
   static const gridName = 'separarGrid';
@@ -395,7 +391,7 @@ class SepararGridController extends GetxController {
     return itensSort.indexWhere((el) => el.item == item);
   }
 
-  ExpedicaoSepararItemConsultaModel? linhaParaScan(String codigo, double quantidade) {
+  ExpedicaoSepararItemConsultaModel? linhaParaScan(String codigo, int quantidadeEscala4) {
     final unidade = findUnidadeByCodigo(codigo);
     final porBarras = _itens.where((linha) =>
         AppHelper.sameBarCode(linha.codigoBarras, codigo) ||
@@ -407,7 +403,7 @@ class SepararGridController extends GetxController {
             : _itens.where((linha) => linha.codProduto == int.tryParse(codigo));
     final permitidas = candidatas.where((linha) => AppHelper.setorPermitido(
         _processoExecutavel.codSetorEstoque, linha.codSetorEstoque));
-    final comSaldo = permitidas.where((linha) => linha.comportaScan(quantidade));
+    final comSaldo = permitidas.where((linha) => linha.comportaEscala4(quantidadeEscala4));
     final selecionada = selectedItem;
     if (selecionada != null && comSaldo.contains(selecionada)) return selecionada;
     return comSaldo.firstOrNull ?? permitidas.firstOrNull ?? candidatas.firstOrNull;
@@ -444,42 +440,6 @@ class SepararGridController extends GetxController {
   ) {
     final el = _itemUnids.where((el) => el.codProduto == codProduto).toList();
     return el;
-  }
-
-  //
-  Future<void> recalc() async {
-    final repository = SeparacaoItemRepository();
-    List<ExpedicaoSepararItemConsultaModel> separarItem = [];
-
-    for (var el in _itens) {
-      final queryBuilder = QueryBuilder()
-          .equals('CodEmpresa', el.codEmpresa)
-          .equals('CodSepararEstoque', el.codSepararEstoque)
-          .equals('CodProduto', el.codProduto)
-          .notEquals('Situacao', ExpedicaoSituacaoModel.cancelada)
-          .allRows();
-
-      final separacaoItens = await repository.select(queryBuilder);
-
-      if (separacaoItens.isEmpty) {
-        separarItem.add(el.copyWith(quantidadeSeparacao: 0.00));
-        continue;
-      }
-
-      double totalSeparado = separacaoItens
-          .where((element) =>
-              ExpedicaoItemSituacaoModel.isFisicoAtivo(element.situacao))
-          .fold<double>(
-            0.00,
-            (previousValue, element) => previousValue + element.quantidade,
-          );
-
-      separarItem.add(el.copyWith(quantidadeSeparacao: totalSeparado));
-    }
-
-    for (var el in separarItem) {
-      updateGrid(el);
-    }
   }
 
   bool isComplit() {

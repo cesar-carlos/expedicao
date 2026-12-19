@@ -74,6 +74,96 @@ void main() {
     'Bloqueado': false,
     'SegundosRestantes': 0,
   };
+  for (final canal in [
+    'separacao.falta.registro.listen',
+    'separacao.falta.correcao.listen',
+    'separacao.item.delete.listen',
+  ]) {
+    test(
+      '$canal relê documento e carrinho da outra sessão sem reenvio',
+      () async {
+        final monitor = config.monitorarSE(1, 71, () {}, () {});
+        var carrinho = 0;
+        config.recovery.register('carrinho', () async {
+          carrinho++;
+        });
+        void emitir({
+          int empresa = 1,
+          int doc = 71,
+          String sessao = 'outra',
+          String tipo = 'QE',
+        }) {
+          socket.emitEvent([
+            canal,
+            jsonEncode({
+              'Session': sessao,
+              'ResponseIn': 'resposta',
+              'Mutation': [
+                {
+                  'CodEmpresa': empresa,
+                  'CodSepararEstoque': doc,
+                  'Item': '00001',
+                  if (canal.contains('delete'))
+                    'Situacao': tipo
+                  else
+                    'Operacao': 'operacao',
+                },
+              ],
+            }),
+          ]);
+        }
+
+        emitir(empresa: 2);
+        emitir(doc: 72);
+        emitir(sessao: 'session-1');
+        if (canal.contains('delete')) emitir(tipo: 'SP');
+        expect(config.recovery.needsRefresh, isFalse);
+        emitir();
+        await config.recovery.refresh();
+        expect([reads, carrinho], [1, 1]);
+        expect(monitor.bloqueado, isTrue);
+        expect(config.recovery.blocksMutation, isTrue);
+        expect(socket.sent, isEmpty);
+        config.removerMonitorSE(monitor);
+        emitir();
+        await config.recovery.refresh();
+        expect(reads, 1);
+      },
+    );
+  }
+
+  test(
+    'falha na releitura F9 mantém pendências e exige revisão sem emitir',
+    () async {
+      config.monitorarSE(1, 71, () {}, () {});
+      var verificada = false;
+      config.recovery.requireCheck(() async {
+        verificada = true;
+      });
+      config.recovery.register(
+        'carrinho',
+        () async => throw AppError('offline'),
+      );
+      socket.emitEvent([
+        'separacao.falta.registro.listen',
+        {
+          'Session': 'outra',
+          'Mutation': [chave],
+        },
+      ]);
+      await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+      expect(config.recovery.blocksMutation, isTrue);
+      expect(verificada, isFalse);
+      config.recovery.unregister('carrinho');
+      await expectLater(
+        config.recovery.beforeMutation(),
+        throwsA(isA<AppError>()),
+      );
+      expect(verificada, isTrue);
+      expect(socket.sent, isEmpty);
+    },
+  );
+
   final trava = {...livre, 'Bloqueado': true, 'SegundosRestantes': 10};
   void aviso(Map linha) => socket.emitEvent([
     'separacao.cancelamento.listen',

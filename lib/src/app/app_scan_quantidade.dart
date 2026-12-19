@@ -1,4 +1,5 @@
 import 'package:app_expedicao/src/app/app_helper.dart';
+import 'package:app_expedicao/src/model/falta_estoque_quantidade.dart';
 
 /// Reading from the barcode field, with an optional `quantidade*codigo` shortcut.
 ///
@@ -11,7 +12,8 @@ class AppScanQuantidade {
   final String codigo;
 
   /// Quantity from `X*codigo`. `null` means use the Quantidade field.
-  final double? quantidade;
+  double? get quantidade => original == null ? null : double.parse(original!);
+  final String? original;
 
   /// Whether the operator typed a quantity prefix without a code (`5*`).
   final bool atalhoSemCodigo;
@@ -21,14 +23,14 @@ class AppScanQuantidade {
 
   const AppScanQuantidade({
     required this.codigo,
-    this.quantidade,
+    this.original,
     this.atalhoSemCodigo = false,
     this.atalhoQuantidadeInvalida = false,
   });
 
   /// Whether the reader text used the `quantidade*codigo` form.
   bool get usouAtalho =>
-      quantidade != null || atalhoSemCodigo || atalhoQuantidadeInvalida;
+      original != null || atalhoSemCodigo || atalhoQuantidadeInvalida;
 
   /// Quantity to send through conversion and remaining-qty checks.
   ///
@@ -54,26 +56,52 @@ class AppScanQuantidade {
 
     final esquerda = texto.substring(0, separador).trim();
     final direita = texto.substring(separador + 1).trim();
-    final qtd = _parseQuantidade(esquerda);
-    if (qtd == null) {
+    final original = _parseQuantidade(esquerda);
+    if (original == null) {
       return AppScanQuantidade(codigo: texto);
     }
 
-    if (qtd <= 0) {
-      return AppScanQuantidade(
-        codigo: direita,
-        atalhoQuantidadeInvalida: true,
-      );
+    if (!RegExp(r'[1-9]').hasMatch(original)) {
+      return AppScanQuantidade(codigo: direita, atalhoQuantidadeInvalida: true);
     }
 
     if (direita.isEmpty) {
       return const AppScanQuantidade(codigo: '', atalhoSemCodigo: true);
     }
 
-    return AppScanQuantidade(codigo: direita, quantidade: qtd);
+    return AppScanQuantidade(codigo: direita, original: original);
   }
 
-  static double? _parseQuantidade(String raw) {
+  /// A escala de saída é 10⁴. A divisão deve ser exata inclusive após conversão.
+  int? quantidadeSeparacao(
+    String campo, {
+    String fator = '1',
+    bool multiplicar = true,
+  }) {
+    final entrada = original ?? _parseQuantidade(campo);
+    if (entrada == null || atalhoQuantidadeInvalida || atalhoSemCodigo) {
+      return null;
+    }
+    final valor = FaltaEstoqueQuantidade.paraEscala4Int(entrada);
+    if (valor == null ||
+        valor <= 0 ||
+        !RegExp(r'^\d{1,14}(\.\d{1,14})?$').hasMatch(fator)) {
+      return null;
+    }
+    final partes = fator.split('.');
+    final divisor = BigInt.from(10)
+        .pow(partes.length == 1 ? 0 : partes.last.length);
+    final numero = BigInt.parse(partes.join());
+    if (numero == BigInt.zero) return null;
+    final produto = BigInt.from(valor) * (multiplicar ? numero : divisor);
+    final base = multiplicar ? divisor : numero;
+    if (produto % base != BigInt.zero) return null;
+    final resultado = produto ~/ base;
+    if (resultado >= BigInt.from(10).pow(18)) return null;
+    return resultado.toInt();
+  }
+
+  static String? _parseQuantidade(String raw) {
     var texto = raw.replaceAll(' ', '');
     if (texto.isEmpty) return null;
     if (texto.startsWith('+') || texto.startsWith('-')) return null;
@@ -83,8 +111,10 @@ class AppScanQuantidade {
     final ponto = texto.lastIndexOf('.');
     if (virgula >= 0 && ponto >= 0) {
       if (virgula > ponto) {
+        if (!RegExp(r'^\d{1,3}(\.\d{3})+,\d+$').hasMatch(texto)) return null;
         texto = texto.replaceAll('.', '').replaceAll(',', '.');
       } else {
+        if (!RegExp(r'^\d{1,3}(,\d{3})+\.\d+$').hasMatch(texto)) return null;
         texto = texto.replaceAll(',', '');
       }
     } else if (virgula >= 0) {
@@ -92,6 +122,6 @@ class AppScanQuantidade {
     }
 
     if (!RegExp(r'^\d+(\.\d+)?$').hasMatch(texto)) return null;
-    return double.tryParse(texto);
+    return texto;
   }
 }

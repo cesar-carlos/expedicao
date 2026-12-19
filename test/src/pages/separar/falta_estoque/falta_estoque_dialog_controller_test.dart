@@ -638,6 +638,23 @@ void main() {
     },
   );
 
+  testWidgets('F9 sugere a última fração antes da resposta do servidor', (tester) async {
+    Get.put(ProcessoExecutavelModel.fromJson({'DataAbertura': '2026-12-07'}));
+    Get.put(SepararGridController()).itens.add(ExpedicaoSepararItemConsultaModel.fromJson({
+      ..._linha().toJson(),
+      'Quantidade': '99999999999999.9999',
+      'QuantidadeSeparacao': '99999999999999.9998',
+    }));
+    await pumpCampos(tester);
+    controller.codigoController.text = '00001';
+    controller.codigoFocusNode.requestFocus();
+    await tester.pump();
+    controller.handleKeyEvent(_enter());
+    expect(controller.totalController.text, '0,0001');
+    await tester.pumpAndSettle();
+    expect(controller.totalController.text, '3,000');
+  });
+
   testWidgets('Enter no código válido foca a quantidade e seleciona o valor', (
     tester,
   ) async {
@@ -765,6 +782,15 @@ void main() {
     expect(repo.registros, 0);
     expect(alvo.motivoErro, isNotNull);
     expect(alvo.motivoFocusNode.hasPrimaryFocus, isTrue);
+  });
+
+  testWidgets('F9 mantém a entrada com excesso de casas para correção', (tester) async {
+    await pumpCampos(tester);
+    controller.linha = _linha();
+    controller.totalController.text = '0,00001';
+    await controller.carregarContexto();
+    await tester.pump();
+    expect(controller.totalController.text, '0,00001');
   });
 
   testWidgets('consulta preenche o restante mesmo com 0,000 no campo', (

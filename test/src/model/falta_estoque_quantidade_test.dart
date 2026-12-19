@@ -11,6 +11,8 @@ void main() {
     });
 
     test('recusa sinal, expoente e precisão além de 4 casas', () {
+      expect(FaltaEstoqueQuantidade.paraContrato('1,0000.1'), '');
+      expect(FaltaEstoqueQuantidade.paraContrato('1.234,5678'), '1234.5678');
       expect(FaltaEstoqueQuantidade.paraContrato('-1'), '');
       expect(FaltaEstoqueQuantidade.paraContrato('1e3'), '');
       expect(FaltaEstoqueQuantidade.paraContrato('1.00001'), '');

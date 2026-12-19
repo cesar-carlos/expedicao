@@ -1,3 +1,5 @@
+import 'package:app_expedicao/src/model/falta_estoque_quantidade.dart';
+
 import 'socket_mutation_action.dart';
 
 import 'package:get/get.dart';
@@ -27,10 +29,13 @@ class SeparacaoAdicionarItemService {
   Future<ExpedicaSeparacaoItemConsultaModel?> add({
     required int codProduto,
     required String codUnidadeMedida,
-    required double quantidade,
+    required String quantidade,
   }) async {
     return runSocketMutation(() async {
       try {
+        if (!FaltaEstoqueQuantidade.positiva(quantidade)) {
+          throw AppError('Quantidade inválida para separação.');
+        }
         final itemSeparacao = ExpedicaoSeparacaoItemModel(
           codEmpresa: percursoEstagioConsulta.codEmpresa,
           codSepararEstoque: percursoEstagioConsulta.codOrigem,
@@ -47,14 +52,20 @@ class SeparacaoAdicionarItemService {
           horaSeparacao: DateTime.now().toIso8601String().substring(11, 19),
           codProduto: codProduto,
           codUnidadeMedida: codUnidadeMedida,
-          quantidade: quantidade,
+          quantidade: double.parse(quantidade),
+          quantidadeOriginal: quantidade,
         );
 
         final newSeparacaoItem = await separacaoItemRepository.insert(
           itemSeparacao,
         );
 
-        if (newSeparacaoItem.isEmpty) {
+        if (newSeparacaoItem.length != 1 ||
+            newSeparacaoItem.single.codEmpresa != itemSeparacao.codEmpresa ||
+            newSeparacaoItem.single.codSepararEstoque !=
+                itemSeparacao.codSepararEstoque ||
+            newSeparacaoItem.single.quantidadeExata !=
+                itemSeparacao.quantidadeExata) {
           throw AppError('Gravação sem confirmação dos itens.');
         }
 
@@ -71,6 +82,19 @@ class SeparacaoAdicionarItemService {
 
         final list = await separacaoItemConsultaRepository.select(queryBuilder);
         if (list.length != 1 ||
+            list.single.codEmpresa != itemSeparacao.codEmpresa ||
+            list.single.codSepararEstoque != itemSeparacao.codSepararEstoque ||
+            list.single.codCarrinhoPercurso !=
+                itemSeparacao.codCarrinhoPercurso ||
+            !AppHelper.sameGridItem(
+              list.single.itemCarrinhoPercurso,
+              itemSeparacao.itemCarrinhoPercurso,
+            ) ||
+            list.single.codProduto != codProduto ||
+            list.single.codUnidadeMedida != codUnidadeMedida ||
+            list.single.situacao != itemSeparacao.situacao ||
+            list.single.quantidadeEscala4 !=
+                FaltaEstoqueQuantidade.paraEscala4Int(quantidade) ||
             !AppHelper.sameGridItem(
               list.single.item,
               newSeparacaoItem.single.item,
