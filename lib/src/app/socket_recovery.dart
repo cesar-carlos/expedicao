@@ -36,6 +36,12 @@ class SocketRecovery {
     invalidate();
   }
 
+  void _encerrarResolucao() {
+    _resolver = null;
+    _conferir = null;
+    _chave = null;
+  }
+
   Future<void> confirmarLeitura(AvisoRecuperacao exibido) async {
     if (_confirmando) return;
     if (_dirty || isRefreshing || !canRead() || exibido != _aviso.value) {
@@ -48,6 +54,7 @@ class SocketRecovery {
     try {
       await exibido.confirmar();
       if (_aviso.value == exibido) {
+        _encerrarResolucao();
         _aviso.value = null;
         if (!_dirty && !isRefreshing && _avisoLote == null) {
           _reviewRequired = false;
@@ -202,9 +209,8 @@ class SocketRecovery {
       }
       if (revision == _revision) {
         if (_conferir != null) {
-          _resolver = null;
-          _conferir = null;
-          _chave = null;
+          // Uma reconexão antes da ciência exige resolver o mesmo UUID novamente.
+          if (aviso == null) _encerrarResolucao();
           _aviso.value = aviso;
         }
         _pendingChecks.clear();

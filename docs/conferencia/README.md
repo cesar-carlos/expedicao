@@ -13,7 +13,7 @@ O ERP escolhe a ordem da fila e entrega o processo ao desktop. A responsabilidad
 
 Abra a mesma conferência no mesmo computador, perfil Windows, servidor e usuário. O aplicativo verifica o resultado do F4 ou F12 antes de carregar as grades. Se a leitura da grade falhar, a decisão já obtida permanece em disco e as gravações continuam bloqueadas.
 
-Após a validação, confira a faixa de resultado e a situação atual da conferência. Clique em **Li e conferi** para liberar as próximas operações. Sair do aplicativo antes desse clique preserva o aviso. Se a tentativa foi aplicada, prossiga do estado atual. Uma tentativa não aplicada pode coincidir com uma finalização feita por outra pessoa. Consulte a grade antes de decidir se ainda precisa executar a ação.
+Após a validação, confira a faixa de resultado e a situação atual da conferência. Clique em **Li e conferi** para liberar as próximas operações. Sair do aplicativo antes desse clique preserva a pendência. Se a conexão cair novamente, aguarde a revalidação e confirme a leitura do aviso atualizado. Se o resultado divergir do que ficou salvo, as gravações continuam bloqueadas. Se a tentativa foi aplicada, prossiga do estado atual. Uma tentativa não aplicada pode coincidir com uma finalização feita por outra pessoa. Consulte a grade antes de decidir se ainda precisa executar a ação.
 
 ## Consultar de outra estação
 

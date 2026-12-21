@@ -189,20 +189,29 @@ class RetomadaConferencia {
     tmp.renameSync(destino.path);
   }
 
-  // A reserva conserva o comando original, sem depender da escrita do recibo.
+  // O marcador identifica o comando mesmo para pendências de versões anteriores.
   String _chave(_Dados d) =>
       sha256.convert(utf8.encode(_texto(d, null))).toString();
 
   bool _baixada(_Dados d) =>
       _baixa.existsSync() && _baixa.readAsStringSync() == _chave(d);
 
-  void _concluir(_Dados d, String texto) {
+  void _verificarCopias(String texto) {
     if (!_file.existsSync() ||
         _file.readAsStringSync() != texto ||
         !_reserva.existsSync() ||
-        _reserva.readAsStringSync() != _texto(d, null)) {
+        _reserva.readAsStringSync() != texto) {
       _erro();
     }
+  }
+
+  void _espelhar(String texto) {
+    _gravar(_reserva, texto);
+    _gravar(_file, texto);
+  }
+
+  void _concluir(_Dados d, String texto) {
+    _verificarCopias(texto);
     _gravar(_baixa, _chave(d));
     _reserva.deleteSync();
     _file.deleteSync();
@@ -223,9 +232,10 @@ class RetomadaConferencia {
         agendar();
         throw AppError('Confira a tentativa anterior antes de continuar.');
       }
+      var memoria = _texto(d, null);
       try {
-        _gravar(_reserva, _texto(d, null));
-        _gravar(_file, _texto(d, null));
+        _espelhar(memoria);
+        final conexao = socket.conexaoAtual.value;
         final sessao = socket.sessionId;
         late String confirmado;
         if (fechamento != null) {
@@ -234,16 +244,18 @@ class RetomadaConferencia {
         } else {
           confirmado = (await _pedir(d, resolver: false))!;
         }
-        if (_file.readAsStringSync() != _texto(d, null)) _erro();
-        _gravar(_file, _texto(d, confirmado));
+        memoria = _texto(d, confirmado);
+        _verificarCopias(_texto(d, null));
+        _espelhar(memoria);
         await reler(confirmado);
         if (sessao != socket.sessionId ||
+            conexao != socket.conexaoAtual.value ||
             socket.servidor.toLowerCase() != servidor) {
           _erro();
         }
         _concluir(d, _texto(d, confirmado));
       } catch (_) {
-        _agendar(_texto(d, null));
+        _agendar(memoria);
         rethrow;
       }
     });
@@ -278,6 +290,7 @@ class RetomadaConferencia {
 
   void _agendar(String? copia) {
     String? original, sessao, resultado;
+    Object? conexao;
     const ausente = 'NAO_APLICADA';
     socket.recovery.resolverAntesDasGrades(
       _file.path,
@@ -289,30 +302,41 @@ class RetomadaConferencia {
         final inicial = _texto(d, null);
         if (memoria != _texto(d, anterior['Confirmado'] as String?)) _erro();
         if (!_pendente && _baixada(d)) return;
-        if (_reserva.existsSync() && _reserva.readAsStringSync() != inicial) {
-          _erro();
+        // Uma interrupção entre renomeações ou uma reserva antiga pode deixar
+        // apenas uma decisão. Nunca substituir uma decisão por outra.
+        final principal = _file.existsSync() ? _file.readAsStringSync() : null;
+        final reserva = _reserva.existsSync()
+            ? _reserva.readAsStringSync()
+            : null;
+        String? confirmado;
+        for (final registro in [memoria, original, principal, reserva]) {
+          if (registro == null || registro == inicial) continue;
+          final valor = _registro(registro)['Confirmado'] as String?;
+          if (valor == null ||
+              registro != _texto(d, valor) ||
+              (confirmado != null && confirmado != valor)) {
+            _erro();
+          }
+          confirmado = valor;
         }
-        if (!_file.existsSync()) {
-          sessao = null;
-          _gravar(_file, original ?? memoria);
+        final texto = _texto(d, confirmado);
+        if (principal != texto || reserva != texto) {
+          conexao = null;
+          _espelhar(texto);
         }
-        final texto = _file.readAsStringSync();
-        final confirmado = _registro(texto)['Confirmado'] as String?;
-        if (texto != _texto(d, confirmado) ||
-            (memoria != inicial && memoria != texto) ||
-            (original != null && original != texto)) {
-          _erro();
-        }
-        if (!_reserva.existsSync()) _gravar(_reserva, inicial);
-        if (sessao == null || sessao != socket.sessionId) {
+        final atual = socket.conexaoAtual.value;
+        if (atual == null || conexao != atual || sessao != socket.sessionId) {
           final inicio = socket.sessionId;
-          resultado = await _pedir(d, resolver: true);
-          final decisao = resultado ?? ausente;
+          final resposta = await _pedir(d, resolver: true);
+          final decisao = resposta ?? ausente;
           if (confirmado != null && decisao != confirmado) _erro();
-          if (!_file.existsSync() || _file.readAsStringSync() != texto) _erro();
-          if (confirmado == null) _gravar(_file, _texto(d, decisao));
           original = _texto(d, decisao);
+          _verificarCopias(texto);
+          if (confirmado == null) _espelhar(original!);
+          if (atual == null || atual != socket.conexaoAtual.value) _erro();
+          resultado = resposta;
           sessao = inicio;
+          conexao = atual;
         }
       }),
       () async {
@@ -327,10 +351,16 @@ class RetomadaConferencia {
             _erro();
           }
           final texto = _file.readAsStringSync();
-          if (texto != original || sessao != socket.sessionId) _erro();
+          final conexaoValidada = conexao;
+          if (texto != original ||
+              sessao != socket.sessionId ||
+              conexaoValidada == null ||
+              conexaoValidada != socket.conexaoAtual.value) {
+            _erro();
+          }
           final d = _Dados.from(jsonDecode(texto)['Comando']);
           _validar(d);
-          if (_reserva.readAsStringSync() != _texto(d, null)) _erro();
+          _verificarCopias(texto);
           final f4 = d.containsKey('CodCarrinho');
           if (f4) {
             if (resultado != null) await _conferirEstagio(d, resultado!);
@@ -339,9 +369,10 @@ class RetomadaConferencia {
           }
           if (sessao != socket.sessionId ||
               servidor != socket.servidor.toLowerCase() ||
-              texto != _file.readAsStringSync()) {
+              conexaoValidada != socket.conexaoAtual.value) {
             _erro();
           }
+          _verificarCopias(texto);
           final acao = f4
               ? 'F4 · Sua tentativa de abrir o carrinho ${d["CodCarrinho"]}'
               : 'F12 · Sua tentativa de finalizar a conferência $documento';
@@ -350,6 +381,7 @@ class RetomadaConferencia {
             '$acao ${resultado == null ? "não aplicada" : "confirmada"}.$etapa Não houve reenvio. Confira a situação atual.',
             () => _exclusivo(() async {
               _validar(d);
+              if (conexaoValidada != socket.conexaoAtual.value) _erro();
               if (!_pendente && _baixada(d)) {
                 socket.recovery.invalidate();
                 return;

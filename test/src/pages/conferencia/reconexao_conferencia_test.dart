@@ -156,7 +156,7 @@ void main() {
         });
         return;
       }
-      if (canal == 'inicial carrinho.percurso.estagio.consulta') {
+      if (canal == '${body['Session']} carrinho.percurso.estagio.consulta') {
         socket.reply(body, {
           'Data': [
             {
@@ -690,6 +690,112 @@ void main() {
     await config.recovery.confirmarLeitura(config.recovery.aviso.value!);
     expect(arquivo.existsSync(), false);
   });
+  for (final aplicada in [true, false]) {
+    test(
+      'F4 revalida a decisão antes da ciência mesmo com o mesmo socket.id: $aplicada',
+      () async {
+        rotas([percurso], [], estado: 'PAUSADA', desconectar: true);
+        await expectLater(abrir(retomar: true), throwsA(isA<AppError>()));
+        final pedido = socket.sent.singleWhere(
+          (e) => e.containsKey('Mutation'),
+        )['Mutation'];
+        rotas([percurso], [], aplicada: aplicada);
+        config.recovery.register('grade', () async {});
+        socket.onconnect('nova', null);
+        await config.recovery.refresh();
+        final antigo = config.recovery.aviso.value!;
+        socket.onclose('transport close');
+        socket.onconnect('nova', null);
+        await config.recovery.refresh();
+        final atual = config.recovery.aviso.value!;
+        expect(atual, isNot(same(antigo)));
+        expect(atual.mensagem, antigo.mensagem);
+        await expectLater(
+          config.recovery.confirmarLeitura(antigo),
+          throwsA(isA<AppError>()),
+        );
+        expect(config.recovery.blocksMutation, true);
+        final envios = socket.sent
+            .where((e) => e.containsKey('Mutation'))
+            .toList();
+        expect(envios, hasLength(3));
+        for (final e in envios.skip(1)) {
+          expect(e['event'], 'nova conferencia.carrinho.abrir.resolver');
+          expect(e['Mutation'], pedido);
+        }
+        socket.onclose('transport close');
+        rotas([percurso], [], aplicada: !aplicada);
+        socket.onconnect('divergente', null);
+        await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+        await expectLater(
+          config.recovery.confirmarLeitura(atual),
+          throwsA(isA<AppError>()),
+        );
+        expect(config.recovery.blocksMutation, true);
+        rotas([percurso], [], aplicada: aplicada);
+        await config.recovery.refresh();
+        final revalidado = config.recovery.aviso.value!;
+        expect(revalidado.mensagem, antigo.mensagem);
+        await config.recovery.confirmarLeitura(revalidado);
+        expect(config.recovery.blocksMutation, false);
+        final quantidade = socket.sent.length;
+        socket.onclose('transport close');
+        socket.onconnect('aposCiencia', null);
+        await config.recovery.refresh();
+        expect(socket.sent, hasLength(quantidade));
+        expect(config.recovery.aviso.value, isNull);
+      },
+    );
+    test(
+      'F4 reserva impede inversão da decisão após reinício: $aplicada',
+      () async {
+        rotas([percurso], [], estado: 'PAUSADA', desconectar: true);
+        await expectLater(abrir(retomar: true), throwsA(isA<AppError>()));
+        final dir = config.diretorioPendencias!;
+        final arquivo = RetomadaConferencia(
+          config,
+          1,
+          10,
+          1,
+        ).arquivo.retomadaCO;
+        final reserva = File('${arquivo.path}.reserva');
+        final inicial = arquivo.readAsStringSync();
+        rotas([percurso], [], aplicada: aplicada);
+        config.recovery.register('grade', () async {});
+        socket.onconnect('nova', null);
+        await config.recovery.refresh();
+        final decisao = arquivo.readAsStringSync();
+        expect(decisao, isNot(inicial));
+        expect(reserva.readAsStringSync(), decisao);
+        arquivo.deleteSync();
+        Get.reset();
+        socket = MemorySocket();
+        config = SocketRetomada(socket, diretorio: dir)..initSocket();
+        Get.put(config);
+        socket.onconnect('reinicio', null);
+        rotas([percurso], [], aplicada: !aplicada);
+        var grades = 0;
+        config.recovery.register('grade', () async {
+          grades++;
+        });
+        RetomadaConferencia(config, 1, 10, 1).agendar();
+        await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+        expect(grades, 0);
+        expect(config.recovery.blocksMutation, true);
+        expect(config.recovery.aviso.value, isNull);
+        expect(arquivo.readAsStringSync(), decisao);
+        expect(reserva.readAsStringSync(), decisao);
+        // Uma instalação anterior podia manter somente o comando na reserva.
+        reserva.writeAsStringSync(inicial);
+        rotas([percurso], [], aplicada: aplicada);
+        await config.recovery.refresh();
+        expect(reserva.readAsStringSync(), decisao);
+        expect(grades, 1);
+        await config.recovery.confirmarLeitura(config.recovery.aviso.value!);
+        expect(reserva.existsSync(), false);
+      },
+    );
+  }
   for (final outraJanela in [true, false]) {
     test(
       'F4 sem arquivo ao confirmar, baixa em outra janela: $outraJanela',

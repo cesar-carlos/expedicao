@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../app/socket_retomada.dart';
 
 import 'package:app_expedicao/src/service/retomada_conferencia.dart';
@@ -834,12 +836,68 @@ void main() {
             config.recovery.beforeMutation(),
             throwsA(isA<AppError>()),
           );
-          await config.recovery.confirmarLeitura(aviso);
+          final reserva = File('${servico.arquivo.retomadaCO.path}.reserva');
+          final decisao = servico.arquivo.retomadaCO.readAsStringSync();
+          expect(reserva.readAsStringSync(), decisao);
+          socket.onclose('transport close');
+          socket.onconnect('segunda', null);
+          await config.recovery.refresh();
+          final atual = config.recovery.aviso.value!;
+          expect(atual, isNot(same(aviso)));
+          expect(atual.mensagem, aviso.mensagem);
+          await expectLater(
+            config.recovery.confirmarLeitura(aviso),
+            throwsA(isA<AppError>()),
+          );
+          expect(config.recovery.blocksMutation, true);
+          expect(
+            socket.sent.singleWhere(
+              (e) => e['event'] == 'segunda conferencia.finalizar.resolver',
+            )['Mutation'],
+            pedido,
+          );
+          expect(
+            socket.sent.last['event'],
+            'segunda conferencia.finalizar.recibo',
+          );
+          expect(escritas(), isEmpty);
+          await config.recovery.confirmarLeitura(atual);
+          expect(reserva.existsSync(), false);
           expect(servico.arquivo.retomadaCO.existsSync(), false);
           await config.recovery.beforeMutation();
         },
       );
     }
+    test('F12 mantém o fechamento na reserva e bloqueia resposta negativa após reinício', () async {
+      queda = true;
+      await expectLater(finalizar(), throwsA(isA<AppError>()));
+      final dir = config.diretorioPendencias!;
+      final responder = socket.respond;
+      final arquivo = RetomadaConferencia(config, 1, 71, 7).arquivo.retomadaCO;
+      socket.onconnect('nova', null);
+      await config.recovery.refresh();
+      final decisao = arquivo.readAsStringSync();
+      expect(decisao, contains('CONFERIDO'));
+      arquivo.deleteSync();
+      Get.reset();
+      socket = MemorySocket()..respond = responder;
+      config = SocketRetomada(socket, diretorio: dir)..initSocket();
+      Get.put(config);
+      socket.onconnect('reinicio', null);
+      recibos.clear();
+      config.recovery.register('grade', () async {
+        fail('Não liberar grades com decisão divergente');
+      });
+      RetomadaConferencia(config, 1, 71, 7).agendar();
+      await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+      expect(
+        socket.sent.single['event'],
+        'reinicio conferencia.finalizar.resolver',
+      );
+      expect(arquivo.readAsStringSync(), decisao);
+      expect(config.recovery.blocksMutation, true);
+      expect(config.recovery.aviso.value, isNull);
+    });
     test('comando único com identidade completa e sem CRUD', () async {
       final envio = finalizar();
       await expectLater(finalizar(), throwsA(isA<AppError>()));
