@@ -5,19 +5,28 @@
     "a2022fb534c0263421c56f6cf323e1d05455bda8bf7af16cffe526e3329eefce",
     "c3a4ea1d945c0d128e40790df294d926b3fb6cc89dd909b43319f5687e047591",
     "87a07839ffed381cbacbd6218818b2a761f3554a6554a768f821036a04173df9",
-    "f773c70ed7becece73927ad63cbc8296608b6ce1f6056bf4bd05b01f5b368488"
+    "f773c70ed7becece73927ad63cbc8296608b6ce1f6056bf4bd05b01f5b368488",
+    "0c217936fdb0c5c6d6a841b084d28667bd5502a459638e3334a94e87174b033f"
   ],
   "cnativeapi.dll": [
     "3d54a1a19fc617e4d0d33764ab543a7b54f9abbf3f958f623b7dfe019ff1a177",
-    "3b4ac46363ddb7fe046993f9497010fee0660a9b6e7602a633e1170f61a4a048"
+    "3b4ac46363ddb7fe046993f9497010fee0660a9b6e7602a633e1170f61a4a048",
+    "9b040e89ec1113a08ab747ceea67a543922912056c25d0f815ae7b1c5de6dd70"
   ],
   "data\\app.so": [
-    "f4bd980597d9f5c62ceb1bbf5209e2a121ad2f416131f5aa89684972797b395d"
+    "f4bd980597d9f5c62ceb1bbf5209e2a121ad2f416131f5aa89684972797b395d",
+    "88ebff62be7266e8de97a64564bb1040a5429aad99068eb79dc35b7ffa94e923"
   ],
   "data\\flutter_assets\\AssetManifest.bin": [
     "b0c2ef34ce4e33e76426eb703d0c0155ce6088d4ce3b8f4b3f76a408c6ea62e4"
   ],
   "data\\flutter_assets\\NOTICES.Z": [
     "8eb099fe152da766bd7cafc8f52966635274eab075f0992aca87ed542f542f7e"
+  ],
+  "data\\flutter_assets\\fonts\\MaterialIcons-Regular.otf": [
+    "bb9ea9fe4433d414cd0c92deb0b5fd3fb5d643f8fd78886b1c60e5f40c51b2d9"
+  ],
+  "data\\flutter_assets\\packages\\bootstrap_icons\\fonts\\BootstrapIcons.ttf": [
+    "f0008b7be50cb39f05a3ed0bf19b3592318772a534e2182b355b4f962e0e1a5d"
   ]
 }

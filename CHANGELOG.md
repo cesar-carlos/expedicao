@@ -1,6 +1,8 @@
 # Histórico do coletor Windows
 
-## Ainda não publicado
+## [1.3.0+29](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B29) · 21/12/2026
+
+Antes de atualizar o coletor, confira as migrações até a V000055 e atualize todas as instâncias da API.
 
 ### Conferência
 
