@@ -83,7 +83,7 @@ O update da tela de picking escuta `separar.item.consulta.update.listen` (emitid
 
 A abertura exige servidor com `conferencia.carrinho.abrir`. Após validar o documento e o [percurso herdado](./recuperacao-grades-totais.md), o coletor consulta `separacao.carrinho.contexto` com `Where` em lista por `CodEmpresa` e `CodCarrinho`. O único registro de `Data` deve repetir a chave e fornecer `VersaoCarrinho` com 64 caracteres hexadecimais maiúsculos.
 
-A única `Mutation` contém uma lista com um objeto formado por `CodEmpresa`, `CodConferir`, `CodCarrinho`, `CodCarrinhoPercurso`, `CodUsuario` (inteiros positivos) e `VersaoCarrinho` intacta. Para retomar uma pausa, acrescente apenas `RetomarPausa: true` após o operador confirmar a retomada. Omita a chave nos demais casos. O servidor valida a autorização, abre ou retoma o próprio estágio CO e deixa cabeçalho e percurso em `EM CONFERENCIA`. O coletor exige os dois estados na releitura antes de editar. O recibo contém os cinco códigos, `ItemCarrinhoPercurso` com cinco dígitos diferente de zero e `Situacao = CONFERINDO`. A resposta do próprio operador pode confirmar o mesmo estágio sem novo evento.
+A única linha de `Mutation` contém `CodEmpresa`, `CodConferir`, `CodCarrinho`, `CodCarrinhoPercurso`, `CodUsuario` (inteiros positivos), `VersaoCarrinho` intacta e `Operacao` (UUID v4 novo por confirmação). Em pausa, após confirmação explícita, envie também `RetomarPausa: true` e a `VersaoPausa` consultada antes do diálogo. Omita ambas fora da pausa. O servidor valida a autorização, abre ou retoma o próprio estágio CO e deixa cabeçalho e percurso em `EM CONFERENCIA`. O coletor exige os dois estados na releitura antes de editar. O recibo contém os cinco códigos, `Operacao`, `ItemCarrinhoPercurso` com cinco dígitos diferente de zero e `Situacao = CONFERINDO`. A resposta do próprio operador pode confirmar o mesmo estágio sem novo evento.
 
 | Cabeçalho antes do F4 | Percurso SE aceito |
 | --- | --- |
@@ -92,7 +92,7 @@ A única `Mutation` contém uma lista com um objeto formado por `CodEmpresa`, `C
 | EM ANDAMENTO | EM ANDAMENTO ou EM CONFERENCIA |
 | EM PAUSA ou PAUSADA | EM PAUSA, PAUSADA, EM ANDAMENTO ou EM CONFERENCIA |
 
-A retomada aceita um novo carrinho separado ou o próprio estágio CONFERINDO. O servidor verifica o [vínculo e o setor](../conferencia/README.md). O recibo e o aviso continuam sem `RetomarPausa`. Uma mudança entre pausa e atividade durante a confirmação exige nova revisão.
+A retomada aceita um novo carrinho separado ou o próprio estágio CONFERINDO. O servidor verifica o [vínculo e o setor](../conferencia/README.md). O recibo e o aviso omitem as versões e `RetomarPausa`. Consulte a [recuperação por UUID](./finalizacao-conferencia.md#recuperação-do-f4-e-do-f12) na V000054. Uma mudança entre pausa e atividade durante a confirmação exige nova revisão.
 
 O coletor relê documento, percurso, demanda, estágio exato e grades. Falha ou perda de resposta exige releitura e revisão, sem repetir a mutação ou recorrer ao CRUD. Editar abre o estágio existente. Agrupar e desagrupar atualizam estágios existentes. Cancelar CO devolve o cadastro a `SEPARADO` em [uma única transação](./cancelamento-conferencia.md).
 
@@ -108,7 +108,7 @@ Lista vazia em `conferir.item.consulta` **não** significa conferência completa
 
 O [registro de leituras](./leituras-conferencia.md) cobre bipagem, lixeira, F7 e F8. A origem relê pelo recibo e as outras sessões pelo aviso.
 
-O [salvamento do carrinho](./salvamento-conferencia.md) usa `conferencia.carrinho.salvar` e o respectivo `.listen`. O [F12 do documento](./finalizacao-conferencia.md) usa `conferencia.finalizar` e consulta `conferencia.finalizar.recibo` na recuperação.
+O [salvamento do carrinho](./salvamento-conferencia.md) usa `conferencia.carrinho.salvar` e o respectivo `.listen`. O [F12 do documento](./finalizacao-conferencia.md) usa `conferencia.finalizar`, resolve o UUID em `conferencia.finalizar.resolver` e consulta `conferencia.finalizar.recibo` na recuperação.
 
 `conferir.update.listen` é o canal da **situação do documento** (`allEvent: true`). Insert de carrinho na grade: `allEvent: false`. Detalhe: [listen da situação](./listen-situacao.md). `Item`: [chave de Item](./item-chave.md).
 

@@ -88,6 +88,20 @@ void main() {
       var totalItens = 1;
       socket.respond = (body) {
         final event = (socket.sent.last['event'] as String).split(' ').last;
+        if (event == 'conferencia.pausa.consulta') {
+          socket.reply(body, {
+            'Session': body['Session'],
+            'Data': [
+              {
+                'CodEmpresa': 1,
+                'CodConferir': 71,
+                'Situacao': documento['Situacao'],
+                'VersaoPausa': 'F' * 64,
+              },
+            ],
+          });
+          return;
+        }
         final data = switch (event) {
           'conferir.consulta' => [documento],
           'carrinho.percurso.select' => [
@@ -205,6 +219,27 @@ void main() {
         await tentativa;
         expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
       }
+      final antesDoF4 = conferidos.leituras;
+      socket.emitEvent([
+        'conferencia.carrinho.abrir.listen',
+        {
+          'Session': 'sessao',
+          'Mutation': [
+            {
+              'CodEmpresa': 1,
+              'CodConferir': 71,
+              'CodUsuario': 7,
+              'CodCarrinho': 8,
+              'CodCarrinhoPercurso': 10,
+              'Operacao': '02e0fb08-69b7-4886-a08a-4ff5f52edac3',
+              'Situacao': 'CONFERINDO',
+              'ItemCarrinhoPercurso': '00001',
+            },
+          ],
+        },
+      ]);
+      await tester.pumpAndSettle();
+      expect(conferidos.leituras, antesDoF4 + 1);
       final antesDoAviso = conferidos.leituras;
       documento['Situacao'] = 'CONFERIDO';
       void avisar(String sessao) => socket.emitEvent([

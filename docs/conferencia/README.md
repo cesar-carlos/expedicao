@@ -9,6 +9,10 @@ O ERP escolhe a ordem da fila e entrega o processo ao desktop. A responsabilidad
 | EM PAUSA ou PAUSADA | O ERP ignora ambas na fila. No processo aberto diretamente, confirme a retomada pelo [F4](../contratos/consultas.md#f4-da-conferência) ou, após o último F10, confirme **Retomar e finalizar** pelo [F12](../contratos/finalizacao-conferencia.md). Valem as mesmas condições de vínculo e setor das linhas anteriores. |
 | Em conferência ou em andamento | O F5 envia histórico e observação com o código do operador. Só o autor da abertura edita as leituras de seu estágio CO. |
 
+## Se a conexão cair
+
+Abra a mesma conferência no mesmo computador, servidor e usuário. Aguarde a [verificação da tentativa original](../contratos/finalizacao-conferencia.md#recuperação-do-f4-e-do-f12). Confira a situação e o carrinho na grade. Se a operação foi aplicada, prossiga a partir do estado atual. Se não foi aplicada e a conferência continuar em pausa, confirme novamente apenas se ainda quiser retomar. Se houver divergência, preserve o arquivo de pendência para análise.
+
 ## Conferir um carrinho
 
 1. Use F4 e leia a etiqueta. O servidor confirma o percurso herdado da separação e o estágio CO. A demanda vem do físico separado. As faltas QE ficam fora.

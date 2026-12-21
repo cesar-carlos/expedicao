@@ -11,6 +11,7 @@ import 'dart:async';
 
 import '../carrinho_agrupar/carrinhos_agrupar_controller.dart';
 import '../../service/carrinho_percurso_estagio_agrupar_service.dart';
+import '../../service/retomada_conferencia.dart';
 import '../../repository/expedicao_carrinho_percurso_agrupamento/agrupamento_conferencia_event_repository.dart';
 
 import '../../model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
@@ -56,6 +57,7 @@ import 'package:app_expedicao/src/app/app_raw_keyboard.dart';
 class ConferirController extends GetxController {
   bool _iniciada = false;
   bool _processando = false;
+  String? _aberturaEmCurso;
 
   late FocusNode formFocusNode;
   final List<RepositoryEventListenerModel> _pageListerner = [];
@@ -159,7 +161,17 @@ class ConferirController extends GetxController {
     formFocusNode.requestFocus();
     try {
       final socket = Get.find<AppSocketConfig>();
+      if (socket.servidor.isEmpty) {
+        await socket.ensureStarted();
+        if (isClosed) return;
+      }
       if (socket.servidor.isNotEmpty) {
+        RetomadaConferencia(
+          socket,
+          _processoExecutavel.codEmpresa,
+          _processoExecutavel.codOrigem,
+          _processoExecutavel.codUsuario,
+        ).agendar();
         LeituraConferencia(
           socket,
           _processoExecutavel.codEmpresa,
@@ -323,6 +335,7 @@ class ConferirController extends GetxController {
     try {
       await _selecionarCarrinho();
     } finally {
+      _aberturaEmCurso = null;
       _processando = false;
     }
   }
@@ -384,15 +397,21 @@ class ConferirController extends GetxController {
 
     if (carrinhoConsulta == null || isClosed) return;
     final recovery = Get.find<AppSocketConfig>().recovery;
-    late final bool retomarPausa;
+    late final String? versaoPausa;
+    final socket = Get.find<AppSocketConfig>();
+    final sessao = socket.sessionId;
     try {
       await recovery.beforeMutation();
       await _reloadAfterConnection();
       if (isClosed) return;
-      retomarPausa = ExpedicaoSituacaoModel.pausasConferencia.contains(
+      versaoPausa = await RetomadaConferencia.consultarPausa(
+        socket,
+        _conferirConsulta.codEmpresa,
+        _conferirConsulta.codConferir,
         _expedicaoSituacao,
       );
-      if (retomarPausa) {
+      if (isClosed) return;
+      if (versaoPausa != null) {
         final confirmar = await ConfirmationDialogView.show(
           context: Get.context!,
           message: 'Retomar a conferência ${_conferirConsulta.codConferir}?',
@@ -417,7 +436,8 @@ class ConferirController extends GetxController {
             process: () async {
               final doc = _conferirConsulta;
               final processo = _processoExecutavel;
-              if (processo.origem != 'CO' ||
+              if (socket.sessionId != sessao ||
+                  processo.origem != 'CO' ||
                   processo.codEmpresa != doc.codEmpresa ||
                   processo.codOrigem != doc.codConferir ||
                   carrinhoConsulta.codEmpresa != doc.codEmpresa ||
@@ -430,9 +450,12 @@ class ConferirController extends GetxController {
                   'Confira o documento, o percurso e o carrinho selecionado.',
                 );
               }
+              final operacao = const Uuid().v4();
+              _aberturaEmCurso = operacao;
               return ConferirServices(ExpedicaoConferirModel.fromConsulta(doc))
                   .abrirCarrinho(
-                    retomarPausa: retomarPausa,
+                    operacao: operacao,
+                    versaoPausa: versaoPausa,
                     percursoEsperado: doc.codCarrinhoPercurso,
                     carrinho: carrinhoConsulta.codCarrinho,
                     usuario: processo.codUsuario,
@@ -442,7 +465,7 @@ class ConferirController extends GetxController {
             },
           );
     } catch (erro) {
-      // O loading exibe o erro original. A recuperação repete apenas leituras.
+      // O loading exibe o erro original. A recuperação resolve o UUID sem repetir a abertura.
       if (isClosed) return;
       if (recovery.needsRefresh) {
         try {
@@ -658,11 +681,15 @@ class ConferirController extends GetxController {
           'Confira o documento e o percurso. A conferência precisa estar em andamento ou em pausa.',
         );
       }
-      final retomarPausa = ExpedicaoSituacaoModel.pausasConferencia.contains(
+      final versaoPausa = await RetomadaConferencia.consultarPausa(
+        socket,
+        doc.codEmpresa,
+        doc.codConferir,
         doc.situacao,
       );
+      if (isClosed) return;
       final servico = ConferirFinalizarService(
-        retomarPausa: retomarPausa,
+        versaoPausa: versaoPausa,
         codSepararEstoque: doc.codOrigem,
         codCarrinhoPercurso: doc.codCarrinhoPercurso,
         codEmpresa: doc.codEmpresa,
@@ -682,7 +709,7 @@ class ConferirController extends GetxController {
           : '$total itens conferidos';
       final confirmar = await ConfirmationDialogView.show(
         context: Get.context!,
-        message: retomarPausa
+        message: versaoPausa != null
             ? 'Retomar e finalizar a conferência ${doc.codConferir}?'
             : 'Finalizar a conferência ${doc.codConferir}?',
         detail:
@@ -828,7 +855,16 @@ class ConferirController extends GetxController {
     final abertura = RepositoryEventListenerModel(
       id: uuid.v4(),
       event: Event.insert,
+      allEvent: true,
       callback: (data) async {
+        final socket = Get.find<AppSocketConfig>();
+        if (data.session == socket.sessionId &&
+            _aberturaEmCurso != null &&
+            data.mutation.singleOrNull?['Operacao']?.toString().toLowerCase() ==
+                _aberturaEmCurso &&
+            !socket.recovery.blocksMutation) {
+          return;
+        }
         if (isClosed ||
             !data.mutation.any(
               (e) =>

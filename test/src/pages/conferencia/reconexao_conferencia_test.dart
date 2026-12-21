@@ -1,3 +1,6 @@
+import '../../app/socket_retomada.dart';
+
+import 'package:app_expedicao/src/service/retomada_conferencia.dart';
 import 'package:app_expedicao/src/model/repository_event_listener_model.dart';
 import 'package:app_expedicao/src/repository/expedicao_conferir/abertura_conferencia_event_repository.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
@@ -15,6 +18,7 @@ import 'package:app_expedicao/src/service/conferir_services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../app/app_socket_recovery_test.dart' show MemorySocket;
 import '../../app/two_collectors_recovery_test.dart' show ServerFixture;
@@ -45,7 +49,7 @@ void main() {
   setUp(() {
     Get.testMode = true;
     socket = MemorySocket();
-    config = AppSocketConfig(socketFactory: (_, _) => socket);
+    config = SocketRetomada(socket);
     config.initSocket();
     Get.put(config);
     socket.onconnect('inicial', null);
@@ -93,8 +97,9 @@ void main() {
   var telas = 0;
   Future<void> abrir({int percursoEsperado = 100, bool retomar = false}) async {
     final etapa = await servico.abrirCarrinho(
+      operacao: const Uuid().v4(),
       percursoEsperado: percursoEsperado,
-      retomarPausa: retomar,
+      versaoPausa: retomar ? 'F' * 64 : null,
       carrinho: 94,
       usuario: 1,
       telaAtiva: () => true,
@@ -113,6 +118,7 @@ void main() {
     Map<String, Object> resposta = recibo,
     Map<String, Object> alteracoes = const {},
     bool desconectar = false,
+    bool aplicada = false,
     bool semResposta = false,
     bool aguardando = false,
     String? estado,
@@ -171,6 +177,19 @@ void main() {
         });
         return;
       }
+      if (canal.toString().endsWith('.resolver')) {
+        socket.reply(body, {
+          'Session': body['Session'],
+          'Mutation': [
+            {
+              'Operacao': body['Mutation'].single['Operacao'],
+              if (aplicada) ...recibo,
+              'Aplicada': aplicada,
+            },
+          ],
+        });
+        return;
+      }
       if (body.containsKey('Mutation')) {
         if (erro != null) {
           socket.reply(body, {
@@ -185,7 +204,10 @@ void main() {
         }
         atualizado = true;
         socket.reply(body, {
-          'Mutation': [resposta],
+          'Session': body['Session'],
+          'Mutation': [
+            {'Operacao': body['Mutation'].single['Operacao'], ...resposta},
+          ],
         });
         return;
       }
@@ -313,7 +335,11 @@ void main() {
         'inicial conferencia.carrinho.abrir',
       ]);
       expect(escritas.single['Mutation'], [
-        {...chave, 'VersaoCarrinho': versao},
+        {
+          ...chave,
+          'VersaoCarrinho': versao,
+          'Operacao': matches(r'^[0-9a-f-]{36}$'),
+        },
       ]);
       expect(
         socket.sent.singleWhere(
@@ -364,6 +390,8 @@ void main() {
               {
                 ...chave,
                 'VersaoCarrinho': versao,
+                'Operacao': matches(r'^[0-9a-f-]{36}$'),
+                if (retomar) 'VersaoPausa': 'F' * 64,
                 if (retomar) 'RetomarPausa': true,
               },
             ],
@@ -411,6 +439,7 @@ void main() {
 
   for (final erro in [
     {'CodUsuario': 2},
+    {'Operacao': '02e0fb08-69b7-4886-a08a-4ff5f52edac3'},
     {'Situacao': 'SEPARANDO'},
     {'ItemCarrinhoPercurso': '00000'},
     {'Extra': 1},
@@ -437,7 +466,12 @@ void main() {
     socket.onconnect('nova', null);
     await expectLater(abrir(), throwsA(isA<AppError>()));
     expect(leituras, greaterThan(0));
-    expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(1));
+    expect(
+      socket.sent.where(
+        (e) => e['event'].toString().endsWith('carrinho.abrir'),
+      ),
+      hasLength(1),
+    );
   });
 
   testWidgets('timeout do F4 exige revisão sem reenvio', (tester) async {
@@ -453,10 +487,130 @@ void main() {
     expect(config.recovery.needsRefresh, isTrue);
     await config.recovery.refresh();
     await expectLater(abrir(), throwsA(isA<AppError>()));
-    expect(leituras, 1);
-    expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(1));
+    expect(leituras, 2);
+    expect(
+      socket.sent.where(
+        (e) => e['event'].toString().endsWith('carrinho.abrir'),
+      ),
+      hasLength(1),
+    );
   });
 
+  for (final caso in [
+    'confirmada',
+    'ausente',
+    'outro autor',
+    'arquivo inválido',
+  ]) {
+    test(
+      'F4 reiniciado resolve apenas o UUID original com pausa: $caso',
+      () async {
+        rotas([percurso], [], estado: 'PAUSADA', desconectar: true);
+        await expectLater(abrir(retomar: true), throwsA(isA<AppError>()));
+        final origem = socket.sent.singleWhere(
+          (e) => e.containsKey('Mutation'),
+        )['Mutation'];
+        final dir = config.diretorioPendencias!;
+        Get.reset();
+        socket = MemorySocket();
+        config = SocketRetomada(socket, diretorio: dir)..initSocket();
+        Get.put(config);
+        socket.onconnect('inicial', null);
+        var grades = 0;
+        config.recovery.register('grade', () async {
+          grades++;
+        });
+        rotas(
+          [percurso],
+          [],
+          aplicada: caso != 'ausente',
+          alteracoes: {if (caso == 'outro autor') 'CodUsuarioInicio': 7},
+        );
+        final tentativa = RetomadaConferencia(config, 1, 10, 1);
+        final arquivo = tentativa.arquivo.retomadaCO;
+        expect(arquivo.existsSync(), true);
+        expect(
+          RetomadaConferencia(config, 1, 10, 2).arquivo.retomadaCO.existsSync(),
+          false,
+        );
+        if (caso == 'arquivo inválido') {
+          arquivo.writeAsStringSync(
+            arquivo.readAsStringSync().replaceFirst('F' * 64, 'C' * 64),
+          );
+        }
+        tentativa.agendar();
+        if (caso == 'outro autor' || caso == 'arquivo inválido') {
+          await expectLater(
+            config.recovery.refresh(),
+            throwsA(isA<AppError>()),
+          );
+          expect(arquivo.existsSync(), true);
+          expect(config.recovery.blocksMutation, true);
+        } else {
+          await config.recovery.refresh();
+          expect(arquivo.existsSync(), false);
+          expect(grades, 2);
+          await expectLater(
+            config.recovery.beforeMutation(),
+            throwsA(isA<AppError>()),
+          );
+          await config.recovery.beforeMutation();
+        }
+        if (caso == 'arquivo inválido') {
+          expect(socket.sent, isEmpty);
+        } else {
+          final envio = socket.sent.singleWhere(
+            (e) => e.containsKey('Mutation'),
+          );
+          expect(envio['event'], 'inicial conferencia.carrinho.abrir.resolver');
+          expect(envio['Mutation'], origem);
+        }
+      },
+    );
+  }
+  test(
+    'consulta de pausa exige a situação, a chave e a versão exatas',
+    () async {
+      for (final alteracao in [
+        {'CodEmpresa': 2},
+        {'CodConferir': 11},
+        {'Situacao': 'EM CONFERENCIA'},
+        {'VersaoPausa': 'a' * 64},
+        {'Extra': 0},
+        <String, dynamic>{},
+      ]) {
+        socket.respond = (body) {
+          expect(body['Where'], [
+            {'key': 'CodEmpresa', 'value': 1},
+            {'key': 'CodConferir', 'value': 10},
+          ]);
+          socket.reply(body, {
+            'Session': body['Session'],
+            'Data': [
+              {
+                'CodEmpresa': 1,
+                'CodConferir': 10,
+                'Situacao': 'PAUSADA',
+                'VersaoPausa': 'F' * 64,
+                ...alteracao,
+              },
+            ],
+          });
+        };
+        final consulta = RetomadaConferencia.consultarPausa(
+          config,
+          1,
+          10,
+          'PAUSADA',
+        );
+        if (alteracao.isEmpty) {
+          expect(await consulta, 'F' * 64);
+        } else {
+          await expectLater(consulta, throwsA(isA<AppError>()));
+        }
+      }
+    },
+  );
   test('listen CO entrega apenas a abertura remota', () {
     final eventos = AberturaConferenciaEventRepository.instancia;
     final recebidos = <Map<String, dynamic>>[];

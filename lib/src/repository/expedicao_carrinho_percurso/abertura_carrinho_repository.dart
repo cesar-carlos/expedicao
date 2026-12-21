@@ -47,24 +47,15 @@ class AberturaCarrinhoRepository {
     required int carrinho,
     required int percurso,
     required int usuario,
-    bool conferencia = false,
-    bool retomarPausa = false,
     String? item,
     void Function()? antesDeEnviar,
   }) async {
-    if ((conferencia && item != null) || (!conferencia && retomarPausa)) {
-      throw AppError('Operação inválida para a conferência.');
-    }
     final cadastro = {'CodEmpresa': empresa, 'CodCarrinho': carrinho};
     final chave = {
       ...cadastro,
-      if (conferencia)
-        'CodConferir': documento
-      else
-        'CodSepararEstoque': documento,
+      'CodSepararEstoque': documento,
       'CodCarrinhoPercurso': percurso,
     };
-    final sessao = socket.sessionId;
     if (usuario <= 0 ||
         chave.values.any((v) => v <= 0) ||
         (item != null && !_item(item))) {
@@ -73,15 +64,10 @@ class AberturaCarrinhoRepository {
       );
     }
     final versao = await consultarVersao(empresa, carrinho);
-    if (conferencia && sessao != socket.sessionId) {
-      throw AppError('Sessão alterada. Confira o carrinho.');
-    }
     antesDeEnviar?.call();
     final resposta = await socket.request(
       eventSuffix: item != null
           ? 'separacao.carrinho.reabrir'
-          : conferencia
-          ? 'conferencia.carrinho.abrir'
           : 'separacao.carrinho.abrir',
       payload: {
         'Mutation': [
@@ -89,17 +75,13 @@ class AberturaCarrinhoRepository {
             ...chave,
             'CodUsuario': usuario,
             'VersaoCarrinho': versao,
-            if (retomarPausa) 'RetomarPausa': true,
             'ItemCarrinhoPercurso': ?item,
           },
         ],
       },
     );
     try {
-      final recibo = _linha(resposta['Mutation'], {
-        ...chave,
-        if (conferencia) 'CodUsuario': usuario,
-      }, conferencia ? 7 : 6);
+      final recibo = _linha(resposta['Mutation'], chave, 6);
       final destino = recibo['CodCarrinhoPercurso'];
       if (destino is! int || destino <= 0) {
         throw AppError('[50092] Percurso inválido no recibo do carrinho.');
@@ -107,7 +89,7 @@ class AberturaCarrinhoRepository {
       final recebido = recibo['ItemCarrinhoPercurso'];
       if (!_item(recebido) ||
           (item != null && recebido != item) ||
-          recibo['Situacao'] != (conferencia ? 'CONFERINDO' : 'SEPARANDO')) {
+          recibo['Situacao'] != 'SEPARANDO') {
         throw AppError(
           '[50092] A abertura do estágio não foi confirmada. Releia o carrinho.',
         );

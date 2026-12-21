@@ -1,3 +1,6 @@
+import '../app/socket_retomada.dart';
+
+import 'package:app_expedicao/src/service/retomada_conferencia.dart';
 import 'package:app_expedicao/src/repository/expedicao_conferir/finalizacao_conferencia_repository.dart';
 import 'package:app_expedicao/src/service/conferencia_finalizar_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,7 +64,7 @@ void main() {
   setUp(() {
     Get.testMode = true;
     socket = MemorySocket();
-    config = AppSocketConfig(socketFactory: (_, _) => socket);
+    config = SocketRetomada(socket);
     config.initSocket();
     Get.put(config);
     socket.onconnect('operador', null);
@@ -92,6 +95,20 @@ void main() {
     });
     socket.respond = (body) {
       final event = (socket.sent.last['event'] as String).split(' ').last;
+      if (event == 'conferencia.finalizar.resolver') {
+        final id = body['Mutation'].single['Operacao'];
+        final registro = recibos.where((e) => e['Operacao'] == id).firstOrNull;
+        socket.reply(body, {
+          'Session': body['Session'],
+          'Mutation': [
+            if (registro == null)
+              {'Operacao': id, 'Aplicada': false}
+            else
+              {...registro, 'Aplicada': true},
+          ],
+        });
+        return;
+      }
       if (event == 'conferencia.finalizar.recibo') {
         socket.reply(body, {'Session': body['Session'], 'Data': recibos});
         return;
@@ -101,6 +118,7 @@ void main() {
         percursoFechado = gravar && !parcial;
         final recibo = Map<String, dynamic>.from(body['Mutation'].single)
           ..remove('RetomarPausa')
+          ..remove('VersaoPausa')
           ..['Situacao'] = 'CONFERIDO';
         if (gravar) recibos.add({...recibo});
         if (semResposta) return;
@@ -270,8 +288,11 @@ void main() {
           telas++;
         },
       );
-  Iterable<Map<String, dynamic>> escritas() =>
-      socket.sent.where((m) => m.containsKey('Mutation'));
+  Iterable<Map<String, dynamic>> escritas() => socket.sent.where(
+    (m) =>
+        m.containsKey('Mutation') &&
+        !m['event'].toString().endsWith('.resolver'),
+  );
   for (final exclusao in [false, true]) {
     test(
       'snapshot textual com 1501 leituras no limite 14+4, cancelar=$exclusao',
@@ -666,7 +687,7 @@ void main() {
       bool falhaTela = false,
     }) =>
         ConferirFinalizarService(
-          retomarPausa: retomar,
+          versaoPausa: retomar ? 'F' * 64 : null,
           codEmpresa: 1,
           codConferir: 71,
           codSepararEstoque: 2,
@@ -748,6 +769,49 @@ void main() {
       expect(config.recovery.blocksMutation, isTrue);
       expect(telas, 0);
     });
+    for (final commit in [true, false]) {
+      test(
+        'F12 reiniciado resolve tentativa com pausa, commit $commit',
+        () async {
+          gravar = commit;
+          queda = true;
+          estadoDocumento = 'PAUSADA';
+          estadoPercurso = 'EM PAUSA';
+          await expectLater(finalizar(retomar: true), throwsA(isA<AppError>()));
+          final pedido = escritas().single['Mutation'];
+          expect(pedido.single['VersaoPausa'], 'F' * 64);
+          final dir = config.diretorioPendencias!;
+          final responder = socket.respond;
+          Get.reset();
+          socket = MemorySocket()..respond = responder;
+          config = SocketRetomada(socket, diretorio: dir)..initSocket();
+          Get.put(config);
+          socket.onconnect('reinicio', null);
+          final servico = RetomadaConferencia(config, 1, 71, 7);
+          expect(servico.arquivo.retomadaCO.existsSync(), true);
+          config.recovery.register('grade', () async {});
+          servico.agendar();
+          await config.recovery.refresh();
+          expect(servico.arquivo.retomadaCO.existsSync(), false);
+          expect(escritas(), isEmpty);
+          expect(
+            socket.sent.singleWhere(
+              (e) => e['event'] == 'reinicio conferencia.finalizar.resolver',
+            )['Mutation'],
+            pedido,
+          );
+          expect(
+            socket.sent.last['event'],
+            'reinicio conferencia.finalizar.recibo',
+          );
+          await expectLater(
+            config.recovery.beforeMutation(),
+            throwsA(isA<AppError>()),
+          );
+          await config.recovery.beforeMutation();
+        },
+      );
+    }
     test('comando único com identidade completa e sem CRUD', () async {
       final envio = finalizar();
       await expectLater(finalizar(), throwsA(isA<AppError>()));
@@ -837,6 +901,12 @@ void main() {
           expect(config.recovery.blocksMutation, isTrue);
         }
         final consulta = socket.sent.last;
+        if (caso == 'percurso divergente' || caso == 'autor divergente') {
+          expect(consulta['event'], 'nova conferencia.finalizar.resolver');
+          expect(consulta['Mutation'], escritas().single['Mutation']);
+          expect(escritas(), hasLength(1));
+          return;
+        }
         expect(consulta['event'], 'nova conferencia.finalizar.recibo');
         expect(consulta['Where'], [
           {'key': 'CodEmpresa', 'value': 1},

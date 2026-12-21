@@ -1,5 +1,7 @@
 import 'package:get/get.dart';
 
+import 'retomada_conferencia.dart';
+
 import '../app/app_socket_config.dart';
 import '../app/app_helper.dart';
 import '../model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
@@ -26,7 +28,8 @@ class ConferirServices {
 
   Future<ExpedicaoCarrinhoPercursoEstagioConsultaModel> abrirCarrinho({
     required int percursoEsperado,
-    bool retomarPausa = false,
+    required String operacao,
+    String? versaoPausa,
     required int carrinho,
     required int usuario,
     required Future<void> Function() atualizarTelas,
@@ -56,7 +59,7 @@ class ConferirServices {
       final atual = await percursoUnico(esperado: percursoEsperado);
       if (!aberto &&
           ExpedicaoSituacaoModel.pausasConferencia.contains(doc.situacao) !=
-              retomarPausa) {
+              (versaoPausa != null)) {
         throw AppError(
           '[50092] A pausa da conferência mudou. Confira a situação e confirme novamente.',
         );
@@ -73,40 +76,62 @@ class ConferirServices {
 
     return runSocketMutation(() async {
       await validar(aberto: false);
-      final recibo = await AberturaCarrinhoRepository(socket).executar(
-        empresa: conferir.codEmpresa,
-        documento: conferir.codConferir,
-        carrinho: carrinho,
-        percurso: percursoEsperado,
-        usuario: usuario,
-        conferencia: true,
-        retomarPausa: retomarPausa,
-        antesDeEnviar: verificarTela,
+      final sessao = socket.sessionId;
+      final tentativa = RetomadaConferencia(
+        socket,
+        conferir.codEmpresa,
+        conferir.codConferir,
+        usuario,
       );
-      await validar(aberto: true);
-      final etapas = await consultas.carrinhosPercurso(
-        codCarrinhoPercurso: percursoEsperado,
-        item: recibo.item,
-      );
-      final etapa = etapas.singleOrNull;
-      if (etapa == null ||
-          etapa.codEmpresa != conferir.codEmpresa ||
-          etapa.origem != ExpedicaoOrigemModel.conferencia ||
-          etapa.codOrigem != conferir.codConferir ||
-          etapa.codCarrinho != carrinho ||
-          etapa.codCarrinhoPercurso != percursoEsperado ||
-          etapa.codPercursoEstagio <= 0 ||
-          !AppHelper.sameGridItem(etapa.item, recibo.item) ||
-          etapa.codUsuarioInicio != usuario ||
-          etapa.situacao != ExpedicaoSituacaoModel.conferindo) {
-        throw AppError(
-          'Não foi possível confirmar o estágio aberto na conferência.',
-        );
+      final versao = await AberturaCarrinhoRepository(socket)
+          .consultarVersao(conferir.codEmpresa, carrinho);
+      if (sessao == null || sessao != socket.sessionId) {
+        throw AppError('Sessão alterada. Confira o carrinho.');
       }
       verificarTela();
-      await atualizarTelas();
-      verificarTela();
-      return etapa;
+      late ExpedicaoCarrinhoPercursoEstagioConsultaModel confirmada;
+      await tentativa.executar(
+        {
+          'CodEmpresa': conferir.codEmpresa,
+          'CodConferir': conferir.codConferir,
+          'CodCarrinho': carrinho,
+          'CodCarrinhoPercurso': percursoEsperado,
+          'CodUsuario': usuario,
+          'VersaoCarrinho': versao,
+          'Operacao': operacao,
+          if (versaoPausa != null) ...{
+            'RetomarPausa': true,
+            'VersaoPausa': versaoPausa,
+          },
+        },
+        (item) async {
+          await validar(aberto: true);
+          final etapas = await consultas.carrinhosPercurso(
+            codCarrinhoPercurso: percursoEsperado,
+            item: item,
+          );
+          final etapa = etapas.singleOrNull;
+          if (etapa == null ||
+              etapa.codEmpresa != conferir.codEmpresa ||
+              etapa.origem != ExpedicaoOrigemModel.conferencia ||
+              etapa.codOrigem != conferir.codConferir ||
+              etapa.codCarrinho != carrinho ||
+              etapa.codCarrinhoPercurso != percursoEsperado ||
+              etapa.codPercursoEstagio <= 0 ||
+              !AppHelper.sameGridItem(etapa.item, item) ||
+              etapa.codUsuarioInicio != usuario ||
+              etapa.situacao != ExpedicaoSituacaoModel.conferindo) {
+            throw AppError(
+              'Não foi possível confirmar o estágio aberto na conferência.',
+            );
+          }
+          verificarTela();
+          await atualizarTelas();
+          verificarTela();
+          confirmada = etapa;
+        },
+      );
+      return confirmada;
     });
   }
 

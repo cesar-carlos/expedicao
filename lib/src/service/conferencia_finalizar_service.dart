@@ -8,6 +8,7 @@ import '../model/pagination/query_builder.dart';
 import '../repository/expedicao_conferir/conferir_repository.dart';
 import 'carrinho_recovery_validation.dart';
 import 'conferir_services.dart';
+import 'retomada_conferencia.dart';
 import 'socket_mutation_action.dart';
 
 class ConferirFinalizarService {
@@ -17,14 +18,14 @@ class ConferirFinalizarService {
   final int codCarrinhoPercurso;
   final int codUsuario;
   final String sessao;
-  final bool retomarPausa;
+  final String? versaoPausa;
   final conferirRepository = ConferirRepository();
 
   ConferirFinalizarService({
     required this.codEmpresa,
     required this.codUsuario,
     required this.sessao,
-    this.retomarPausa = false,
+    this.versaoPausa,
     required this.codConferir,
     required this.codSepararEstoque,
     required this.codCarrinhoPercurso,
@@ -60,7 +61,7 @@ class ConferirFinalizarService {
     }
   }
 
-  Future<bool> _consultar({required bool? fechado}) async {
+  Future<bool> consultarEstado({required bool? fechado}) async {
     final socket = Get.find<AppSocketConfig>();
     final inicio = socket.sessionId;
     final doc = (await conferirRepository.select(
@@ -88,7 +89,7 @@ class ConferirFinalizarService {
     // Na reconciliação outra sessão pode ter pausado ou retomado sem fechar.
     if (fechado == false &&
         ExpedicaoSituacaoModel.pausasConferencia.contains(doc.situacao) !=
-            retomarPausa) {
+            (versaoPausa != null)) {
       throw AppError(
         '[50092] A pausa da conferência mudou. Confira a situação e confirme novamente.',
       );
@@ -115,12 +116,12 @@ class ConferirFinalizarService {
       separacao: codSepararEstoque,
       percurso: codCarrinhoPercurso,
       usuario: codUsuario,
-      retomarPausa: retomarPausa,
+      versaoPausa: versaoPausa,
     );
-    var confirmado = false;
+
     try {
       await runSocketMutation(() async {
-        await _consultar(fechado: false);
+        await consultarEstado(fechado: false);
         await CarrinhoRecoveryValidation.reloadAndValidate(
           codEmpresa: codEmpresa,
           codDocumento: codConferir,
@@ -128,26 +129,18 @@ class ConferirFinalizarService {
           percursoConferencia: codCarrinhoPercurso,
           fecharConferencia: true,
         );
-        await recovery.monitorMutation(
-          () async {
-            await comando.executar();
-            confirmado = true;
-            try {
-              await _consultar(fechado: true);
-              await atualizarTelas();
-            } catch (_) {
-              recovery.mutationUncertain();
-              rethrow;
-            }
-          },
-          reconcile: () async {
-            final fechado = await _consultar(fechado: confirmado ? true : null);
-            await comando.verificarRecibo(
-              fechado: fechado,
-              confirmado: confirmado,
-            );
-          },
-        );
+        if (sessao.isEmpty || sessao != socket.sessionId) {
+          throw AppError('A conexão mudou durante a confirmação.');
+        }
+        await RetomadaConferencia(
+          socket,
+          codEmpresa,
+          codConferir,
+          codUsuario,
+        ).executar(comando.dados, (_) async {
+          await consultarEstado(fechado: true);
+          await atualizarTelas();
+        }, fechamento: comando);
       });
     } catch (_) {
       recovery.invalidate();

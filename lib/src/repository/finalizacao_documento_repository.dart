@@ -8,20 +8,22 @@ import '../app/app_socket_config.dart';
 class FinalizacaoDocumentoRepository {
   final AppSocketConfig socket;
   final String sessao;
-  final bool retomarPausa;
+  final String? versaoPausa;
   final Map<String, int> _ids;
-  final String operacao = const Uuid().v4();
+  final String operacao;
 
   FinalizacaoDocumentoRepository({
     required this.socket,
     required this.sessao,
     required int empresa,
     int? conferencia,
-    this.retomarPausa = false,
+    this.versaoPausa,
+    String? operacao,
     required int separacao,
     required int percurso,
     required int usuario,
-  }) : _ids = {
+  }) : operacao = operacao ?? const Uuid().v4(),
+       _ids = {
          'CodEmpresa': empresa,
          'CodConferir': ?conferencia,
          'CodSepararEstoque': separacao,
@@ -62,8 +64,18 @@ class FinalizacaoDocumentoRepository {
     });
   }
 
+  Map<String, dynamic> get dados => {
+    ..._ids,
+    'Operacao': operacao,
+    if (versaoPausa != null) ...{
+      'RetomarPausa': true,
+      'VersaoPausa': versaoPausa,
+    },
+  };
+
   Future<void> executar() async {
-    if ((retomarPausa && !_co) ||
+    if ((versaoPausa != null &&
+            (!_co || !RegExp(r'^[A-F0-9]{64}$').hasMatch(versaoPausa!))) ||
         sessao.isEmpty ||
         socket.sessionId != sessao ||
         _ids.values.any((n) => n <= 0 || n > 2147483647)) {
@@ -72,13 +84,7 @@ class FinalizacaoDocumentoRepository {
     final resposta = await socket.request(
       eventSuffix: _evento,
       payload: {
-        'Mutation': [
-          {
-            ..._ids,
-            'Operacao': operacao,
-            if (retomarPausa) 'RetomarPausa': true,
-          },
-        ],
+        'Mutation': [dados],
       },
     );
     final rows = resposta['Mutation'];

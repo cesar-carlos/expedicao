@@ -79,7 +79,7 @@ Não escutar `separar.item.update.listen`. O picking usa `separar.item.consulta.
 | `conferencia.carrinho.agrupar.listen` e `conferencia.carrinho.desagrupar.listen` | `ConferirController` | update | `false` | Recarrega a conferência, as grades e o destino do modal aberto. A própria sessão usa o recibo. |
 | `conferencia.carrinho.cancelar.listen` | `ConferirController` | update | `false` | [Cancelamento CO](./cancelamento-conferencia.md) relê documento, grades e modais. |
 | `conferencia.carrinho.salvar.listen` | `ConferirController` | update | `false` | [F10](./salvamento-conferencia.md) relê o documento, as grades e os modais abertos. |
-| `conferencia.carrinho.abrir.listen` | `ConferirController` | insert | `false` | Relê documento, percurso e ambas as listas da conferência. A sessão local relê após o recibo. |
+| `conferencia.carrinho.abrir.listen` | `ConferirController` | insert | `true` | Relê documento, percurso e ambas as listas, inclusive após aviso tardio local. Durante o envio normal do mesmo UUID, a origem relê pelo recibo. |
 | `carrinho.percurso.estagio.update.listen` | `ConferidoCarrinhosController`, `ConferirCarrinhosController`, `ConferenciaController` | update | `true` | Situação do carrinho. Sem `addGrid` se a linha já existe; própria sessão não insere linha nova. |
 | `carrinho.percurso.estagio.delete.listen` | `ConferidoCarrinhosController` | delete | `false` | `removeGrid` |
 | `conferencia.item.registrar.listen` | `ConferirController` | update | `false` | Relê documento, carrinhos e grades abertas conforme [leituras CO](./leituras-conferencia.md). |

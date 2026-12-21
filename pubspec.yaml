@@ -18,6 +18,7 @@ dependencies:
   syncfusion_flutter_core: ^35.2.13
   date_format: ^2.0.9
   socket_io_client: ^3.1.6
+  crypto: ^3.0.8
   uuid: ^4.6.0
   brasil_fields: ^1.22.0
   number_text_input_formatter: ^1.0.0+9

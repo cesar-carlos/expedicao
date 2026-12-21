@@ -4,6 +4,8 @@ Para integrar o desktop à API, comece pelos [contratos](./contratos/README.md).
 
 ## Antes de atualizar os coletores
 
+Para usar o [F4 e o F12 da conferência](./contratos/finalizacao-conferencia.md#recuperação-do-f4-e-do-f12), confirme a V000054 na base e atualize todas as instâncias da API antes do desktop. O F4 exige UUID inclusive fora da pausa.
+
 Consulte o [histórico de versões](../CHANGELOG.md) e a [configuração de atualização opcional ou obrigatória](./versoes.md). O desktop consulta `GET /expedicao/versaoapp` ao abrir.
 
 **Confirme a migração V000032 na base de destino e a compatibilidade SQL 130 ou superior.** A V000029 permite [resolver tentativas de F7, F8, salvamento e cancelamento](./contratos/separar-conferir-tudo.md#resolução-de-uma-tentativa-na-v000029). O [F11](./contratos/recuperar-carrinho.md) exige prévia e resolução da V000030, plano e ciência da V000031 e revisão exclusiva da V000032 nos dois fluxos, inclusive ao recuperar na mesma separação.

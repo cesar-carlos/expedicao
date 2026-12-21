@@ -10,6 +10,8 @@ Para entender o que muda na grade, consulte [F7 e F8 por setor](../separacao/f7-
 
 A [bipagem individual e a recuperação do F9](bipagem-separacao.md) exigem a V000051.
 
+O F4 e o F12 da conferência exigem a V000054 para [identificar a pausa e resolver tentativas interrompidas](./finalizacao-conferencia.md#recuperação-do-f4-e-do-f12).
+
 ## Leia nesta ordem
 
 1. [Consulta Socket.IO](./consulta-socket.md) — envelope, canal `${socket.id} <evento>`, `Data` / `Error`

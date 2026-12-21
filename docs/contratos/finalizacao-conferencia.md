@@ -1,8 +1,10 @@
 # F12 da conferência
 
-O F12 da tela principal fecha a conferência e o percurso da separação. O F12 dentro do carrinho continua usando o [salvamento do F10](./salvamento-conferencia.md). O fechamento do documento exige servidor com a migração V000025.
+O F12 da tela principal fecha a conferência e o percurso da separação. O F12 dentro do carrinho continua usando o [salvamento do F10](./salvamento-conferencia.md). O recibo do F12 existe desde a V000025. Este desktop exige todas as instâncias da API atualizadas e a migração V000054 para resolver os comandos e distinguir pausas sucessivas.
 
-Para retomar uma pausa use o servidor atualizado com suporte a `RetomarPausa` no F4 e F12 em todas as instâncias. A migração do recibo sozinha não garante esse suporte.
+## Identificação da pausa
+
+Em `EM PAUSA` ou `PAUSADA`, consulte `conferencia.pausa.consulta` antes de mostrar o diálogo do F4 ou F12. Use `Session` atual, `ResponseIn` exclusivo e `Where` em lista com `CodEmpresa` e `CodConferir`. A única linha em `Data` deve repetir os dois inteiros, a `Situacao` lida e uma `VersaoPausa` com 64 caracteres hexadecimais maiúsculos. O servidor registra as mudanças de situação feitas pelo ERP. Uma nova pausa após retomada tem outra versão, mesmo que o texto seja idêntico. Preserve a versão consultada antes da confirmação. Se ela mudou, releia o documento e peça nova confirmação.
 
 ## Antes da confirmação
 
@@ -29,21 +31,32 @@ Enviar `conferencia.finalizar` com `Session` igual a `socket.id`, `ResponseIn` e
 }]
 ```
 
-Em `EM PAUSA` ou `PAUSADA`, depois do último F10, confirme **Retomar e finalizar**. O percurso pode estar em qualquer uma das duas pausas, `EM ANDAMENTO` ou `EM CONFERENCIA`. A retomada segue a [autorização da conferência](../conferencia/README.md). O servidor retoma e finaliza na mesma transação, sem abrir outro carrinho. Acrescente `"RetomarPausa": true` apenas nessa confirmação. Fora de pausa envie o exemplo acima. A resposta e o aviso sempre omitem esse campo.
+Em `EM PAUSA` ou `PAUSADA`, depois do último F10, confirme **Retomar e finalizar**. O percurso pode estar em qualquer uma das duas pausas, `EM ANDAMENTO` ou `EM CONFERENCIA`. A retomada segue a [autorização da conferência](../conferencia/README.md). O servidor retoma e finaliza na mesma transação, sem abrir outro carrinho. Acrescente `"RetomarPausa": true` e `VersaoPausa` apenas nessa confirmação. Fora de pausa envie o exemplo acima. A resposta e o aviso sempre omitem esses dois campos.
 
 Documento, percurso SE e recibo são gravados na mesma transação. A resposta devolve os cinco códigos e o UUID com `Situacao` igual a `CONFERIDO`. Repetir o mesmo comando e UUID no servidor retorna o recibo original. O desktop não reenvia automaticamente e não usa `conferir.update` nem `carrinho.percurso.update` para fechar.
 
 Somente o primeiro commit emite `conferencia.finalizar.listen`. A origem também trata avisos tardios depois de timeout. As outras sessões do documento releem as grades e modais. Na origem, o coletor valida sessão, chaves, operador, UUID e situação do recibo, relê os dois estados e atualiza as telas. Só então oferece fechar o formulário.
 
-## Perda de resposta e reconexão
+## Recuperação do F4 e do F12
 
-A consulta `conferencia.finalizar.recibo` recebe `Where` com exatamente duas entradas `key` e `value` para `CodEmpresa` e `CodConferir`. A resposta vem em `Data`. O coletor conserva o comando em memória e repete apenas consultas.
+Antes do envio, o desktop grava a linha completa do comando, com UUID v4 novo, em `%LOCALAPPDATA%/Data7/Expedicao/pendencias` no arquivo `*.retomada-co` do servidor, empresa, conferência e operador. A trava entre janelas protege a tentativa. A soma SHA-256 detecta corrupção acidental. O arquivo acompanha a releitura após o recibo. Sem acesso ao arquivo, não iniciar a gravação.
+
+Após falha, reconexão ou reinício, o coletor usa a sessão atual e envia a linha original, sem reconstruí-la, somente para `conferencia.carrinho.abrir.resolver` ou `conferencia.finalizar.resolver`. O servidor decide sob trava. O resultado em `Mutation` contém uma linha.
+
+- `Aplicada: true` acompanha o recibo original. O F4 confirma o estágio, carrinho, autor e percurso exatos, mesmo que o trabalho tenha avançado. O F12 confere também o recibo do documento.
+- `Aplicada: false` acompanha somente `Operacao`. O servidor impede que um comando atrasado grave com esse UUID. Uma nova ação exige confirmação e UUID novos.
+
+A decisão exige nova leitura das grades e validações antes de retirar a pendência. Divergência, arquivo inválido ou nova queda mantêm a proteção. O aviso de outra sessão ou da própria sessão após timeout atualiza a tela, sem substituir a decisão. Nenhuma retomada é reenviada automaticamente.
+
+### Recibo do documento
+
+A consulta `conferencia.finalizar.recibo` recebe `Where` com exatamente duas entradas `key` e `value` para `CodEmpresa` e `CodConferir`. A resposta vem em `Data`. A resolução identifica a tentativa local e a consulta confirma quem fechou o documento.
 
 - Se o documento estiver pausado com percurso compatível e sem recibo, revise e confirme novamente para retomar e finalizar. A reconexão por si só mantém a pausa.
 - Ambos em `EM CONFERENCIA` ou `EM ANDAMENTO` e sem recibo permitem revisar a operação antes de uma nova confirmação.
 - Ambos em `CONFERIDO` exigem um recibo correspondente na recuperação da operação. Com resposta já confirmada, o UUID e o usuário devem ser os originais. Sem resposta, outra sessão pode ter fechado o documento. Nesse caso a tela reflete o fechamento sem atribuir o sucesso ao operador local.
 - Depois do fechamento, o percurso pode avançar para embalagem, entrega ou finalização. A releitura aceita essas etapas com a conferência em `CONFERIDO`, conforme o contrato do servidor.
 - Estado parcial, percurso trocado, recibo incompatível ou falha de leitura mantêm o bloqueio. Confira empresa, documento, separação e percurso no servidor.
-- Ao reiniciar, o aplicativo perde a confirmação em memória e verifica novamente o vínculo e os estados do documento e do percurso. Fechamentos históricos anteriores à V000025 podem não possuir recibo.
+- Ao reiniciar, reabra a conferência com o mesmo operador, perfil Windows e endereço da API. O arquivo local não acompanha a troca de estação. Fechamentos históricos anteriores à V000025 podem não possuir recibo.
 
 [Testes do serviço](../../test/src/service/salvamento_conferencia_test.dart) · [Diálogo, tecla Esc e avisos remotos](../../test/src/pages/conferir/finalizar_conferencia_test.dart)

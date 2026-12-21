@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Directory;
 
 import 'package:get/get.dart';
 import 'package:uuid/uuid.dart';
@@ -76,6 +77,7 @@ class AppSocketConfig extends GetxController {
 
   Rx<bool> get isConnect => _isConnected;
   String get servidor => _baseUrl;
+  Directory? get diretorioPendencias => null;
   String? get sessionId => _socket?.id;
   io.Socket get socket {
     final current = _socket;
@@ -378,7 +380,11 @@ class AppSocketConfig extends GetxController {
     final resolucao =
         recovery.isRefreshing &&
         (resolucoesSE.contains(eventSuffix) ||
-            eventSuffix == 'conferencia.item.registrar.resolver');
+            const {
+              'conferencia.item.registrar.resolver',
+              'conferencia.carrinho.abrir.resolver',
+              'conferencia.finalizar.resolver',
+            }.contains(eventSuffix));
     final servidorInicial = servidor.toLowerCase();
     final sessaoInicial = sessionId;
     final isMutation = requestPayload.containsKey('Mutation') && !resolucao;
