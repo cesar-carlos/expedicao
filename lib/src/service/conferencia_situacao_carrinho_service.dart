@@ -23,7 +23,10 @@ class ConferenciaSituacaoCarrinhoService {
           .equals('CodEmpresa', codEmpresa)
           .equals('CodConferir', codConferir)
           .equals('CodCarrinho', codCarrinho)
-          .allRows();
+          .allRows(
+            orderField: 'CodCarrinhoPercurso',
+            thenBy: ['ItemCarrinhoPercurso'],
+          );
 
       final carrinhos = await conferirCarrinhoConsultaRepository.select(
         queryBuilder,

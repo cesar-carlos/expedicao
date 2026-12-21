@@ -15,6 +15,7 @@ import 'package:app_expedicao/src/model/expedicao_conferir_item_consulta_model.d
 import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 import 'package:app_expedicao/src/app/app_error.dart';
+import 'package:app_expedicao/src/service/conferencia_situacao_carrinho_service.dart';
 
 class ConferirConsultaServices {
   final int codEmpresa;
@@ -84,24 +85,12 @@ class ConferirConsultaServices {
   Future<ExpedicaoCarrinhoConferirConsultaModel> carrinhoConferir(
     int codCarrinho,
   ) async {
-    try {
-      final queryBuilder = QueryBuilder()
-          .equals('CodEmpresa', codEmpresa)
-          .equals('CodConferir', codConferir)
-          .equals('CodCarrinho', codCarrinho);
-
-      final response = await conferirCarrinhoConsultaRepository.select(
-        queryBuilder,
-      );
-
-      if (response.isEmpty) {
-        throw AppError('Carrinho não encontrado');
-      }
-
-      return response.first;
-    } catch (e) {
-      throw AppError.fromUnknown(e);
-    }
+    final carrinho = await ConferenciaSituacaoCarrinhoService(
+      codEmpresa: codEmpresa,
+      codConferir: codConferir,
+    ).consulta(codCarrinho);
+    if (carrinho == null) throw AppError('Carrinho não encontrado');
+    return carrinho;
   }
 
   Future<List<ExpedicaoConferirItemConsultaModel>> itensConferir({

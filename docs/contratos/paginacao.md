@@ -39,7 +39,7 @@ LIMIT=500&OFFSET=0&PAGE=1
 
 Padrão do `QueryBuilder.paginate` em Dart é `limit: 10`. Não confundir com o 1500 do servidor: 10 só vale se o serviço chamar `.paginate()` sem argumento.
 
-`QueryBuilder.allRows()` não manda um LIMIT único enorme. O socket busca páginas de **500** (`Pagination.fetchPageSize`) até uma página vir curta, com `OrderBy` em `Item`. Cada pedido libera a fila; 500 cabe no JSON sem travar o isolate e ainda evita dezenas de idas ao servidor (200 seria mais ida; 1500 é o padrão pesado do servidor).
+`QueryBuilder.allRows()` busca páginas de **500** (`Pagination.fetchPageSize`) até receber uma página menor. O campo padrão de ordenação é `Item`. Antes de usá-lo, confira as colunas expostas pela consulta SQL. Se a projeção usar outros nomes, informe `orderField` e os critérios de desempate em `thenBy`.
 
 `Pagination.create` no Dart usa `limit: 50` — outro padrão local, só se o código chamar essa factory.
 
@@ -56,10 +56,11 @@ Isso não oferece um snapshot transacional do banco: inserções ou exclusões c
 | `itensSaparar` / `itensSeparacao` / `itensConferir` / `itensConferencia` | `allRows()` em páginas de 500 | Documento grande sem cortar em 1500 nem travar a fila |
 | Unidade de medida (`itensSapararUnidades` / `itensConferirUnidades`) | `allRows(thenBy: ItemUnidadeMedida)` | Documento inteiro (sem `CodCarrinho`). Sem página o servidor devolve tudo num payload; com `allRows` busca 500 a 500, junta e guarda em `_itemUnids`. [Conversão](./conversao-unidade.md) |
 | Listas de item do documento (`addAll`, cancelar/remover, armazenar, conferir da separação) | `allRows()` | Mesmo risco de corte em 1500 |
-| Carrinhos do documento (`carrinhosPercurso`, `carrinhosConferir`, agrupar) | `allRows()` | Grid de carrinho e agrupar todos. Agrupamento ordena por `ItemCarrinhoPercurso` (não tem `Item`). [Agrupar](./agrupar-carrinho.md) |
+| [F4 da conferência](./consultas.md#f4-da-conferência) e grade de carrinhos | `CodCarrinhoPercurso` e `ItemCarrinhoPercurso` | A consulta individual inclui o filtro de carrinho e rejeita ambiguidade após a leitura de todas as páginas. |
+| [Agrupamento](./agrupar-carrinho.md) | `ItemCarrinhoPercurso` na consulta | A tabela física do vínculo tem `Item`. A consulta expõe esse campo como `ItemAgrupamento`. |
 | Estágio — view e tabela (`carrinhosPercurso`, cancelar/editar/recuperar, `_liberarCarrinhos`) | `allRows()` / `withAllRows(CodCarrinhoPercurso, Item)` | Grade e linha de gravação sem cortar em 1500 |
 | Wrappers (`CarrinhoService`, `CarrinhoPercursoServices`, `CarrinhoPercursoEstagioServices`, `consulta` do agrupar) | `withAllRows()` | Clona o builder para não vazar `OrderBy` quando o mesmo `QueryBuilder` vai para outra tabela |
-| Scan do carrinho (`carrinho.consulta` por `CodigoBarras`) | omite | Um código; o servidor aplica 1500. Não usar `allRows` |
+| Cadastro e consulta de carrinhos pelo `CarrinhoService` | `withAllRows(orderField: 'CodCarrinho')` | Preserva paginação explícita. |
 | Lookup (processo `paginate(limit: 1)`, usuário, produto, cabeçalho) | uma página, ou omite | `allRows` no repositório puxa a tabela inteira e estoura o teto de 200 páginas |
 
 ### Unidade de medida

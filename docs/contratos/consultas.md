@@ -81,6 +81,10 @@ O update da tela de picking escuta `separar.item.consulta.update.listen` (emitid
 
 ### F4 da conferência
 
+Ao validar a etiqueta, [ConferenciaSituacaoCarrinhoService](../../lib/src/service/conferencia_situacao_carrinho_service.dart) consulta `carrinho.conferir.consulta` por empresa, conferência e carrinho. A grade completa e a consulta individual ordenam por `CodCarrinhoPercurso` e `ItemCarrinhoPercurso`, ambos ascendentes. A projeção não expõe `Item`. Ordenar por esse nome causa o erro SQL 207 antes da abertura.
+
+A validação do F4 e a releitura individual da grade exigem uma única linha com as três chaves solicitadas. A ausência de linha impede a abertura. Se houver duplicidade ou divergência, o coletor interrompe a ação sem escolher o primeiro resultado. Veja os [testes do pedido Socket.IO](../../test/src/service/conferencia_situacao_carrinho_service_test.dart).
+
 A abertura exige servidor com `conferencia.carrinho.abrir`. Após validar o documento e o [percurso herdado](./recuperacao-grades-totais.md), o coletor consulta `separacao.carrinho.contexto` com `Where` em lista por `CodEmpresa` e `CodCarrinho`. O único registro de `Data` deve repetir a chave e fornecer `VersaoCarrinho` com 64 caracteres hexadecimais maiúsculos.
 
 A única linha de `Mutation` contém `CodEmpresa`, `CodConferir`, `CodCarrinho`, `CodCarrinhoPercurso`, `CodUsuario` (inteiros positivos), `VersaoCarrinho` intacta e `Operacao` (UUID v4 novo por confirmação). Em pausa, após confirmação explícita, envie também `RetomarPausa: true` e a `VersaoPausa` consultada antes do diálogo. Omita ambas fora da pausa. O servidor valida a autorização, abre ou retoma o próprio estágio CO e deixa cabeçalho e percurso em `EM CONFERENCIA`. O coletor exige os dois estados na releitura antes de editar. O recibo contém os cinco códigos, `Operacao`, `ItemCarrinhoPercurso` com cinco dígitos diferente de zero e `Situacao = CONFERINDO`. A resposta do próprio operador pode confirmar o mesmo estágio sem novo evento.

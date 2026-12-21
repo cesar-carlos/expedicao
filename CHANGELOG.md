@@ -1,5 +1,9 @@
 # Histórico do coletor Windows
 
+## Ainda não publicado
+
+- Corrigida a ordenação que causava o erro SQL 207 ao validar o carrinho pelo F4 da conferência. A atualização individual da grade também rejeita carrinhos ambíguos.
+
 ## [1.3.0+29](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B29) · 21/12/2026
 
 Antes de atualizar o coletor, confira as migrações até a V000055 e atualize todas as instâncias da API.
