@@ -487,7 +487,7 @@ void main() {
     expect(config.recovery.needsRefresh, isTrue);
     await config.recovery.refresh();
     await expectLater(abrir(), throwsA(isA<AppError>()));
-    expect(leituras, 2);
+    expect(leituras, 1);
     expect(
       socket.sent.where(
         (e) => e['event'].toString().endsWith('carrinho.abrir'),
@@ -496,6 +496,75 @@ void main() {
     );
   });
 
+  for (final aplicada in [true, false]) {
+    test(
+      'F4 decide antes da grade e conserva o aviso após outro reinício: $aplicada',
+      () async {
+        rotas([percurso], [], estado: 'PAUSADA', desconectar: true);
+        await expectLater(abrir(retomar: true), throwsA(isA<AppError>()));
+        final dir = config.diretorioPendencias!;
+        final arquivo = RetomadaConferencia(
+          config,
+          1,
+          10,
+          1,
+        ).arquivo.retomadaCO;
+        for (final primeira in [true, false]) {
+          Get.reset();
+          socket = MemorySocket();
+          config = SocketRetomada(socket, diretorio: dir)..initSocket();
+          Get.put(config);
+          socket.onconnect('inicial', null);
+          rotas([percurso], [], aplicada: aplicada);
+          var falhar = primeira;
+          config.recovery.register('grade', () async {
+            expect(
+              socket.sent.first['event'],
+              'inicial conferencia.carrinho.abrir.resolver',
+            );
+            if (falhar) throw AppError('Sem grade');
+          });
+          RetomadaConferencia(config, 1, 10, 1).agendar();
+          if (primeira) {
+            await expectLater(
+              config.recovery.refresh(),
+              throwsA(isA<AppError>()),
+            );
+            expect(config.recovery.blocksMutation, true);
+            expect(config.recovery.aviso.value, isNull);
+            expect(
+              arquivo.readAsStringSync(),
+              contains(aplicada ? '00010' : 'NAO_APLICADA'),
+            );
+            falhar = false;
+          }
+          await config.recovery.refresh();
+          final aviso = config.recovery.aviso.value!;
+          expect(
+            aviso.mensagem,
+            contains(aplicada ? 'confirmada' : 'não aplicada'),
+          );
+          await expectLater(
+            config.recovery.beforeMutation(),
+            throwsA(isA<AppError>()),
+          );
+          expect(arquivo.existsSync(), true);
+          expect(
+            socket.sent.where((e) => e.containsKey('Mutation')),
+            hasLength(1),
+          );
+          if (!primeira) {
+            await Future.wait([
+              config.recovery.confirmarLeitura(aviso),
+              config.recovery.confirmarLeitura(aviso),
+            ]);
+            expect(arquivo.existsSync(), false);
+            expect(config.recovery.blocksMutation, false);
+          }
+        }
+      },
+    );
+  }
   for (final caso in [
     'confirmada',
     'ausente',
@@ -548,12 +617,20 @@ void main() {
           expect(config.recovery.blocksMutation, true);
         } else {
           await config.recovery.refresh();
-          expect(arquivo.existsSync(), false);
-          expect(grades, 2);
+          expect(arquivo.existsSync(), true);
+          expect(grades, 1);
+          final aviso = config.recovery.aviso.value!;
+          expect(
+            aviso.mensagem,
+            contains(caso == 'ausente' ? 'não aplicada' : 'confirmada'),
+          );
           await expectLater(
             config.recovery.beforeMutation(),
             throwsA(isA<AppError>()),
           );
+          await config.recovery.confirmarLeitura(aviso);
+          expect(arquivo.existsSync(), false);
+          expect(config.recovery.aviso.value, isNull);
           await config.recovery.beforeMutation();
         }
         if (caso == 'arquivo inválido') {

@@ -11,7 +11,15 @@ O ERP escolhe a ordem da fila e entrega o processo ao desktop. A responsabilidad
 
 ## Se a conexão cair
 
-Abra a mesma conferência no mesmo computador, servidor e usuário. Aguarde a [verificação da tentativa original](../contratos/finalizacao-conferencia.md#recuperação-do-f4-e-do-f12). Confira a situação e o carrinho na grade. Se a operação foi aplicada, prossiga a partir do estado atual. Se não foi aplicada e a conferência continuar em pausa, confirme novamente apenas se ainda quiser retomar. Se houver divergência, preserve o arquivo de pendência para análise.
+Abra a mesma conferência no mesmo computador, perfil Windows, servidor e usuário. O aplicativo verifica o resultado do F4 ou F12 antes de carregar as grades. Se a leitura da grade falhar, a decisão já obtida permanece em disco e as gravações continuam bloqueadas.
+
+Após a validação, confira a faixa de resultado e a situação atual da conferência. Clique em **Li e conferi** para liberar as próximas operações. Sair do aplicativo antes desse clique preserva o aviso. Se a tentativa foi aplicada, prossiga do estado atual. Uma tentativa não aplicada pode coincidir com uma finalização feita por outra pessoa. Consulte a grade antes de decidir se ainda precisa executar a ação.
+
+## Consultar de outra estação
+
+Se perder o computador ou o arquivo de pendência, peça a um supervisor que abra a mesma conferência pelo ERP e clique em **Operações F4/F12**. A lista mostra até 50 decisões recentes da empresa e conferência, com horário local, autor, resultado, estágio da abertura aplicada e UUID. Role para consultar registros anteriores. Use **Fechar** ou Esc para sair.
+
+O supervisor deve ter as permissões de editar e salvar carrinho de outro usuário na empresa. A consulta não transfere responsabilidade, não confirma a leitura na estação original e não repete nem resolve operações. A ausência de um UUID na lista não prova que a operação falhou. Confira o estado no servidor antes de repetir qualquer ação. Consulte o [contrato de recuperação](../contratos/finalizacao-conferencia.md#recuperação-do-f4-e-do-f12).
 
 ## Conferir um carrinho
 

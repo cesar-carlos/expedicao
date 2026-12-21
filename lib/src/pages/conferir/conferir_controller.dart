@@ -12,6 +12,10 @@ import 'dart:async';
 import '../carrinho_agrupar/carrinhos_agrupar_controller.dart';
 import '../../service/carrinho_percurso_estagio_agrupar_service.dart';
 import '../../service/retomada_conferencia.dart';
+import '../../app/socket_recovery.dart';
+import '../../model/usuario_consulta.dart';
+import '../../repository/expedicao_conferir/operacoes_conferencia_repository.dart';
+import 'operacoes_conferencia_dialog.dart';
 import '../../repository/expedicao_carrinho_percurso_agrupamento/agrupamento_conferencia_event_repository.dart';
 
 import '../../model/expedicao_carrinho_percurso_estagio_consulta_model.dart';
@@ -327,6 +331,66 @@ class ConferirController extends GetxController {
       message: 'Não implementado!',
       detail: 'Não é possível pausar, funcionalidade não foi implementada.',
     );
+  }
+
+  SocketRecovery get recuperacao => Get.find<AppSocketConfig>().recovery;
+
+  bool get podeConsultarOperacoes {
+    if (!Get.isRegistered<UsuarioConsultaMoldel>()) return false;
+    final usuario = Get.find<UsuarioConsultaMoldel>();
+    return _processoExecutavel.origem == 'CO' &&
+        _processoExecutavel.codOrigem == _conferirConsulta.codConferir &&
+        _processoExecutavel.codEmpresa == _conferirConsulta.codEmpresa &&
+        usuario.codEmpresa == _processoExecutavel.codEmpresa &&
+        usuario.codUsuario == _processoExecutavel.codUsuario &&
+        usuario.ativo == 'S' &&
+        usuario.salvaCarrinhoOutroUsuario == 'S' &&
+        usuario.editaCarrinhoOutroUsuario == 'S';
+  }
+
+  Future<void> consultarOperacoes() async {
+    if (_processando ||
+        _conferidoCarrinhosController.processando ||
+        !podeConsultarOperacoes) {
+      return;
+    }
+    _processando = true;
+    try {
+      final doc = _conferirConsulta.codConferir;
+      final usuario = _processoExecutavel.codUsuario;
+      final linhas = await OperacoesConferenciaRepository(
+        Get.find<AppSocketConfig>(),
+      ).consultar(_conferirConsulta.codEmpresa, doc, usuario);
+      if (isClosed ||
+          !podeConsultarOperacoes ||
+          doc != _conferirConsulta.codConferir ||
+          usuario != _processoExecutavel.codUsuario) {
+        return;
+      }
+      await OperacoesConferenciaDialog.show(doc, linhas);
+    } catch (erro) {
+      if (!isClosed) {
+        await MessageDialogView.showError(context: Get.context!, error: erro);
+      }
+    } finally {
+      _processando = false;
+      if (!isClosed) formFocusNode.requestFocus();
+    }
+  }
+
+  Future<void> confirmarLeitura(AvisoRecuperacao aviso) async {
+    if (_processando || _conferidoCarrinhosController.processando) return;
+    _processando = true;
+    try {
+      await recuperacao.confirmarLeitura(aviso);
+    } catch (erro) {
+      if (!isClosed) {
+        await MessageDialogView.showError(context: Get.context!, error: erro);
+      }
+    } finally {
+      _processando = false;
+      if (!isClosed) formFocusNode.requestFocus();
+    }
   }
 
   Future<void> btnConferirCarrinho() async {

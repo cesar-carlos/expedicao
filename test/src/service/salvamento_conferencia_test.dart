@@ -789,10 +789,35 @@ void main() {
           socket.onconnect('reinicio', null);
           final servico = RetomadaConferencia(config, 1, 71, 7);
           expect(servico.arquivo.retomadaCO.existsSync(), true);
-          config.recovery.register('grade', () async {});
+          config.recovery.register('grade', () async {
+            expect(
+              socket.sent.first['event'],
+              'reinicio conferencia.finalizar.resolver',
+            );
+          });
+          var falhar = true;
+          config.recovery.registerValidator('grade', () async {
+            if (falhar) throw AppError('Divergência na grade');
+          });
           servico.agendar();
+          await expectLater(
+            config.recovery.refresh(),
+            throwsA(isA<AppError>()),
+          );
+          expect(config.recovery.blocksMutation, true);
+          expect(config.recovery.aviso.value, isNull);
+          expect(
+            servico.arquivo.retomadaCO.readAsStringSync(),
+            contains(commit ? 'CONFERIDO' : 'NAO_APLICADA'),
+          );
+          falhar = false;
           await config.recovery.refresh();
-          expect(servico.arquivo.retomadaCO.existsSync(), false);
+          expect(servico.arquivo.retomadaCO.existsSync(), true);
+          final aviso = config.recovery.aviso.value!;
+          expect(
+            aviso.mensagem,
+            contains(commit ? 'confirmada' : 'não aplicada'),
+          );
           expect(escritas(), isEmpty);
           expect(
             socket.sent.singleWhere(
@@ -808,6 +833,8 @@ void main() {
             config.recovery.beforeMutation(),
             throwsA(isA<AppError>()),
           );
+          await config.recovery.confirmarLeitura(aviso);
+          expect(servico.arquivo.retomadaCO.existsSync(), false);
           await config.recovery.beforeMutation();
         },
       );
@@ -892,6 +919,7 @@ void main() {
             config.recovery.beforeMutation(),
             throwsA(isA<AppError>()),
           );
+          await config.recovery.confirmarLeitura(config.recovery.aviso.value!);
           await config.recovery.beforeMutation();
         } else {
           await expectLater(

@@ -1,4 +1,7 @@
 import 'package:get/get.dart';
+
+import '../../app/socket_recovery.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:bootstrap_icons/bootstrap_icons.dart';
 
@@ -15,8 +18,6 @@ class ConferirPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Size size = MediaQuery.of(context).size;
-
     return GetBuilder<ConferirController>(
       builder: (ConferirController controller) {
         return AppKeyboardListener(
@@ -30,23 +31,6 @@ class ConferirPage extends StatelessWidget {
                   SpaceButtonsHeadFormElement(
                     width: double.infinity,
                     children: [
-                      // ButtonHeadForm(
-                      //   title: controller.iniciada
-                      //       ? 'Pausar Conferencia'
-                      //       : 'Iniciar Conferencia',
-                      //   icon: controller.iniciada
-                      //       ? const Icon(
-                      //           BootstrapIcons.pause_btn_fill,
-                      //           color: Colors.white,
-                      //           size: 33,
-                      //         )
-                      //       : const Icon(
-                      //           BootstrapIcons.play_btn_fill,
-                      //           color: Colors.white,
-                      //           size: 33,
-                      //         ),
-                      // ),
-
                       ButtonHeadForm(
                         title: 'Conferir Carrinho',
                         shortCut: 'F4',
@@ -83,18 +67,6 @@ class ConferirPage extends StatelessWidget {
                         ),
                       ),
 
-                      // ButtonHeadForm(
-                      //   title: 'Quebra de carrinho',
-                      //   shortCut: 'F6',
-                      //   shortCutActive: false,
-                      //   onPressed: () {},
-                      //   icon: const Icon(
-                      //     BootstrapIcons.exclamation_circle_fill,
-                      //     color: Colors.white,
-                      //     size: 33,
-                      //   ),
-                      // ),
-
                       ButtonHeadForm(
                         title: 'Finalizar Conferencia',
                         onPressed: controller.btnFinalizarConferencia,
@@ -106,20 +78,47 @@ class ConferirPage extends StatelessWidget {
                           size: 33,
                         ),
                       ),
+                      if (controller.podeConsultarOperacoes)
+                        ButtonHeadForm(
+                          title: 'Operações F4/F12',
+                          onPressed: controller.consultarOperacoes,
+                          icon: const Icon(
+                            BootstrapIcons.clock_history,
+                            color: Colors.white,
+                            size: 33,
+                          ),
+                        ),
                     ],
                   ),
-
-                  //** CONFERIR CARRINHOS **//
-                  ConferirCarrinhoPage(
-                    size: Size(size.width, (size.height - 81) * .43),
+                  ValueListenableBuilder<AvisoRecuperacao?>(
+                    valueListenable: controller.recuperacao.aviso,
+                    builder: (_, aviso, _) => aviso == null
+                        ? const SizedBox.shrink()
+                        : AvisoConferencia(
+                            aviso: aviso,
+                            confirmar: controller.confirmarLeitura,
+                          ),
                   ),
-
-                  ConferidoCarrinhoPage(
-                    size: Size(size.width, ((size.height - 81) * .57)),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (_, limites) {
+                        final largura = limites.maxWidth;
+                        final altura = limites.maxHeight;
+                        return Column(
+                          children: [
+                            ConferirCarrinhoPage(
+                              size: Size(largura, altura * .43),
+                            ),
+                            ConferidoCarrinhoPage(
+                              size: Size(largura, altura * .57),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
-
                   //** FOOTER **//
-                  const FooterPage()
+                  const FooterPage(),
                 ],
               ),
             ),
@@ -128,4 +127,39 @@ class ConferirPage extends StatelessWidget {
       },
     );
   }
+}
+
+class AvisoConferencia extends StatelessWidget {
+  final AvisoRecuperacao aviso;
+  final ValueChanged<AvisoRecuperacao> confirmar;
+  const AvisoConferencia({
+    super.key,
+    required this.aviso,
+    required this.confirmar,
+  });
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: const Color(0xfffff3cd),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline, color: Color(0xff684d00)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              aviso.mensagem,
+              style: const TextStyle(color: Color(0xff463700)),
+            ),
+          ),
+          const SizedBox(width: 12),
+          FilledButton(
+            onPressed: () => confirmar(aviso),
+            child: const Text('Li e conferi'),
+          ),
+        ],
+      ),
+    ),
+  );
 }

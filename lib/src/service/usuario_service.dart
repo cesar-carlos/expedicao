@@ -16,12 +16,21 @@ class UsuarioService {
     return result.first;
   }
 
-  static Future<UsuarioConsultaMoldel?> selectConsulta(int codUsuario) async {
+  static Future<UsuarioConsultaMoldel?> selectConsulta(
+    int codUsuario, {
+    int? codEmpresa,
+  }) async {
     final usuarioConsultaRep = UsuarioConsultaRepository();
-    final result = await usuarioConsultaRep.select(
-      QueryBuilder().equals('CodUsuario', codUsuario),
-    );
-    if (result.isEmpty) return null;
+    final filtros = QueryBuilder().equals('CodUsuario', codUsuario);
+    if (codEmpresa != null) filtros.equals('CodEmpresa', codEmpresa);
+    final result = await usuarioConsultaRep.select(filtros);
+    if (result.isEmpty ||
+        (codEmpresa != null &&
+            result.any(
+              (u) => u.codEmpresa != codEmpresa || u.codUsuario != codUsuario,
+            ))) {
+      return null;
+    }
     return result.first;
   }
 

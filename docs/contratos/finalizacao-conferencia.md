@@ -41,12 +41,22 @@ Somente o primeiro commit emite `conferencia.finalizar.listen`. A origem também
 
 Antes do envio, o desktop grava a linha completa do comando, com UUID v4 novo, em `%LOCALAPPDATA%/Data7/Expedicao/pendencias` no arquivo `*.retomada-co` do servidor, empresa, conferência e operador. A trava entre janelas protege a tentativa. A soma SHA-256 detecta corrupção acidental. O arquivo acompanha a releitura após o recibo. Sem acesso ao arquivo, não iniciar a gravação.
 
-Após falha, reconexão ou reinício, o coletor usa a sessão atual e envia a linha original, sem reconstruí-la, somente para `conferencia.carrinho.abrir.resolver` ou `conferencia.finalizar.resolver`. O servidor decide sob trava. O resultado em `Mutation` contém uma linha.
+Após falha, reconexão ou reinício, **antes de recarregar e validar as grades**, o coletor usa a sessão atual e envia a linha original, sem reconstruí-la, somente para `conferencia.carrinho.abrir.resolver` ou `conferencia.finalizar.resolver`. O servidor decide sob trava. O resultado em `Mutation` contém uma linha.
 
 - `Aplicada: true` acompanha o recibo original. O F4 confirma o estágio, carrinho, autor e percurso exatos, mesmo que o trabalho tenha avançado. O F12 confere também o recibo do documento.
 - `Aplicada: false` acompanha somente `Operacao`. O servidor impede que um comando atrasado grave com esse UUID. Uma nova ação exige confirmação e UUID novos.
 
-A decisão exige nova leitura das grades e validações antes de retirar a pendência. Divergência, arquivo inválido ou nova queda mantêm a proteção. O aviso de outra sessão ou da própria sessão após timeout atualiza a tela, sem substituir a decisão. Nenhuma retomada é reenviada automaticamente.
+O desktop grava a decisão no arquivo original antes da leitura das grades. Um erro de grade preserva o arquivo. Uma nova sessão resolve o mesmo UUID e compara a resposta à decisão em disco. O servidor pode ter avançado após a operação. Aguarde a validação do documento e do percurso, do estágio do F4 ou do recibo do F12.
+
+Após a validação, uma faixa apresenta o resultado da tentativa local. Somente **Li e conferi** retira a pendência recuperada. A ação confere a identidade e o conteúdo do arquivo sob trava. Fechar a janela, receber um aviso tardio ou consultar o histórico não equivale a confirmar a leitura. Uma operação normal com recibo e releitura concluídos sem interrupção continua dispensando essa faixa.
+
+### Histórico supervisionado em outra estação
+
+O botão **Operações F4/F12** usa `conferencia.operacoes.consulta`, com `Session` atual, `ResponseIn` exclusivo e `Where` em lista de pares `key` e `value` para `CodEmpresa`, `CodConferir` e `CodUsuario` do supervisor. O cadastro deve estar ativo, ser único na empresa e ter `EditaCarrinhoOutroUsuario` e `SalvaCarrinhoOutroUsuario` iguais a `S`. A API revalida a autorização na consulta.
+
+A resposta `Data` traz até 50 registros da V000054 em ordem decrescente de data e UUID. Cada linha contém `CodEmpresa`, `CodConferir`, `CodUsuario` do autor, `Operacao`, `Acao` (F4 ou F12), `Aplicada` booleana, `ItemCarrinhoPercurso` (cinco dígitos no F4 aplicado e nulo nos demais casos) e `RegistradoEm` em UTC com milissegundos. O horário mostrado é local. Não há nova migração para o histórico, mas todas as instâncias da API precisam oferecer o evento.
+
+A consulta não grava decisões, não resolve UUID e não altera o arquivo da estação original. Um retorno vazio ou a ausência de um UUID não comprova que a operação deixou de ser aplicada. A lista não inclui comandos sem decisão registrada nem substitui o recibo de fechamento.
 
 ### Recibo do documento
 

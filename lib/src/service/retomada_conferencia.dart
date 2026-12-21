@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 
 import '../app/app_error.dart';
 import '../app/app_socket_config.dart';
+import '../app/socket_recovery.dart';
 import '../model/expedicao_situacao_model.dart';
 import '../repository/expedicao_conferir/finalizacao_conferencia_repository.dart';
 import 'conferir_consultas_services.dart';
@@ -226,7 +227,9 @@ class RetomadaConferencia {
   void agendar() {
     if (!_file.existsSync()) return;
     String? original, sessao, resultado;
-    socket.recovery.requireCheck(
+    const ausente = 'NAO_APLICADA';
+    socket.recovery.resolverAntesDasGrades(
+      _file.path,
       () => _exclusivo(() async {
         if (!_file.existsSync()) return;
         final texto = _file.readAsStringSync();
@@ -238,35 +241,59 @@ class RetomadaConferencia {
             (original != null && original != texto)) {
           _erro();
         }
-        original = texto;
         if (sessao == null || sessao != socket.sessionId) {
           final inicio = socket.sessionId;
           resultado = await _pedir(d, resolver: true);
-          if (confirmado != null && resultado != confirmado) _erro();
+          final decisao = resultado ?? ausente;
+          if (confirmado != null && decisao != confirmado) _erro();
+          if (!_file.existsSync() || _file.readAsStringSync() != texto) _erro();
+          if (confirmado == null) _guardar(d, decisao);
+          original = _texto(d, decisao);
           sessao = inicio;
-          // Só remover depois de reler todas as grades após a decisão atômica.
-          socket.recovery.invalidate();
-          return;
         }
-        final f4 = d.containsKey('CodCarrinho');
-        if (f4) {
-          if (resultado != null) await _conferirEstagio(d, resultado!);
-        } else {
-          await _conferirFechamento(d, resultado != null);
-        }
-        if (sessao != socket.sessionId ||
-            servidor != socket.servidor.toLowerCase() ||
-            texto != _file.readAsStringSync()) {
-          _erro();
-        }
-        _file.deleteSync();
-        final acao = f4
-            ? 'Abertura do carrinho ${d["CodCarrinho"]}'
-            : 'Finalização da conferência $documento';
-        socket.recovery.registrarResultadoLote(
-          '$acao ${resultado == null ? "não aplicada" : "confirmada"}. Não houve reenvio.',
-        );
       }),
+      () async {
+        AvisoRecuperacao? aviso;
+        await _exclusivo(() async {
+          if (!_file.existsSync()) return;
+          final texto = _file.readAsStringSync();
+          if (texto != original || sessao != socket.sessionId) _erro();
+          final d = _Dados.from(jsonDecode(texto)['Comando']);
+          _validar(d);
+          final f4 = d.containsKey('CodCarrinho');
+          if (f4) {
+            if (resultado != null) await _conferirEstagio(d, resultado!);
+          } else {
+            await _conferirFechamento(d, resultado != null);
+          }
+          if (sessao != socket.sessionId ||
+              servidor != socket.servidor.toLowerCase() ||
+              texto != _file.readAsStringSync()) {
+            _erro();
+          }
+          final acao = f4
+              ? 'F4 · Sua tentativa de abrir o carrinho ${d["CodCarrinho"]}'
+              : 'F12 · Sua tentativa de finalizar a conferência $documento';
+          final etapa = f4 && resultado != null ? ' Estágio $resultado.' : '';
+          aviso = AvisoRecuperacao(
+            '$acao ${resultado == null ? "não aplicada" : "confirmada"}.$etapa Não houve reenvio. Confira a situação atual.',
+            () => _exclusivo(() async {
+              _validar(d);
+              if (!_file.existsSync()) {
+                // Outra janela já confirmou. Exigir leitura atual antes de gravar.
+                socket.recovery.invalidate();
+                return;
+              }
+              if (texto != _file.readAsStringSync()) {
+                agendar();
+                _erro();
+              }
+              _file.deleteSync();
+            }),
+          );
+        });
+        return aviso;
+      },
     );
   }
 

@@ -1,8 +1,66 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueNotifier, ValueListenable;
+
 import 'package:app_expedicao/src/app/app_error.dart';
 
+class AvisoRecuperacao {
+  final String mensagem;
+  final Future<void> Function() confirmar;
+  AvisoRecuperacao(this.mensagem, this.confirmar);
+}
+
 class SocketRecovery {
+  // O aplicativo abre um único processo por janela. A decisão é anterior às
+  // grades. O resultado só fica disponível depois de validar todo o processo.
+  final _aviso = ValueNotifier<AvisoRecuperacao?>(null);
+  ValueListenable<AvisoRecuperacao?> get aviso => _aviso;
+  Future<void> Function()? _resolver;
+  Future<AvisoRecuperacao?> Function()? _conferir;
+  String? _chave;
+  bool _confirmando = false;
+
+  void resolverAntesDasGrades(
+    String chave,
+    Future<void> Function() resolver,
+    Future<AvisoRecuperacao?> Function() conferir,
+  ) {
+    if (_chave != null && _chave != chave) {
+      throw AppError(
+        'Confira o resultado da operação anterior antes de continuar.',
+      );
+    }
+    _chave = chave;
+    _resolver = resolver;
+    _conferir = conferir;
+    invalidate();
+  }
+
+  Future<void> confirmarLeitura(AvisoRecuperacao exibido) async {
+    if (_confirmando) return;
+    if (_dirty || isRefreshing || !canRead() || exibido != _aviso.value) {
+      await refresh();
+      throw AppError(
+        'Confira a situação atualizada antes de confirmar a leitura.',
+      );
+    }
+    _confirmando = true;
+    try {
+      await exibido.confirmar();
+      if (_aviso.value == exibido) {
+        _aviso.value = null;
+        if (!_dirty && !isRefreshing && _avisoLote == null) {
+          _reviewRequired = false;
+        }
+      }
+    } catch (_) {
+      invalidate();
+      rethrow;
+    } finally {
+      _confirmando = false;
+    }
+  }
+
   final bool Function() canRead;
   final Map<Object, Future<void> Function()> _readers = {};
   final Map<Object, Future<void> Function()> _validators = {};
@@ -25,7 +83,12 @@ class SocketRecovery {
   int get revision => _revision;
   bool get needsRefresh => _dirty;
   bool get isRefreshing => _refreshing != null;
-  bool get blocksMutation => _dirty || isRefreshing || _reviewRequired;
+  bool get blocksMutation =>
+      _dirty ||
+      isRefreshing ||
+      _reviewRequired ||
+      _aviso.value != null ||
+      _confirmando;
 
   void register(Object owner, Future<void> Function() reload) {
     _readers[owner] = reload;
@@ -105,12 +168,14 @@ class SocketRecovery {
       if (!canRead()) {
         throw AppError('Reconecte ao servidor para atualizar os dados.');
       }
+      final revision = _revision;
+      if (_resolver != null) await _resolver!();
+      if (revision != _revision) continue;
       if (_readers.isEmpty) {
         throw AppError(
           'Abra o documento para conferir o estado gravado antes de continuar.',
         );
       }
-      final revision = _revision;
       for (final entry in Map.of(_readers).entries) {
         if (_readers[entry.key] != entry.value) continue;
         await entry.value();
@@ -130,10 +195,18 @@ class SocketRecovery {
         if (_reviews[entry.key] != entry.value) continue;
         await entry.value();
       }
+      if (revision != _revision) continue;
+      final aviso = _conferir == null ? null : await _conferir!();
       if (!canRead()) {
         throw AppError('A conexão caiu durante a atualização dos dados.');
       }
       if (revision == _revision) {
+        if (_conferir != null) {
+          _resolver = null;
+          _conferir = null;
+          _chave = null;
+          _aviso.value = aviso;
+        }
         _pendingChecks.clear();
         _dirty = false;
         return;
@@ -146,6 +219,11 @@ class SocketRecovery {
     final stale = blocksMutation;
     if (!stale) return;
     await refresh();
+    if (_aviso.value != null || _confirmando) {
+      throw AppError(
+        'Confirme a leitura do resultado na tela da conferência. Esta tentativa não foi enviada.',
+      );
+    }
     _reviewRequired = false;
     final aviso = _avisoLote;
     _avisoLote = null;

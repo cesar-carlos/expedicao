@@ -118,6 +118,10 @@ class SplashController extends GetxController {
 
     final usuarioFuture = UsuarioService.selectConsulta(
       _processoExecutavel!.codUsuario,
+      codEmpresa:
+          _processoExecutavel!.origem == ExpedicaoOrigemModel.conferencia
+          ? _processoExecutavel!.codEmpresa
+          : null,
     );
     final databaseFuture = _existsfileConfDataBase();
     _usuarioLogado = await usuarioFuture;
