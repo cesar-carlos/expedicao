@@ -91,9 +91,10 @@ void main() {
     'Situacao': 'CONFERINDO',
   };
   var telas = 0;
-  Future<void> abrir({int percursoEsperado = 100}) async {
+  Future<void> abrir({int percursoEsperado = 100, bool retomar = false}) async {
     final etapa = await servico.abrirCarrinho(
       percursoEsperado: percursoEsperado,
+      retomarPausa: retomar,
       carrinho: 94,
       usuario: 1,
       telaAtiva: () => true,
@@ -114,7 +115,8 @@ void main() {
     bool desconectar = false,
     bool semResposta = false,
     bool aguardando = false,
-    bool pausa = false,
+    String? estado,
+    String? estadoPercurso,
     String? erro,
     String? token,
   }) {
@@ -126,8 +128,9 @@ void main() {
           'Data': [
             {
               ...Get.find<ExpedicaoConferirConsultaModel>().toJson(),
-              if (aguardando && !atualizado) 'Situacao': 'AGUARDANDO',
-              if (pausa && !atualizado) 'Situacao': 'EM PAUSA',
+              if ((aguardando || estadoPercurso != null) && !atualizado)
+                'Situacao': 'AGUARDANDO',
+              if (estado != null && !atualizado) 'Situacao': estado,
             },
           ],
         });
@@ -197,7 +200,10 @@ void main() {
         'Data': origem == 'SE'
             ? (aguardando && !atualizado
                   ? [
-                      {...percurso, 'Situacao': 'SEPARADO PARCIAL'},
+                      {
+                        ...percurso,
+                        'Situacao': estadoPercurso ?? 'SEPARADO PARCIAL',
+                      },
                     ]
                   : se)
             : co,
@@ -338,17 +344,54 @@ void main() {
       expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(1));
     },
   );
-  test('F4 retoma pausa pelo servidor e respeita recusa sem vínculo', () async {
-    rotas([percurso], [], pausa: true, erro: '[50090] Sem vínculo.');
-    await expectLater(abrir(), throwsA(isA<AppError>()));
-    rotas([percurso], [], pausa: true);
-    await abrir();
-    expect(
-      socket.sent
-          .where((e) => e.containsKey('Mutation'))
-          .map((e) => e['event']),
-      List.filled(2, 'inicial conferencia.carrinho.abrir'),
+  for (final estado in ['EM PAUSA', 'PAUSADA', 'EM ANDAMENTO']) {
+    final retomar = estado != 'EM ANDAMENTO';
+    for (final rota in [
+      'EM CONFERENCIA',
+      'EM ANDAMENTO',
+      if (retomar) ...['PAUSADA', 'EM PAUSA'],
+    ]) {
+      test(
+        'F4 $estado e percurso $rota normaliza ambos antes de editar',
+        () async {
+          rotas([percurso], [], estado: estado, estadoPercurso: rota);
+          await abrir(retomar: retomar);
+          expect(
+            socket.sent.singleWhere(
+              (e) => e.containsKey('Mutation'),
+            )['Mutation'],
+            [
+              {
+                ...chave,
+                'VersaoCarrinho': versao,
+                if (retomar) 'RetomarPausa': true,
+              },
+            ],
+          );
+        },
+      );
+    }
+    test('F4 recusa mudança de pausa em $estado antes de enviar', () async {
+      rotas([percurso], [], estado: estado);
+      await expectLater(abrir(retomar: !retomar), throwsA(isA<AppError>()));
+      expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+    });
+  }
+  test('F4 recusa autorização e não tenta outra abertura', () async {
+    rotas([percurso], [], estado: 'PAUSADA', erro: '[50090] Sem autorização.');
+    await expectLater(abrir(retomar: true), throwsA(isA<AppError>()));
+    expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(1));
+  });
+  test('F4 não edita após recibo se percurso permaneceu pausado', () async {
+    rotas(
+      [
+        {...percurso, 'Situacao': 'PAUSADA'},
+      ],
+      [],
+      estado: 'PAUSADA',
     );
+    await expectLater(abrir(retomar: true), throwsA(isA<AppError>()));
+    expect(socket.sent.where((e) => e.containsKey('Mutation')), hasLength(1));
   });
   for (final codigo in ['50090', '50092']) {
     test('recusa [$codigo] sem reenvio ou CRUD', () async {

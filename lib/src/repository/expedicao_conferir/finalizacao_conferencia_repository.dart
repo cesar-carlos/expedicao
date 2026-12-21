@@ -15,6 +15,7 @@ class FinalizacaoConferenciaRepository extends FinalizacaoDocumentoRepository {
   FinalizacaoConferenciaRepository({
     required super.socket,
     required super.sessao,
+    super.retomarPausa,
     required int conferencia,
     required super.separacao,
     required super.empresa,

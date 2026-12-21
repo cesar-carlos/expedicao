@@ -51,6 +51,8 @@ void main() {
   late String? cadastro;
   late void Function(Map<String, dynamic>)? alterar;
   late bool recusar;
+  late String estadoDocumento;
+  late String estadoPercurso;
   late bool documentoFechado;
   late bool parcial;
   late bool semResposta;
@@ -75,6 +77,7 @@ void main() {
     queda = false;
     gravar = true;
     recusar = false;
+    estadoDocumento = estadoPercurso = 'EM CONFERENCIA';
     documentoFechado = false;
     parcial = false;
     semResposta = false;
@@ -97,6 +100,7 @@ void main() {
         documentoFechado = gravar;
         percursoFechado = gravar && !parcial;
         final recibo = Map<String, dynamic>.from(body['Mutation'].single)
+          ..remove('RetomarPausa')
           ..['Situacao'] = 'CONFERIDO';
         if (gravar) recibos.add({...recibo});
         if (semResposta) return;
@@ -148,7 +152,7 @@ void main() {
             'CodPrioridade': 1,
             'Data': '2026-11-13',
             'Hora': '09:00:00',
-            'Situacao': documentoFechado ? 'CONFERIDO' : 'EM CONFERENCIA',
+            'Situacao': documentoFechado ? 'CONFERIDO' : estadoDocumento,
           },
         ],
         'carrinho.percurso.select' => [
@@ -160,7 +164,7 @@ void main() {
               'CodCarrinhoPercurso': 10,
               'Origem': 'SE',
               'CodOrigem': 2,
-              'Situacao': percursoFechado ? 'CONFERIDO' : 'EM CONFERENCIA',
+              'Situacao': percursoFechado ? 'CONFERIDO' : estadoPercurso,
               'DataInicio': '2026-11-13',
               'HoraInicio': '09:00:00',
             },
@@ -656,11 +660,13 @@ void main() {
       fechado = true;
     });
     Future<void> finalizar({
+      bool retomar = false,
       int usuario = 7,
       String sessao = 'operador',
       bool falhaTela = false,
     }) =>
         ConferirFinalizarService(
+          retomarPausa: retomar,
           codEmpresa: 1,
           codConferir: 71,
           codSepararEstoque: 2,
@@ -673,6 +679,58 @@ void main() {
             telas++;
           },
         );
+    for (final pausa in ['EM PAUSA', 'PAUSADA']) {
+      for (final rota in [
+        'EM PAUSA',
+        'PAUSADA',
+        'EM ANDAMENTO',
+        'EM CONFERENCIA',
+      ]) {
+        test(
+          'F12 retoma $pausa com percurso $rota e fecha em um envio',
+          () async {
+            estadoDocumento = pausa;
+            estadoPercurso = rota;
+            await finalizar(retomar: true);
+            expect(escritas().single['Mutation'].single['RetomarPausa'], true);
+            expect(recibos.single, isNot(contains('RetomarPausa')));
+            expect(telas, 1);
+          },
+        );
+      }
+      for (final commit in [true, false]) {
+        test(
+          'queda no F12 de $pausa, commit $commit consulta sem reenviar',
+          () async {
+            estadoDocumento = estadoPercurso = pausa;
+            queda = true;
+            gravar = commit;
+            await expectLater(
+              finalizar(retomar: true),
+              throwsA(isA<AppError>()),
+            );
+            socket.onconnect('nova', null);
+            await config.recovery.refresh();
+            expect(config.recovery.needsRefresh, isFalse);
+            expect(
+              socket.sent.last['event'],
+              'nova conferencia.finalizar.recibo',
+            );
+            expect(escritas(), hasLength(1));
+          },
+        );
+      }
+    }
+    for (final retomar in [true, false]) {
+      test('F12 recusa mudança de pausa após confirmação $retomar', () async {
+        if (!retomar) estadoDocumento = 'PAUSADA';
+        await expectLater(
+          finalizar(retomar: retomar),
+          throwsA(isA<AppError>()),
+        );
+        expect(escritas(), isEmpty);
+      });
+    }
     testWidgets('timeout com socket conectado reconcilia sem reenviar', (
       tester,
     ) async {

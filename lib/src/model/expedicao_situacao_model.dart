@@ -1,6 +1,7 @@
 abstract class ExpedicaoSituacaoModel {
   static const aguardando = 'AGUARDANDO';
   static const emPausa = 'EM PAUSA';
+  static const pausada = 'PAUSADA';
   static const emAndamento = 'EM ANDAMENTO';
   static const emSeparacao = 'EM SEPARACAO';
   static const emConverencia = 'EM CONFERENCIA';
@@ -19,6 +20,19 @@ abstract class ExpedicaoSituacaoModel {
   static const naoLocalizada = 'NÃO LOCALIZADO';
   static const separadoParcial = 'SEPARADO PARCIAL';
   static const pendenciaEstoque = 'PENDENCIA ESTOQUE';
+
+  static const pausasConferencia = {emPausa, pausada};
+  static const emCursoCO = {emConverencia, emAndamento};
+  static const retomaveisCO = {...pausasConferencia, ...emCursoCO};
+
+  static bool permiteAbrirCO(String documento, String? percurso) =>
+      switch (documento) {
+        aguardando => percurso == separado || percurso == separadoParcial,
+        emConverencia => percurso == emConverencia,
+        emAndamento => emCursoCO.contains(percurso),
+        emPausa || pausada => retomaveisCO.contains(percurso),
+        _ => false,
+      };
 
   static const resultadosSeparacao = {
     separado,
@@ -47,12 +61,7 @@ abstract class ExpedicaoSituacaoModel {
   // Um aviso da edição de observações pode chegar depois do F12.
   static bool retrocedeConferencia(String atual, String recebida) =>
       atual == conferido &&
-      const {
-        aguardando,
-        emPausa,
-        emAndamento,
-        emConverencia,
-      }.contains(recebida);
+      const {aguardando, ...retomaveisCO}.contains(recebida);
 
   static bool bloqueiaObservacao(String situacao) {
     return situacao == separado ||
@@ -63,6 +72,7 @@ abstract class ExpedicaoSituacaoModel {
   static Map<String, String> situacao = {
     aguardando: 'Aguardando',
     emPausa: 'Em Pausa',
+    pausada: 'Pausada',
     emAndamento: 'Em Andamento',
     emSeparacao: 'Em Separação',
     emConverencia: 'Em Conferência',

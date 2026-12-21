@@ -8,6 +8,7 @@ import '../app/app_socket_config.dart';
 class FinalizacaoDocumentoRepository {
   final AppSocketConfig socket;
   final String sessao;
+  final bool retomarPausa;
   final Map<String, int> _ids;
   final String operacao = const Uuid().v4();
 
@@ -16,6 +17,7 @@ class FinalizacaoDocumentoRepository {
     required this.sessao,
     required int empresa,
     int? conferencia,
+    this.retomarPausa = false,
     required int separacao,
     required int percurso,
     required int usuario,
@@ -61,7 +63,8 @@ class FinalizacaoDocumentoRepository {
   }
 
   Future<void> executar() async {
-    if (sessao.isEmpty ||
+    if ((retomarPausa && !_co) ||
+        sessao.isEmpty ||
         socket.sessionId != sessao ||
         _ids.values.any((n) => n <= 0 || n > 2147483647)) {
       throw AppError('Confira a sessão e a identificação do documento.');
@@ -70,7 +73,11 @@ class FinalizacaoDocumentoRepository {
       eventSuffix: _evento,
       payload: {
         'Mutation': [
-          {..._ids, 'Operacao': operacao},
+          {
+            ..._ids,
+            'Operacao': operacao,
+            if (retomarPausa) 'RetomarPausa': true,
+          },
         ],
       },
     );

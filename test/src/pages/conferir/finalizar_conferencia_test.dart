@@ -192,6 +192,20 @@ void main() {
       totalItens = 1;
       expect(find.byType(Dialog), findsNothing);
       expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+      for (final pausa in ['PAUSADA', 'EM PAUSA']) {
+        documento['Situacao'] = pausa;
+        final tentativa = controller.btnFinalizarConferencia();
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Retomar e finalizar a conferência 71?'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('0 - Não'));
+        await tester.pumpAndSettle();
+        await tentativa;
+        expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+      }
+      final antesDoAviso = conferidos.leituras;
       documento['Situacao'] = 'CONFERIDO';
       void avisar(String sessao) => socket.emitEvent([
         'conferencia.finalizar.listen',
@@ -215,13 +229,13 @@ void main() {
       avisar('sessao');
       await tester.pumpAndSettle();
       expect(pendentes.ultimaSituacao, 'CONFERIDO');
-      expect(conferidos.leituras, 3);
+      expect(conferidos.leituras, antesDoAviso + 1);
       avisar('sessao');
       await tester.pumpAndSettle();
-      expect(conferidos.leituras, 3);
+      expect(conferidos.leituras, antesDoAviso + 1);
       avisar('remota');
       await tester.pumpAndSettle();
-      expect(conferidos.leituras, 4);
+      expect(conferidos.leituras, antesDoAviso + 2);
       socket.emitEvent([
         'conferir.update.listen',
         {

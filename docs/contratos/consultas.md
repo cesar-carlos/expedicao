@@ -83,7 +83,16 @@ O update da tela de picking escuta `separar.item.consulta.update.listen` (emitid
 
 A abertura exige servidor com `conferencia.carrinho.abrir`. Após validar o documento e o [percurso herdado](./recuperacao-grades-totais.md), o coletor consulta `separacao.carrinho.contexto` com `Where` em lista por `CodEmpresa` e `CodCarrinho`. O único registro de `Data` deve repetir a chave e fornecer `VersaoCarrinho` com 64 caracteres hexadecimais maiúsculos.
 
-A única `Mutation` contém uma lista com um objeto formado por `CodEmpresa`, `CodConferir`, `CodCarrinho`, `CodCarrinhoPercurso`, `CodUsuario` (inteiros positivos) e `VersaoCarrinho` intacta. O servidor inicia o documento e o percurso SE, reserva o cadastro e cria o estágio CO. O recibo contém os cinco códigos, `ItemCarrinhoPercurso` com cinco dígitos diferente de zero e `Situacao = CONFERINDO`. A resposta do próprio operador pode confirmar o mesmo estágio sem novo evento.
+A única `Mutation` contém uma lista com um objeto formado por `CodEmpresa`, `CodConferir`, `CodCarrinho`, `CodCarrinhoPercurso`, `CodUsuario` (inteiros positivos) e `VersaoCarrinho` intacta. Para retomar uma pausa, acrescente apenas `RetomarPausa: true` após o operador confirmar a retomada. Omita a chave nos demais casos. O servidor valida a autorização, abre ou retoma o próprio estágio CO e deixa cabeçalho e percurso em `EM CONFERENCIA`. O coletor exige os dois estados na releitura antes de editar. O recibo contém os cinco códigos, `ItemCarrinhoPercurso` com cinco dígitos diferente de zero e `Situacao = CONFERINDO`. A resposta do próprio operador pode confirmar o mesmo estágio sem novo evento.
+
+| Cabeçalho antes do F4 | Percurso SE aceito |
+| --- | --- |
+| AGUARDANDO | SEPARADO ou SEPARADO PARCIAL conforme a separação |
+| EM CONFERENCIA | EM CONFERENCIA |
+| EM ANDAMENTO | EM ANDAMENTO ou EM CONFERENCIA |
+| EM PAUSA ou PAUSADA | EM PAUSA, PAUSADA, EM ANDAMENTO ou EM CONFERENCIA |
+
+A retomada aceita um novo carrinho separado ou o próprio estágio CONFERINDO. O servidor verifica o [vínculo e o setor](../conferencia/README.md). O recibo e o aviso continuam sem `RetomarPausa`. Uma mudança entre pausa e atividade durante a confirmação exige nova revisão.
 
 O coletor relê documento, percurso, demanda, estágio exato e grades. Falha ou perda de resposta exige releitura e revisão, sem repetir a mutação ou recorrer ao CRUD. Editar abre o estágio existente. Agrupar e desagrupar atualizam estágios existentes. Cancelar CO devolve o cadastro a `SEPARADO` em [uma única transação](./cancelamento-conferencia.md).
 
@@ -144,7 +153,7 @@ A tela mostra Situação, Local (`Origem`) e Setor. O scan **não** navega até 
 | Origem da tela | Depois do `carrinho.consulta` |
 | --- | --- |
 | Separação | Só aceita `Situacao = LIBERADO`. Ocupado em outro ponto → recusa |
-| Conferência | `carrinho.conferir.consulta` exige carrinho único no documento. F4 admite `AGUARDANDO` ou o próprio estágio `CONFERINDO` com documento em pausa ou em conferência, sujeito à autorização do servidor. |
+| Conferência | `carrinho.conferir.consulta` exige carrinho único no documento. F4 admite `AGUARDANDO` ou o próprio estágio `CONFERINDO` com documento em pausa, em andamento ou em conferência, sujeito à autorização do servidor. |
 | Agrupar | Outro scan (`faindCart`): `carrinho.percurso.agrupamento.consulta` com `equals` em `CodigoBarrasCarrinho`, já filtrado pelo documento. Destino tem de estar `CONFERIDO`. [Agrupar](./agrupar-carrinho.md) |
 
 Não há um `getSituacao(codCarrinho)` genérico fora desses fluxos. Cadastro: `CarrinhoService.consulta` / `select`. Conferência do documento: `ConferenciaSituacaoCarrinhoService`.

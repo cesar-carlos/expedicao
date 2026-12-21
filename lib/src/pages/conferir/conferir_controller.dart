@@ -384,6 +384,29 @@ class ConferirController extends GetxController {
 
     if (carrinhoConsulta == null || isClosed) return;
     final recovery = Get.find<AppSocketConfig>().recovery;
+    late final bool retomarPausa;
+    try {
+      await recovery.beforeMutation();
+      await _reloadAfterConnection();
+      if (isClosed) return;
+      retomarPausa = ExpedicaoSituacaoModel.pausasConferencia.contains(
+        _expedicaoSituacao,
+      );
+      if (retomarPausa) {
+        final confirmar = await ConfirmationDialogView.show(
+          context: Get.context!,
+          message: 'Retomar a conferência ${_conferirConsulta.codConferir}?',
+          detail:
+              'A conferência está em pausa. Deseja continuar com o carrinho ${carrinhoConsulta.codCarrinho}?',
+        );
+        if (confirmar != true || isClosed) return;
+      }
+    } catch (erro) {
+      if (!isClosed) {
+        await MessageDialogView.showError(context: Get.context!, error: erro);
+      }
+      return;
+    }
     late final ExpedicaoCarrinhoPercursoEstagioConsultaModel etapa;
     try {
       etapa =
@@ -409,6 +432,7 @@ class ConferirController extends GetxController {
               }
               return ConferirServices(ExpedicaoConferirModel.fromConsulta(doc))
                   .abrirCarrinho(
+                    retomarPausa: retomarPausa,
                     percursoEsperado: doc.codCarrinhoPercurso,
                     carrinho: carrinhoConsulta.codCarrinho,
                     usuario: processo.codUsuario,
@@ -617,6 +641,7 @@ class ConferirController extends GetxController {
     try {
       final socket = Get.find<AppSocketConfig>();
       await socket.recovery.beforeMutation();
+      await _reloadAfterConnection();
       if (isClosed) return;
       final doc = _conferirConsulta;
       final processo = _processoExecutavel;
@@ -624,13 +649,20 @@ class ConferirController extends GetxController {
           doc.origem != 'SE' ||
           processo.codEmpresa != doc.codEmpresa ||
           processo.codOrigem != doc.codConferir ||
-          !ConferirFinalizarService.abertos.contains(doc.situacao) ||
+          !ConferirFinalizarService.podeFinalizar(
+            doc.situacao,
+            _carrinhoPercurso?.situacao,
+          ) ||
           doc.codCarrinhoPercurso != _carrinhoPercurso?.codCarrinhoPercurso) {
         throw AppError(
-          'Confira o documento e o percurso. A conferência precisa estar em andamento.',
+          'Confira o documento e o percurso. A conferência precisa estar em andamento ou em pausa.',
         );
       }
+      final retomarPausa = ExpedicaoSituacaoModel.pausasConferencia.contains(
+        doc.situacao,
+      );
       final servico = ConferirFinalizarService(
+        retomarPausa: retomarPausa,
         codSepararEstoque: doc.codOrigem,
         codCarrinhoPercurso: doc.codCarrinhoPercurso,
         codEmpresa: doc.codEmpresa,
@@ -650,7 +682,9 @@ class ConferirController extends GetxController {
           : '$total itens conferidos';
       final confirmar = await ConfirmationDialogView.show(
         context: Get.context!,
-        message: 'Finalizar a conferência ${doc.codConferir}?',
+        message: retomarPausa
+            ? 'Retomar e finalizar a conferência ${doc.codConferir}?'
+            : 'Finalizar a conferência ${doc.codConferir}?',
         detail:
             '$resumo\n'
             'Os carrinhos não poderão ser alterados.\n'

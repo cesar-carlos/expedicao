@@ -26,6 +26,7 @@ class ConferirServices {
 
   Future<ExpedicaoCarrinhoPercursoEstagioConsultaModel> abrirCarrinho({
     required int percursoEsperado,
+    bool retomarPausa = false,
     required int carrinho,
     required int usuario,
     required Future<void> Function() atualizarTelas,
@@ -49,22 +50,22 @@ class ConferirServices {
           doc.origem != conferir.origem ||
           doc.codOrigem != conferir.codOrigem ||
           doc.codCarrinhoPercurso != percursoEsperado ||
-          !(doc.situacao == ExpedicaoSituacaoModel.emConverencia ||
-              (!aberto &&
-                  (doc.situacao == ExpedicaoSituacaoModel.aguardando ||
-                      doc.situacao == ExpedicaoSituacaoModel.emPausa)))) {
+          (aberto && doc.situacao != ExpedicaoSituacaoModel.emConverencia)) {
         throw AppError('Documento incompatível com a abertura da conferência.');
       }
       final atual = await percursoUnico(esperado: percursoEsperado);
+      if (!aberto &&
+          ExpedicaoSituacaoModel.pausasConferencia.contains(doc.situacao) !=
+              retomarPausa) {
+        throw AppError(
+          '[50092] A pausa da conferência mudou. Confira a situação e confirme novamente.',
+        );
+      }
       if (atual == null ||
-          (doc.situacao == ExpedicaoSituacaoModel.emConverencia
-              ? atual.situacao != ExpedicaoSituacaoModel.emConverencia
-              : !const {
-                  ExpedicaoSituacaoModel.separado,
-                  ExpedicaoSituacaoModel.separadoParcial,
-                  ExpedicaoSituacaoModel.emPausa,
-                  ExpedicaoSituacaoModel.emConverencia,
-                }.contains(atual.situacao))) {
+          !ExpedicaoSituacaoModel.permiteAbrirCO(
+            doc.situacao,
+            atual.situacao,
+          )) {
         throw AppError('O percurso não permite abrir a conferência.');
       }
       verificarTela();
@@ -79,6 +80,7 @@ class ConferirServices {
         percurso: percursoEsperado,
         usuario: usuario,
         conferencia: true,
+        retomarPausa: retomarPausa,
         antesDeEnviar: verificarTela,
       );
       await validar(aberto: true);

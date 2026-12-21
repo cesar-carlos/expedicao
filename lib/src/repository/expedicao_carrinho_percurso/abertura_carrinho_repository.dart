@@ -48,10 +48,11 @@ class AberturaCarrinhoRepository {
     required int percurso,
     required int usuario,
     bool conferencia = false,
+    bool retomarPausa = false,
     String? item,
     void Function()? antesDeEnviar,
   }) async {
-    if (conferencia && item != null) {
+    if ((conferencia && item != null) || (!conferencia && retomarPausa)) {
       throw AppError('Operação inválida para a conferência.');
     }
     final cadastro = {'CodEmpresa': empresa, 'CodCarrinho': carrinho};
@@ -88,6 +89,7 @@ class AberturaCarrinhoRepository {
             ...chave,
             'CodUsuario': usuario,
             'VersaoCarrinho': versao,
+            if (retomarPausa) 'RetomarPausa': true,
             'ItemCarrinhoPercurso': ?item,
           },
         ],

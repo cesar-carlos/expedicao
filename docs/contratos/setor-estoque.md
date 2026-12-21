@@ -26,7 +26,7 @@ O produto na view continua com `CodSetorEstoque`. Conferência **não** compara 
 | Quem | Campo JSON | Quem preenche | Indefinido (`null` ou `0`) |
 | --- | --- | --- | --- |
 | Usuário (separação) | `CodSetorEstoque` | `processo.executavel.select` → `ProcessoExecutavelService.executar` | Sem recorte |
-| Usuário (conferência) | Setor de conferência | Cadastro consultado pelo servidor | Pode atuar sem vínculo em carrinho próprio, sem retomar pausa |
+| Usuário (conferência) | Setor de conferência | Cadastro consultado pelo servidor | Sem vínculo, pode trabalhar no próprio carrinho e confirmar retomada pelo F4 ou F12 |
 | Item a separar | `CodSetorEstoque` | `separar.item.consulta` na grade e `separar.item.select` nos lotes | Livre para qualquer usuário |
 | Leitura exibida na separação | `CodSetorEstoque` | `separacao.item.consulta` | Livre para qualquer usuário |
 | Item a conferir | `CodSetorEstoque` | `conferir.item.consulta` | Informativo |

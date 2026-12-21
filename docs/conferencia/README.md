@@ -6,7 +6,7 @@ O ERP escolhe a ordem da fila e entrega o processo ao desktop. A responsabilidad
 | --- | --- |
 | Com vínculo | Só o responsável trabalha. Salvar ou cancelar o carrinho de outro autor exige também a permissão correspondente na empresa. |
 | Sem vínculo | Somente operadores sem setor de conferência (nulo ou zero) trabalham, em carrinhos distintos. |
-| Em pausa | A fila ignora o documento. Apenas o responsável vinculado pode retomar pelo [F4](../contratos/consultas.md#f4-da-conferência), inclusive com o próprio carrinho aberto. |
+| EM PAUSA ou PAUSADA | O ERP ignora ambas na fila. No processo aberto diretamente, confirme a retomada pelo [F4](../contratos/consultas.md#f4-da-conferência) ou, após o último F10, confirme **Retomar e finalizar** pelo [F12](../contratos/finalizacao-conferencia.md). Valem as mesmas condições de vínculo e setor das linhas anteriores. |
 | Em conferência ou em andamento | O F5 envia histórico e observação com o código do operador. Só o autor da abertura edita as leituras de seu estágio CO. |
 
 ## Conferir um carrinho

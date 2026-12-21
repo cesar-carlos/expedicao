@@ -43,7 +43,7 @@ class SepararFinalizarService {
         const {
           'EM CONFERENCIA',
           'EM ANDAMENTO',
-          'EM PAUSA',
+          ...ExpedicaoSituacaoModel.pausasConferencia,
           'CONFERIDO',
           'EM EMBALAGEM',
           'EMBALANDO',

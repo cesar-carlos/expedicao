@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:app_expedicao/src/app/app_dialog.dart';
 import 'package:app_expedicao/src/app/app_dialog_close.dart';
 import 'package:app_expedicao/src/model/expedicao_origem_model.dart';
+import 'package:app_expedicao/src/model/expedicao_situacao_model.dart';
 import 'package:app_expedicao/src/model/expedicao_carrinho_situacao_model.dart';
 import 'package:app_expedicao/src/pages/common/widget/message_dialog_widget.dart';
 import 'package:app_expedicao/src/pages/common/message_dialog/message_dialog_view.dart';
@@ -225,10 +226,7 @@ class CarrinhoController extends GetxController {
     final estado = carrinhoConsulta.situacaoCarrinhoConferencia;
     final retomada =
         estado == ExpedicaoCarrinhoSituacaoModel.conferindo &&
-        const {
-          'EM PAUSA',
-          'EM CONFERENCIA',
-        }.contains(carrinhoConsulta.situacao);
+        ExpedicaoSituacaoModel.retomaveisCO.contains(carrinhoConsulta.situacao);
     if (estado != 'AGUARDANDO' && !retomada) {
       return 'Carrinho indisponível para conferência. Situação atual: $estado.';
     }
