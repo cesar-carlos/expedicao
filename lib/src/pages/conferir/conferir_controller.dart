@@ -358,16 +358,29 @@ class ConferirController extends GetxController {
     try {
       final doc = _conferirConsulta.codConferir;
       final usuario = _processoExecutavel.codUsuario;
-      final linhas = await OperacoesConferenciaRepository(
-        Get.find<AppSocketConfig>(),
-      ).consultar(_conferirConsulta.codEmpresa, doc, usuario);
-      if (isClosed ||
-          !podeConsultarOperacoes ||
-          doc != _conferirConsulta.codConferir ||
-          usuario != _processoExecutavel.codUsuario) {
-        return;
+      final socket = Get.find<AppSocketConfig>();
+      final servidor = socket.servidor;
+      final empresa = _conferirConsulta.codEmpresa;
+      void validar() {
+        if (isClosed ||
+            !podeConsultarOperacoes ||
+            servidor != socket.servidor ||
+            empresa != _conferirConsulta.codEmpresa ||
+            doc != _conferirConsulta.codConferir ||
+            usuario != _processoExecutavel.codUsuario) {
+          throw AppError(
+            'Reabra a conferência e confira a autorização do operador.',
+          );
+        }
       }
-      await OperacoesConferenciaDialog.show(doc, linhas);
+
+      await OperacoesConferenciaDialog.show(doc, socket, () async {
+        validar();
+        final linhas = await OperacoesConferenciaRepository(socket)
+            .consultar(empresa, doc, usuario);
+        validar();
+        return linhas;
+      });
     } catch (erro) {
       if (!isClosed) {
         await MessageDialogView.showError(context: Get.context!, error: erro);

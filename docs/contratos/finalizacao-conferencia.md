@@ -39,7 +39,9 @@ Somente o primeiro commit emite `conferencia.finalizar.listen`. A origem também
 
 ## Recuperação do F4 e do F12
 
-Antes do envio, o desktop grava a linha completa do comando, com UUID v4 novo, em `%LOCALAPPDATA%/Data7/Expedicao/pendencias` no arquivo `*.retomada-co` do servidor, empresa, conferência e operador. A trava entre janelas protege a tentativa. A soma SHA-256 detecta corrupção acidental. O arquivo acompanha a releitura após o recibo. Sem acesso ao arquivo, não iniciar a gravação.
+Antes do envio, o desktop grava a linha completa do comando, com UUID v4 novo, em `%LOCALAPPDATA%/Data7/Expedicao/pendencias` no arquivo `*.retomada-co` do servidor, empresa, conferência e operador. A trava entre janelas protege a tentativa. A soma SHA-256 detecta corrupção acidental. O arquivo acompanha a releitura após o recibo. Antes do envio, o coletor também grava o comando original em `.reserva`. As duas gravações precisam ter sucesso.
+
+Se o arquivo principal desaparecer, a reserva íntegra permite restaurá-lo. Durante a recuperação, o coletor mantém o comando também em memória. Cópias divergentes ou corrompidas bloqueiam a operação. Perda do arquivo durante a leitura das grades ou no clique de ciência exige nova resolução e conferência. A conclusão normal após releitura ou a ciência explícita da recuperação grava em `.baixa` o SHA-256 do comando local com servidor e UUID antes de remover as cópias. Outra janela só reconhece a baixa correspondente e precisa atualizar as grades. A perda simultânea das duas cópias e da memória impede a recuperação local. Consulte a supervisão antes de agir.
 
 Após falha, reconexão ou reinício, **antes de recarregar e validar as grades**, o coletor usa a sessão atual e envia a linha original, sem reconstruí-la, somente para `conferencia.carrinho.abrir.resolver` ou `conferencia.finalizar.resolver`. O servidor decide sob trava. O resultado em `Mutation` contém uma linha.
 
@@ -52,9 +54,11 @@ Após a validação, uma faixa apresenta o resultado da tentativa local. Somente
 
 ### Histórico supervisionado em outra estação
 
-O botão **Operações F4/F12** usa `conferencia.operacoes.consulta`, com `Session` atual, `ResponseIn` exclusivo e `Where` em lista de pares `key` e `value` para `CodEmpresa`, `CodConferir` e `CodUsuario` do supervisor. O cadastro deve estar ativo, ser único na empresa e ter `EditaCarrinhoOutroUsuario` e `SalvaCarrinhoOutroUsuario` iguais a `S`. A API revalida a autorização na consulta.
+O botão **Operações F4/F12** usa `conferencia.operacoes.detalhes.consulta`, com `Session` atual, `ResponseIn` exclusivo e `Where` em lista de pares `key` e `value` para `CodEmpresa`, `CodConferir` e `CodUsuario` do supervisor. O cadastro deve estar ativo, ser único na empresa e ter `EditaCarrinhoOutroUsuario` e `SalvaCarrinhoOutroUsuario` iguais a `S`. A API revalida a autorização na consulta.
 
-A resposta `Data` traz até 50 registros da V000054 em ordem decrescente de data e UUID. Cada linha contém `CodEmpresa`, `CodConferir`, `CodUsuario` do autor, `Operacao`, `Acao` (F4 ou F12), `Aplicada` booleana, `ItemCarrinhoPercurso` (cinco dígitos no F4 aplicado e nulo nos demais casos) e `RegistradoEm` em UTC com milissegundos. O horário mostrado é local. Não há nova migração para o histórico, mas todas as instâncias da API precisam oferecer o evento.
+A resposta `Data` traz até 50 registros da V000054 em ordem decrescente de data e UUID. Cada linha contém `CodEmpresa`, `CodConferir`, `CodUsuario` do autor, `Operacao`, `Acao` (F4 ou F12), `Aplicada` booleana, `ItemCarrinhoPercurso` (cinco dígitos no F4 aplicado e nulo nos demais casos) e `RegistradoEm` em UTC com milissegundos. O horário mostrado é local. A V000055 acrescenta `CodCarrinhoPercurso` e `CodCarrinho`, inteiros positivos quando disponíveis. F12 sempre traz carrinho nulo. No F4 antigo ambos podem ser nulos. No F12 antigo o percurso só aparece se comprovado pelo recibo. Novas decisões incluem o percurso mesmo quando negativas. O servidor mantém a consulta anterior de oito campos para versões antigas.
+
+O botão **Atualizar** repete apenas a consulta. Desconexão, erro ou troca de sessão descartam a lista anterior. A nova sessão consulta automaticamente enquanto o diálogo estiver aberto. O coletor valida o contexto antes e depois do pedido e a API reavalia o supervisor a cada consulta.
 
 A consulta não grava decisões, não resolve UUID e não altera o arquivo da estação original. Um retorno vazio ou a ausência de um UUID não comprova que a operação deixou de ser aplicada. A lista não inclui comandos sem decisão registrada nem substitui o recibo de fechamento.
 

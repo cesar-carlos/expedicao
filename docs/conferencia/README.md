@@ -17,7 +17,9 @@ Após a validação, confira a faixa de resultado e a situação atual da confer
 
 ## Consultar de outra estação
 
-Se perder o computador ou o arquivo de pendência, peça a um supervisor que abra a mesma conferência pelo ERP e clique em **Operações F4/F12**. A lista mostra até 50 decisões recentes da empresa e conferência, com horário local, autor, resultado, estágio da abertura aplicada e UUID. Role para consultar registros anteriores. Use **Fechar** ou Esc para sair.
+Se o arquivo principal desaparecer, o coletor recupera a tentativa pela cópia de reserva. Reabra a conferência com o mesmo operador e confira o resultado antes de clicar em **Li e conferi**. Não exclua arquivos de pendência.
+
+Se perder o computador ou as duas cópias da pendência, peça a um supervisor que abra a mesma conferência pelo ERP e clique em **Operações F4/F12**. A lista mostra até 50 decisões recentes da empresa e conferência, com horário local, autor, resultado, percurso e UUID. No F4, mostra também o carrinho e, quando aplicado, o estágio. Códigos históricos sem comprovação aparecem como indisponíveis. Clique em **Atualizar** para consultar novamente. Ao cair a conexão, os resultados saem da tela e o coletor consulta de novo ao reconectar. Role para consultar registros anteriores. Use **Fechar** ou Esc para sair.
 
 O supervisor deve ter as permissões de editar e salvar carrinho de outro usuário na empresa. A consulta não transfere responsabilidade, não confirma a leitura na estação original e não repete nem resolve operações. A ausência de um UUID na lista não prova que a operação falhou. Confira o estado no servidor antes de repetir qualquer ação. Consulte o [contrato de recuperação](../contratos/finalizacao-conferencia.md#recuperação-do-f4-e-do-f12).
 

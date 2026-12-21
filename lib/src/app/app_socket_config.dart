@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Directory;
 
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:get/get.dart';
 import 'package:uuid/uuid.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
@@ -34,6 +35,9 @@ class AppSocketConfig extends GetxController {
   );
 
   String _baseUrl = '';
+  // Identifica cada conexão mesmo se a sessão for restaurada no mesmo frame.
+  final _sessao = ValueNotifier<Object?>(null);
+  ValueListenable<Object?> get conexaoAtual => _sessao;
   final Rx<bool> _isConnected = false.obs;
   final RxBool trafficPaused = false.obs;
   final RxBool sessionEndedByServer = false.obs;
@@ -143,6 +147,7 @@ class AppSocketConfig extends GetxController {
     _failPending(_connectionError);
     _socket?.dispose();
     _socketStarted = true;
+    _sessao.value = null;
     _isConnected.value = false;
     final builder = io.OptionBuilder()
         .setTransports(['websocket'])
@@ -804,7 +809,9 @@ class AppSocketConfig extends GetxController {
       }
     });
     socket.onConnect((_) {
+      if (!identical(socket, _socket)) return;
       _isConnected.value = true;
+      _sessao.value = sessionId == null ? null : Object();
       if (_everConnected &&
           !trafficPaused.value &&
           !sessionEndedByServer.value) {
@@ -820,6 +827,8 @@ class AppSocketConfig extends GetxController {
       _everConnected = true;
     });
     socket.onDisconnect((_) {
+      if (!identical(socket, _socket)) return;
+      _sessao.value = null;
       _suspenderSE();
       _isConnected.value = false;
       if (_everConnected) recovery.invalidate();
@@ -831,6 +840,8 @@ class AppSocketConfig extends GetxController {
       }
     });
     socket.onConnectError((_) {
+      if (!identical(socket, _socket)) return;
+      _sessao.value = null;
       _isConnected.value = false;
     });
   }
@@ -853,6 +864,7 @@ class AppSocketConfig extends GetxController {
     _monitores.clear();
     _failPending(_connectionError);
     if (_socketStarted) _socket?.dispose();
+    _sessao.dispose();
     _isConnected.close();
     super.onClose();
   }

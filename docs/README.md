@@ -4,7 +4,7 @@ Para integrar o desktop à API, comece pelos [contratos](./contratos/README.md).
 
 ## Antes de atualizar os coletores
 
-Para usar o [F4 e o F12 da conferência](./contratos/finalizacao-conferencia.md#recuperação-do-f4-e-do-f12), confirme a V000054 na base e atualize todas as instâncias da API antes do desktop. O F4 exige UUID inclusive fora da pausa.
+Para usar o [F4 e o F12 da conferência](./contratos/finalizacao-conferencia.md#recuperação-do-f4-e-do-f12), confirme a V000055 na base para o histórico detalhado e atualize todas as instâncias da API antes do desktop. O F4 exige UUID inclusive fora da pausa.
 
 Consulte o [histórico de versões](../CHANGELOG.md) e a [configuração de atualização opcional ou obrigatória](./versoes.md). O desktop consulta `GET /expedicao/versaoapp` ao abrir.
 

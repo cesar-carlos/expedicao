@@ -799,6 +799,7 @@ void main() {
           config.recovery.registerValidator('grade', () async {
             if (falhar) throw AppError('Divergência na grade');
           });
+          servico.arquivo.retomadaCO.deleteSync();
           servico.agendar();
           await expectLater(
             config.recovery.refresh(),

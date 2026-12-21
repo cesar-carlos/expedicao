@@ -179,10 +179,33 @@ class RetomadaConferencia {
     }
   }
 
-  void _guardar(_Dados d, String? confirmado) {
-    final tmp = File('${_file.path}.tmp');
-    tmp.writeAsStringSync(_texto(d, confirmado), flush: true);
-    tmp.renameSync(_file.path);
+  File get _reserva => File('${_file.path}.reserva');
+  File get _baixa => File('${_file.path}.baixa');
+  bool get _pendente => _file.existsSync() || _reserva.existsSync();
+
+  void _gravar(File destino, String texto) {
+    final tmp = File('${destino.path}.tmp');
+    tmp.writeAsStringSync(texto, flush: true);
+    tmp.renameSync(destino.path);
+  }
+
+  // A reserva conserva o comando original, sem depender da escrita do recibo.
+  String _chave(_Dados d) =>
+      sha256.convert(utf8.encode(_texto(d, null))).toString();
+
+  bool _baixada(_Dados d) =>
+      _baixa.existsSync() && _baixa.readAsStringSync() == _chave(d);
+
+  void _concluir(_Dados d, String texto) {
+    if (!_file.existsSync() ||
+        _file.readAsStringSync() != texto ||
+        !_reserva.existsSync() ||
+        _reserva.readAsStringSync() != _texto(d, null)) {
+      _erro();
+    }
+    _gravar(_baixa, _chave(d));
+    _reserva.deleteSync();
+    _file.deleteSync();
   }
 
   Future<void> executar(
@@ -196,12 +219,13 @@ class RetomadaConferencia {
       _erro();
     }
     await _exclusivo(() async {
-      if (_file.existsSync()) {
+      if (_pendente) {
         agendar();
         throw AppError('Confira a tentativa anterior antes de continuar.');
       }
-      _guardar(d, null);
       try {
+        _gravar(_reserva, _texto(d, null));
+        _gravar(_file, _texto(d, null));
         final sessao = socket.sessionId;
         late String confirmado;
         if (fechamento != null) {
@@ -210,44 +234,83 @@ class RetomadaConferencia {
         } else {
           confirmado = (await _pedir(d, resolver: false))!;
         }
-        _guardar(d, confirmado);
+        if (_file.readAsStringSync() != _texto(d, null)) _erro();
+        _gravar(_file, _texto(d, confirmado));
         await reler(confirmado);
         if (sessao != socket.sessionId ||
             socket.servidor.toLowerCase() != servidor) {
           _erro();
         }
-        _file.deleteSync();
+        _concluir(d, _texto(d, confirmado));
       } catch (_) {
-        agendar();
+        _agendar(_texto(d, null));
         rethrow;
       }
     });
   }
 
   void agendar() {
-    if (!_file.existsSync()) return;
+    if (!_pendente) return;
+    String? copia;
+    try {
+      copia = _ler();
+    } on FileSystemException {
+      // Registrar a trava mesmo se a leitura inicial falhou.
+    }
+    _agendar(copia);
+  }
+
+  Map _registro(String texto) {
+    try {
+      final r = jsonDecode(texto);
+      if (r is Map &&
+          r['Comando'] is Map &&
+          (r['Confirmado'] == null || r['Confirmado'] is String)) {
+        return r;
+      }
+    } on FormatException {
+      _erro();
+    }
+    _erro();
+  }
+
+  String _ler() => (_file.existsSync() ? _file : _reserva).readAsStringSync();
+
+  void _agendar(String? copia) {
     String? original, sessao, resultado;
     const ausente = 'NAO_APLICADA';
     socket.recovery.resolverAntesDasGrades(
       _file.path,
       () => _exclusivo(() async {
-        if (!_file.existsSync()) return;
-        final texto = _file.readAsStringSync();
-        final registro = jsonDecode(texto) as Map;
-        final d = _Dados.from(registro['Comando']);
-        final confirmado = registro['Confirmado'] as String?;
+        final memoria = copia ??= _ler();
+        final anterior = _registro(memoria);
+        final d = _Dados.from(anterior['Comando']);
         _validar(d);
+        final inicial = _texto(d, null);
+        if (memoria != _texto(d, anterior['Confirmado'] as String?)) _erro();
+        if (!_pendente && _baixada(d)) return;
+        if (_reserva.existsSync() && _reserva.readAsStringSync() != inicial) {
+          _erro();
+        }
+        if (!_file.existsSync()) {
+          sessao = null;
+          _gravar(_file, original ?? memoria);
+        }
+        final texto = _file.readAsStringSync();
+        final confirmado = _registro(texto)['Confirmado'] as String?;
         if (texto != _texto(d, confirmado) ||
+            (memoria != inicial && memoria != texto) ||
             (original != null && original != texto)) {
           _erro();
         }
+        if (!_reserva.existsSync()) _gravar(_reserva, inicial);
         if (sessao == null || sessao != socket.sessionId) {
           final inicio = socket.sessionId;
           resultado = await _pedir(d, resolver: true);
           final decisao = resultado ?? ausente;
           if (confirmado != null && decisao != confirmado) _erro();
           if (!_file.existsSync() || _file.readAsStringSync() != texto) _erro();
-          if (confirmado == null) _guardar(d, decisao);
+          if (confirmado == null) _gravar(_file, _texto(d, decisao));
           original = _texto(d, decisao);
           sessao = inicio;
         }
@@ -255,11 +318,19 @@ class RetomadaConferencia {
       () async {
         AvisoRecuperacao? aviso;
         await _exclusivo(() async {
-          if (!_file.existsSync()) return;
+          if (!_pendente &&
+              _baixada(_Dados.from(_registro(copia!)['Comando']))) {
+            return;
+          }
+          if (!_file.existsSync() || !_reserva.existsSync()) {
+            sessao = null;
+            _erro();
+          }
           final texto = _file.readAsStringSync();
           if (texto != original || sessao != socket.sessionId) _erro();
           final d = _Dados.from(jsonDecode(texto)['Comando']);
           _validar(d);
+          if (_reserva.readAsStringSync() != _texto(d, null)) _erro();
           final f4 = d.containsKey('CodCarrinho');
           if (f4) {
             if (resultado != null) await _conferirEstagio(d, resultado!);
@@ -279,16 +350,16 @@ class RetomadaConferencia {
             '$acao ${resultado == null ? "não aplicada" : "confirmada"}.$etapa Não houve reenvio. Confira a situação atual.',
             () => _exclusivo(() async {
               _validar(d);
-              if (!_file.existsSync()) {
-                // Outra janela já confirmou. Exigir leitura atual antes de gravar.
+              if (!_pendente && _baixada(d)) {
                 socket.recovery.invalidate();
                 return;
               }
-              if (texto != _file.readAsStringSync()) {
-                agendar();
-                _erro();
+              try {
+                _concluir(d, texto);
+              } catch (_) {
+                _agendar(texto);
+                rethrow;
               }
-              _file.deleteSync();
             }),
           );
         });

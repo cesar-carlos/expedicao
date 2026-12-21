@@ -98,7 +98,7 @@ O coletor relê documento, percurso, demanda, estágio exato e grades. Falha ou 
 
 Lista vazia em `conferir.item.consulta` **não** significa conferência completa.
 
-Para supervisão em outra estação, consulte o [histórico do F4 e F12](./finalizacao-conferencia.md#histórico-supervisionado-em-outra-estação) por `conferencia.operacoes.consulta`. A consulta usa o operador da empresa do processo CO e pode ser feita mesmo com gravações bloqueadas.
+Para supervisão em outra estação, consulte o [histórico do F4 e F12](./finalizacao-conferencia.md#histórico-supervisionado-em-outra-estação) por `conferencia.operacoes.detalhes.consulta`. A consulta usa o operador da empresa do processo CO e pode ser feita mesmo com gravações bloqueadas.
 
 ### Mutação e listen — conferir
 

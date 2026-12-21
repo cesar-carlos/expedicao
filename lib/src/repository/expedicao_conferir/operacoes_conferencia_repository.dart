@@ -6,11 +6,13 @@ typedef OperacaoConferencia = ({
   String operacao,
   bool aplicada,
   int autor,
+  int? carrinho,
+  int? percurso,
   String? estagio,
   DateTime registradaEm,
 });
 
-/// Histórico da V54. Consultar não resolve o UUID nem confirma a leitura de um aviso.
+/// Histórico da V55. Consultar não resolve o UUID nem confirma a leitura de um aviso.
 class OperacoesConferenciaRepository {
   final AppSocketConfig socket;
   OperacoesConferenciaRepository(this.socket);
@@ -34,7 +36,7 @@ class OperacoesConferenciaRepository {
     final servidor = socket.servidor;
     if (sessao == null || ![empresa, documento, supervisor].every(_id)) _erro();
     final resposta = await socket.request(
-      eventSuffix: 'conferencia.operacoes.consulta',
+      eventSuffix: 'conferencia.operacoes.detalhes.consulta',
       payload: {
         'Where': [
           {'key': 'CodEmpresa', 'value': empresa},
@@ -55,7 +57,9 @@ class OperacoesConferenciaRepository {
     final lista = <OperacaoConferencia>[];
     for (final r in linhas) {
       if (r is! Map ||
-          r.length != 8 ||
+          r.length != 10 ||
+          !r.containsKey('CodCarrinho') ||
+          !r.containsKey('CodCarrinhoPercurso') ||
           !_id(r['CodEmpresa']) ||
           r['CodEmpresa'] != empresa ||
           !_id(r['CodConferir']) ||
@@ -68,6 +72,8 @@ class OperacoesConferenciaRepository {
           acao = r['Acao'],
           aplicada = r['Aplicada'],
           item = r['ItemCarrinhoPercurso'],
+          carrinho = r['CodCarrinho'],
+          percurso = r['CodCarrinhoPercurso'],
           data = r['RegistradoEm'];
       final instante = data is String ? DateTime.tryParse(data) : null;
       if (!_id(autor) ||
@@ -76,6 +82,11 @@ class OperacoesConferenciaRepository {
           !vistos.add(uuid.toLowerCase()) ||
           !const {'F4', 'F12'}.contains(acao) ||
           aplicada is! bool ||
+          (carrinho != null && !_id(carrinho)) ||
+          (percurso != null && !_id(percurso)) ||
+          (acao == 'F12'
+              ? carrinho != null
+              : (carrinho == null) != (percurso == null)) ||
           (acao == 'F4' && aplicada
               ? item is! String ||
                     !RegExp(r'^[0-9]{5}$').hasMatch(item) ||
@@ -91,6 +102,8 @@ class OperacoesConferenciaRepository {
         operacao: uuid,
         aplicada: aplicada,
         autor: autor as int,
+        carrinho: carrinho as int?,
+        percurso: percurso as int?,
         estagio: item as String?,
         registradaEm: instante,
       ));

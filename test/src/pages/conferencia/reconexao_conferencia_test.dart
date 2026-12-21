@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../../app/socket_retomada.dart';
 
 import 'package:app_expedicao/src/service/retomada_conferencia.dart';
@@ -570,6 +572,9 @@ void main() {
     'ausente',
     'outro autor',
     'arquivo inválido',
+    'perda antes de resolver',
+    'reserva inválida',
+    'sem cópias após agendar',
   ]) {
     test(
       'F4 reiniciado resolve apenas o UUID original com pausa: $caso',
@@ -607,8 +612,17 @@ void main() {
             arquivo.readAsStringSync().replaceFirst('F' * 64, 'C' * 64),
           );
         }
+        final reserva = File('${arquivo.path}.reserva');
+        if (caso == 'reserva inválida') reserva.writeAsStringSync('incompleto');
         tentativa.agendar();
-        if (caso == 'outro autor' || caso == 'arquivo inválido') {
+        if (caso == 'sem cópias após agendar') {
+          arquivo.deleteSync();
+          reserva.deleteSync();
+        }
+        if (caso == 'perda antes de resolver') arquivo.deleteSync();
+        final invalido =
+            caso == 'arquivo inválido' || caso == 'reserva inválida';
+        if (caso == 'outro autor' || invalido) {
           await expectLater(
             config.recovery.refresh(),
             throwsA(isA<AppError>()),
@@ -633,7 +647,7 @@ void main() {
           expect(config.recovery.aviso.value, isNull);
           await config.recovery.beforeMutation();
         }
-        if (caso == 'arquivo inválido') {
+        if (invalido) {
           expect(socket.sent, isEmpty);
         } else {
           final envio = socket.sent.singleWhere(
@@ -642,6 +656,83 @@ void main() {
           expect(envio['event'], 'inicial conferencia.carrinho.abrir.resolver');
           expect(envio['Mutation'], origem);
         }
+      },
+    );
+  }
+  test('F4 perde o arquivo durante a grade e exige nova resolução', () async {
+    rotas([percurso], [], estado: 'PAUSADA', desconectar: true);
+    await expectLater(abrir(retomar: true), throwsA(isA<AppError>()));
+    final dir = config.diretorioPendencias!;
+    Get.reset();
+    socket = MemorySocket();
+    config = SocketRetomada(socket, diretorio: dir)..initSocket();
+    Get.put(config);
+    socket.onconnect('inicial', null);
+    rotas([percurso], [], aplicada: true);
+    final tentativa = RetomadaConferencia(config, 1, 10, 1);
+    final arquivo = tentativa.arquivo.retomadaCO;
+    var grades = 0;
+    config.recovery.register('grade', () async {
+      if (++grades == 1) arquivo.deleteSync();
+    });
+    tentativa.agendar();
+    await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
+    expect(config.recovery.blocksMutation, true);
+    expect(config.recovery.aviso.value, isNull);
+    await config.recovery.refresh();
+    expect(grades, 2);
+    expect(
+      socket.sent
+          .where((e) => e.containsKey('Mutation'))
+          .map((e) => e['event']),
+      List.filled(2, 'inicial conferencia.carrinho.abrir.resolver'),
+    );
+    await config.recovery.confirmarLeitura(config.recovery.aviso.value!);
+    expect(arquivo.existsSync(), false);
+  });
+  for (final outraJanela in [true, false]) {
+    test(
+      'F4 sem arquivo ao confirmar, baixa em outra janela: $outraJanela',
+      () async {
+        rotas([percurso], [], estado: 'PAUSADA', desconectar: true);
+        await expectLater(abrir(retomar: true), throwsA(isA<AppError>()));
+        final dir = config.diretorioPendencias!;
+        Get.reset();
+        socket = MemorySocket();
+        config = SocketRetomada(socket, diretorio: dir)..initSocket();
+        Get.put(config);
+        socket.onconnect('inicial', null);
+        rotas([percurso], [], aplicada: true);
+        final tentativa = RetomadaConferencia(config, 1, 10, 1);
+        final arquivo = tentativa.arquivo.retomadaCO;
+        config.recovery.register('grade', () async {});
+        tentativa.agendar();
+        await config.recovery.refresh();
+        final aviso = config.recovery.aviso.value!;
+        if (outraJanela) {
+          await aviso.confirmar();
+          await config.recovery.confirmarLeitura(aviso);
+          expect(config.recovery.blocksMutation, true);
+          await config.recovery.refresh();
+          expect(config.recovery.aviso.value, isNull);
+        } else {
+          arquivo.deleteSync();
+          await expectLater(
+            config.recovery.confirmarLeitura(aviso),
+            throwsA(isA<AppError>()),
+          );
+          expect(config.recovery.blocksMutation, true);
+          await config.recovery.refresh();
+          expect(arquivo.existsSync(), true);
+          expect(
+            socket.sent
+                .where((e) => e.containsKey('Mutation'))
+                .map((e) => e['event']),
+            List.filled(2, 'inicial conferencia.carrinho.abrir.resolver'),
+          );
+          await config.recovery.confirmarLeitura(config.recovery.aviso.value!);
+        }
+        expect(arquivo.existsSync(), false);
       },
     );
   }

@@ -23,6 +23,8 @@ void main() {
     'CodEmpresa': 1,
     'CodConferir': 10,
     'CodUsuario': 3,
+    'CodCarrinho': 8,
+    'CodCarrinhoPercurso': 9,
     'Acao': 'F4',
     'Aplicada': true,
     'Operacao': uuid,
@@ -63,6 +65,7 @@ void main() {
           ...linha,
           'Operacao': '02e0fb08-69b7-4886-a08a-4ff5f52edac4',
           'Acao': 'F12',
+          'CodCarrinho': null,
           'Aplicada': false,
           'ItemCarrinhoPercurso': null,
         },
@@ -71,7 +74,7 @@ void main() {
       expect(lista.last.aplicada, false);
       expect(config.recovery.blocksMutation, true);
       final pedido = socket.sent.single;
-      expect(pedido['event'], 'nova conferencia.operacoes.consulta');
+      expect(pedido['event'], 'nova conferencia.operacoes.detalhes.consulta');
       expect(pedido.containsKey('Mutation'), false);
       expect(pedido['Where'], [
         {'key': 'CodEmpresa', 'value': 1},
@@ -79,6 +82,11 @@ void main() {
         {'key': 'CodUsuario', 'value': 9},
       ]);
       expect(await consultar([]), isEmpty);
+      final antiga = await consultar([
+        {...linha, 'CodCarrinho': null, 'CodCarrinhoPercurso': null},
+      ]);
+      expect(antiga.single.carrinho, isNull);
+      expect(lista.first.percurso, 9);
     },
   );
   test('recusa histórico divergente, ambíguo ou excessivo', () async {
@@ -86,6 +94,10 @@ void main() {
       {'CodConferir': 11},
       {'CodEmpresa': 2},
       {'CodUsuario': 0},
+      {'CodCarrinho': 0},
+      {'CodCarrinhoPercurso': null},
+      {'CodCarrinhoPercurso': '9'},
+      {'Acao': 'F12', 'ItemCarrinhoPercurso': null},
       {'Acao': 'F12'},
       {'Aplicada': false},
       {'ItemCarrinhoPercurso': '00000'},
@@ -138,6 +150,66 @@ void main() {
     await tester.pumpAndSettle();
     expect(lido, true);
   });
+  testWidgets('histórico descarta a sessão antiga e revalida a permissão', (
+    tester,
+  ) async {
+    Get.testMode = true;
+    Get.put(AppEventState());
+    await tester.pumpWidget(
+      GetMaterialApp(
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: const Scaffold(),
+      ),
+    );
+    socket.respond = (body) => socket.reply(body, {
+      'Session': body['Session'],
+      'Data': [linha],
+    });
+    final aberta = OperacoesConferenciaDialog.show(
+      10,
+      config,
+      () => repo.consultar(1, 10, 9),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Carrinho 8'), findsOneWidget);
+    expect(find.text('Percurso 9'), findsOneWidget);
+    socket.respond = (_) {};
+    await tester.tap(find.text('Atualizar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Carrinho 8'), findsNothing);
+    expect(socket.sent, hasLength(2));
+    socket.onclose('transport close');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sem conexão'), findsOneWidget);
+    socket.respond = (body) => socket.reply(body, {
+      'Session': body['Session'],
+      'Error': ['[50090] Sem autorização.'],
+    });
+    socket.onconnect('outra', null);
+    await tester.pumpAndSettle();
+    expect(
+      socket.sent.last['event'],
+      'outra conferencia.operacoes.detalhes.consulta',
+    );
+    expect(find.text('Carrinho 8'), findsNothing);
+    socket.respond = (body) => socket.reply(body, {
+      'Session': body['Session'],
+      'Data': [linha],
+    });
+    socket.onconnect('terceira', null);
+    await tester.pumpAndSettle();
+    expect(find.text('Carrinho 8'), findsOneWidget);
+    socket.onclose('transport close');
+    socket.onconnect('terceira', null);
+    await tester.pumpAndSettle();
+    expect(socket.sent, hasLength(5));
+    await tester.tap(find.text('Fechar'));
+    await tester.pumpAndSettle();
+    await aberta;
+    socket.onconnect('quarta', null);
+    await tester.pumpAndSettle();
+    expect(socket.sent, hasLength(5));
+  });
   testWidgets('histórico com 50 linhas permite rolar, fechar e reabrir', (
     tester,
   ) async {
@@ -159,7 +231,11 @@ void main() {
         },
     ]);
     for (final esc in [true, false]) {
-      final aberta = OperacoesConferenciaDialog.show(10, dados);
+      final aberta = OperacoesConferenciaDialog.show(
+        10,
+        config,
+        () async => dados,
+      );
       await tester.pumpAndSettle();
       expect(find.text('Operador 1'), findsOneWidget);
       await tester.drag(find.byType(ListView), const Offset(0, -6000));
