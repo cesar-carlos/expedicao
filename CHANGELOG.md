@@ -2,16 +2,19 @@
 
 ## Ainda não publicado
 
-- Após bipar, o desktop consulta o saldo do produto no servidor. Avisos de outros percursos ou estágios não entram no carrinho aberto.
-- A validação da bipagem segue os limites da V51. Tentativas antigas comprovadamente fora desses limites são arquivadas para conferência sem reenvio.
+### Conferência
 
-- A bipagem individual e o F9 preservam a tentativa até a confirmação, mesmo após reiniciar o aplicativo. O desktop resolve o UUID sem repetir a gravação. Requer servidor com V000051.
-- Avisos repetidos de registro, correção e exclusão de falta de outra sessão deixam de disparar releituras redundantes.
+- O ERP define a ordem e a responsabilidade da conferência. O F4 aceita o documento em andamento e permite retomar uma pausa com confirmação. Após o último F10, o F12 pode retomar e finalizar na mesma transação.
+- Bipagem, lixeira e lotes F7 e F8 usam quantidades exatas por produto e unidade. O desktop resolve leituras interrompidas pelo UUID. O F5 grava a observação com a identificação do operador.
+- O F4 e o F12 do documento preservam o comando e a decisão em duas cópias locais. A cada reconexão anterior à ciência do operador, o coletor revalida a tentativa e as grades sem repetir a gravação.
+- Supervisores podem consultar as últimas 50 decisões de F4 e F12 em outra estação. Veja os [requisitos do servidor](docs/README.md#antes-de-atualizar-os-coletores) e o [guia de recuperação](docs/conferencia/README.md#se-a-conexão-cair).
 
-- A bipagem da separação preserva até 14 dígitos inteiros e quatro casas decimais. Conversões inexatas são recusadas. As grades e a sugestão do F9 usam o saldo exato.
-- Registro, correção e exclusão de falta em outra estação atualizam o documento e os carrinhos abertos da mesma separação.
+### Separação
 
-- A liberação da reserva do ERP mantém a separação em consulta quando o documento está pausado ou encerrado. A bipagem e os atalhos de alteração do carrinho exigem uma separação em andamento. A revisão física de recuperações F11 continua disponível.
+- A bipagem, as grades e o F9 preservam até 14 dígitos inteiros e quatro casas decimais. O desktop recusa conversões inexatas e consulta o saldo após a bipagem.
+- Bipagem e F9 preservam a tentativa após reinício e resolvem o UUID sem reenvio. Tentativas antigas comprovadamente fora dos limites da V000051 ficam arquivadas para conferência.
+- Registro, correção e exclusão de falta em outra estação atualizam as grades da mesma separação. O coletor filtra avisos repetidos e evita incluir leituras de outro estágio no carrinho aberto.
+- Após a reserva do ERP, documentos pausados ou encerrados continuam em consulta. Bipagem e edição do carrinho exigem separação em andamento. A revisão física do F11 continua disponível.
 
 ## [1.3.0+28](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B28) · 18/12/2026
 

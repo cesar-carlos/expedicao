@@ -4,13 +4,19 @@ Para integrar o desktop à API, comece pelos [contratos](./contratos/README.md).
 
 ## Antes de atualizar os coletores
 
-Para usar o [F4 e o F12 da conferência](./contratos/finalizacao-conferencia.md#recuperação-do-f4-e-do-f12), confirme a V000055 na base para o histórico detalhado e atualize todas as instâncias da API antes do desktop. O F4 exige UUID inclusive fora da pausa.
+O [build publicado 1.3.0+28](../CHANGELOG.md) e a revisão atual do código têm o mesmo número no manifesto. Confira o commit usado na compilação. Para testar todas as funções atuais, pause a operação, confirme a base de destino e a compatibilidade SQL 130 ou superior, aplique as migrações até a **V000055** e atualize todas as instâncias da API antes de substituir os coletores. Evite misturar versões. O retorno de `/health` e a [política de versões](./versoes.md) não comprovam a migração da base.
 
-Consulte o [histórico de versões](../CHANGELOG.md) e a [configuração de atualização opcional ou obrigatória](./versoes.md). O desktop consulta `GET /expedicao/versaoapp` ao abrir.
+| Recurso | O que conferir no servidor |
+| --- | --- |
+| [F7, F8](./contratos/separar-conferir-tudo.md#resolução-de-uma-tentativa-na-v000029), salvamento e cancelamento na separação | V000029 para resolver tentativas interrompidas. |
+| [F11 da separação](./contratos/recuperar-carrinho.md) | V000030 a V000032 para prévia, resolução, plano, ciência e revisão exclusiva nos dois fluxos. Confira `TeveReserva`, `SegundosReserva` e `PodeRevisar`. |
+| [Cancelamento pelo ERP](./contratos/listen-situacao.md#cancelamento-da-separação-pelo-erp) | V000046 para avisos persistentes. O fim dos dez segundos exige nova consulta antes de liberar a edição. |
+| [Bipagem e F9](./contratos/bipagem-separacao.md) | V000051 para resolver a tentativa original de bipagem, registro ou correção. |
+| [Leituras da conferência](./contratos/leituras-conferencia.md) | V000053 para registro e resolução das leituras. |
+| [F4 e F12 do documento](./contratos/finalizacao-conferencia.md#recuperação-do-f4-e-do-f12) | V000054 para identificar a pausa e resolver o UUID, exigido também fora da pausa. |
+| [Supervisão da conferência](./conferencia/README.md#consultar-de-outra-estação) | V000055 para consultar o histórico detalhado. |
 
-**Confirme a migração V000032 na base de destino e a compatibilidade SQL 130 ou superior.** A V000029 permite [resolver tentativas de F7, F8, salvamento e cancelamento](./contratos/separar-conferir-tudo.md#resolução-de-uma-tentativa-na-v000029). O [F11](./contratos/recuperar-carrinho.md) exige prévia e resolução da V000030, plano e ciência da V000031 e revisão exclusiva da V000032 nos dois fluxos, inclusive ao recuperar na mesma separação.
-
-Com a operação pausada, atualize o servidor e depois todos os coletores. A consulta do F11 deve devolver `TeveReserva`, `SegundosReserva` e `PodeRevisar`. Não misture versões durante a troca. O servidor recusa novas recuperações sem prévia. A versão do instalador e a resposta do `/health` sozinhas não comprovam que a base e os eventos estão prontos. Valide [F7 e F8](./validacao-windows.md#f7-e-f8-por-setor) e [F11 no desktop](./validacao-windows.md#recuperação-atômica-por-f11) antes de liberar o uso.
+Antes de liberar o uso, valide [F7 e F8](./validacao-windows.md#f7-e-f8-por-setor), [F11](./validacao-windows.md#recuperação-atômica-por-f11) e [F4 e F12 da conferência](./validacao-windows.md#retomada-da-conferência-pelo-f4-e-f12).
 
 O desktop consulta `separacao.carrinho.edicao` antes de preparar F7, F8, [salvamento](./contratos/salvamento-carrinho.md) ou [cancelamento](./contratos/cancelamento-carrinho.md). A [compatibilidade do F9](./feature/falta-estoque/README.md#compatibilidade-do-f9-por-base) inclui requisitos próprios de registro e correção de faltas.
 
@@ -36,7 +42,9 @@ O **F9 está habilitado no desktop** desde 1.2.10+20. Abra um carrinho em ediç�
 
 O desktop usa Socket.IO na expedição. As [consultas HTTP](./contratos/consulta-http.md) testam a conexão em `/health` e verificam a versão em `/expedicao/versaoapp`. O handshake atual dispensa token. Os filtros seguem como lista em `Where`. O coletor escuta `servidor.emergencia.listen`. Consulte [proteções](./contratos/protecoes-servidor.md) e [eventos de situação](./contratos/listen-situacao.md).
 
-Após a reconexão, o coletor recarrega o documento ativo e o carrinho aberto. Se uma gravação ficar sem resposta, confira os dados persistidos antes de repetir a operação. Os estudos de [concorrência](./contratos/concorrencia-idempotencia.md), [erros após gravação](./contratos/erros-pos-gravacao.md) e [recuperação de totais](./contratos/recuperacao-grades-totais.md) incluem propostas e limites dos testes. Os testes de integração do F7 e do F8 usaram dados sintéticos. A homologação manual com as duas telas na base de destino é uma etapa separada.
+Se a resposta se perder, preserve os arquivos de pendência e siga o roteiro da operação. No [F4 e F12 da conferência](./conferencia/README.md#se-a-conexão-cair), aguarde a decisão do servidor e a atualização das grades antes de confirmar a leitura. Um aviso ausente não comprova falha da gravação.
+
+Os estudos de [concorrência](./contratos/concorrencia-idempotencia.md), [erros após gravação](./contratos/erros-pos-gravacao.md) e [recuperação de totais](./contratos/recuperacao-grades-totais.md) incluem propostas e limites dos testes. Os testes de integração do F7 e do F8 usaram dados sintéticos. A homologação manual com as duas telas na base de destino é uma etapa separada.
 
 ## Fontes do servidor
 
@@ -47,3 +55,4 @@ Na pasta `D:\Developer\Node\expedicao-server\docs`, consulte:
 - `socket/recuperacao-carrinho.md` e regras 43 e 44 de `expedicao/regras.md` para os dois fluxos do F11.
 - `socket/salvamento-carrinho.md` para F7, F8 e salvamento, `socket/abertura-carrinho.md` para a versão de edição e `socket/cancelamento-carrinho.md` para o cancelamento integral.
 - `socket/falta-estoque-cliente.md` para o contrato do F9 e `feature/falta-estoque/` para migrações e evidências por base.
+- `expedicao/conferencia.md` e `socket/abertura-conferencia.md` para responsabilidade, pausa e recuperação da conferência.

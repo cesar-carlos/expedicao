@@ -33,9 +33,6 @@ Enviar `Where` com sete pares `key` e `value` para `CodEmpresa`, `CodSepararEsto
 
 A primeira consulta força nova leitura das grades. A segunda confirma o resultado na mesma sessão. Conferir estágio exato, percurso, documento, leituras físicas e faltas separadamente. Um documento encerrado exige o recibo do fechamento. Divergência, erro ou ausência de recibo previamente confirmado mantêm o bloqueio. `Data=[]` antes de qualquer confirmação pode indicar uma gravação em curso. Se a ausência persistir, manter a pendência até a revisão explícita do operador. **Não** mantém o bloqueio. **Sim** solicita a resolução descrita abaixo e força outra leitura das grades e do recibo. Nenhum desses caminhos reenvia o lote.
 
-<details>
-<summary>Histórico de novembro de 2026, anterior ao F7 transacional</summary>
-
 ## Resolução de uma tentativa na V000029
 
 O [repositório de operações](../../lib/src/repository/expedicao_separacao_item/operacao_carrinho_se.dart) usa `separacao.carrinho.<ação>.resolver`. As ações aceitas são `separarTudo`, `reconferirTudo`, `salvar` e `cancelar`. A decisão altera o estado do UUID no servidor. Use somente para uma tentativa pendente. A consulta de recibo continua disponível para verificar um lote sem impedir sua execução.
@@ -56,9 +53,12 @@ O servidor decide sob a mesma trava do comando. Devolve uma única linha em `Mut
 
 Na validação dos totais, o desktop preserva as quatro casas da demanda, do físico e da falta recebidos como texto. As somas por produto e unidade usam inteiros em escala de dez milésimos. Um desvio de `0,0001` bloqueia a liberação mesmo no limite de `decimal(18,4)`.
 
+<details>
+<summary>Histórico de novembro de 2026, anterior ao F7 transacional</summary>
+
 ## Histórico da revisão de 13/11/2026
 
-O levantamento abaixo é histórico. Em dezembro, o F7 da separação passou a aplicar a regra de setor, validar as unidades e abater cada leitura apenas uma vez. A conferência mantém o fluxo anterior.
+O levantamento abaixo é histórico. Em dezembro, o F7 da separação passou a aplicar a regra de setor, validar as unidades e abater cada leitura apenas uma vez. Para a conferência atual, veja [leituras da conferência](./leituras-conferencia.md).
 
 ## Caminho analisado em novembro
 

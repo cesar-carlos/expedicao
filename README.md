@@ -10,9 +10,11 @@ O instalador e o ZIP incluem a pasta [`som` usada pelos módulos Data7](./docs/v
 
 Aplicativo Flutter para Windows usado na separação e na conferência de estoque por carrinho. O coletor consulta documentos, registra bipagens e acompanha mudanças de situação via Socket.IO. Usa HTTP para testar a conexão em `GET /health` e verificar a versão ao abrir em `GET /expedicao/versaoapp`.
 
-**O build 28 usa o servidor atualizado com a V000046 para os avisos persistentes de cancelamento do ERP.** O F4 exige vínculo prévio do operador com o setor da separação quando o setor é positivo. Para distribuir, pause a operação, atualize o servidor e depois os dois coletores. Siga o [roteiro de validação no Windows](./docs/validacao-windows.md) antes de liberar a separação.
+**Versão publicada e código atual.** O instalador e o ZIP 1.3.0+28 correspondem ao build publicado com suporte à V000046. O código atual mantém esse número no manifesto e inclui [mudanças ainda não publicadas](./CHANGELOG.md#ainda-não-publicado). Identifique a revisão pelo commit ao testar uma compilação local.
 
-Para recuperar um carrinho cancelado, use [F11 na tela de separação](./docs/separacao/separacao_estoque_documentation.md#recuperar-carrinho-ou-itens-pelo-f11). A origem pode ser da própria separação ou de outra integralmente cancelada. Confira os itens a recuperar e os excedentes na prévia. Em `AGUARDANDO`, a confirmação inicia a separação e recupera os itens com saldo na mesma operação. Após a confirmação do servidor, confira as sobras e registre a revisão. Para editar um carrinho salvo, use F6.
+Para homologar o código atual, confirme as migrações até a V000055 e atualize todas as instâncias da API antes dos coletores. Consulte os [requisitos por operação](./docs/README.md#antes-de-atualizar-os-coletores) e o [roteiro de validação no Windows](./docs/validacao-windows.md).
+
+Na separação, o F4 exige vínculo prévio do operador com o setor da separação quando o setor é positivo. Para recuperar um carrinho cancelado, use [F11 na tela de separação](./docs/separacao/separacao_estoque_documentation.md#recuperar-carrinho-ou-itens-pelo-f11). A origem pode ser da própria separação ou de outra integralmente cancelada. Confira os itens a recuperar e os excedentes na prévia. Em `AGUARDANDO`, a confirmação inicia a separação e recupera os itens com saldo na mesma operação. Após a confirmação do servidor, confira as sobras e registre a revisão. Para editar um carrinho salvo, use F6.
 
 Na tela de edição, consulte [F7 e F8 por setor](./docs/separacao/f7-f8-por-setor.md) para saber quais leituras entram ou saem do carrinho. O guia inclui um exemplo com dois setores, uma falta e dois carrinhos.
 

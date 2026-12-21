@@ -12,32 +12,52 @@ A [bipagem individual e a recuperação do F9](bipagem-separacao.md) exigem a V0
 
 O F4 e o F12 da conferência exigem a V000054 para [identificar a pausa e resolver tentativas interrompidas](./finalizacao-conferencia.md#recuperação-do-f4-e-do-f12). O histórico detalhado exige a V000055 em todas as instâncias da API.
 
-## Leia nesta ordem
+## Transporte e interface
 
-1. [Consulta Socket.IO](./consulta-socket.md) — envelope, canal `${socket.id} <evento>`, `Data` / `Error`
-2. [Paginação](./paginacao.md) — sem `LIMIT` o servidor corta em 1500
-3. [Where](./where.md) — `QueryBuilder.buildWhereList()` e operadores
-4. [Consultas](./consultas.md) — eventos `*.consulta` / `*.select` / `*.listen` usados aqui
-5. [Conversão de unidade](./conversao-unidade.md) — `Codigo` no banco, `CodigoBarras` no JSON; carga do documento; bip
-6. [Listen da situação](./listen-situacao.md) — inventário de todos os `*.listen`; insert/quantidade `allEvent: false`; faixa `allEvent: true`
-7. [Proteções do servidor](./protecoes-servidor.md) — já no ar; emergência **já neste desktop**; ainda não. Fonte: `docs/socket/protecoes-cliente.md`. Regras 26–27. Falta de estoque (28–39) **não** é proteção de lista: [feature](../feature/falta-estoque/README.md)
-8. [Chave de Item](./item-chave.md) — `itemSequenceKey` / `sameGridItem`; excluir e separar/conferir tudo
-9. [Setor de estoque](./setor-estoque.md) — bind `CodSetorEstoque` usuário × produto; só se os dois forem `> 0`; `null`/`0` libera. Vale no scan, na exclusão, no registro de falta e nos lotes F7/F8 da separação
-10. [Recuperar carrinho e itens](./recuperar-carrinho.md) — F11 da V000032 na tela inicial e em edição, reserva por sessão, contagem física na retomada e autorização de supervisão
-11. [Agrupar carrinho](./agrupar-carrinho.md) — F6 destino / F7 assistente; só conferência; não move item
-12. [Modais](./modais.md) — `Navigator.pop` / `DialogCloseGuard`; `Get.back()` não fecha loading. Bloqueio de falta por ocorrência da linha: fonte `docs/socket/falta-estoque-cliente.md#bloqueio-por-ocorrência-da-linha-contrato-do-coletor` no servidor.
-13. [Erros](./erros.md) — `AppError.fromSocket` / `display`
-14. [Consulta HTTP](./consulta-http.md) — `Page`, `Offset`, `Limit`
-15. [Estudo de novembro de 2026 — Concorrência e idempotência](./concorrencia-idempotencia.md) — dois coletores, autocommit, riscos de duplicação e proposta de contrato
-16. [Estudo de novembro de 2026 — Item e totais sob concorrência](./item-totais-concorrencia.md) — contador monotônico, recomposição transacional, versões e ajustes propostos no desktop
-17. [Separar tudo / conferir tudo](./separar-conferir-tudo.md) — F7 por setor, versão de edição e saldo por produto e unidade
-18. [Reconferir tudo](./reconferir-tudo.md) — F8 transacional por setor na separação, preservação de faltas e releitura
-19. [Excluir/cancelar item](./excluir-cancelar-item.md) — saldo individual, seleção antiga, unidades e erro após commit
-20. [Estudo de novembro de 2026 — Erros após gravação](./erros-pos-gravacao.md) — commit sem resposta de sucesso, lacuna em erro de negócio individual e política proposta
-21. [Estudo de novembro de 2026 — Recuperação de grades e totais](./recuperacao-grades-totais.md) — limites da validação estrutural e liberação com agregado persistido inconsistente
-22. [Cancelamento integral](./cancelamento-carrinho.md) — condições de abertura, diagnóstico após F6 e auditoria
-23. [Salvamento do carrinho](./salvamento-carrinho.md) — F12 transacional, histórico, recibo e recuperação
-24. [F12 do documento de separação](./finalizacao-separacao.md) — comando único, recibo e recuperação com V000026
+- [Consulta Socket.IO](./consulta-socket.md) — envelope, canal `${socket.id} <evento>`, `Data` / `Error`
+- [Paginação](./paginacao.md) — sem `LIMIT` o servidor corta em 1500
+- [Where](./where.md) — `QueryBuilder.buildWhereList()` e operadores
+- [Consultas](./consultas.md) — eventos `*.consulta` / `*.select` / `*.listen` usados aqui
+- [Consulta HTTP](./consulta-http.md) — `Page`, `Offset`, `Limit`
+- [Listen da situação](./listen-situacao.md) — inventário de todos os `*.listen`; insert/quantidade `allEvent: false`; faixa `allEvent: true`
+- [Proteções do servidor](./protecoes-servidor.md) — já no ar; emergência **já neste desktop**; ainda não. Fonte: `docs/socket/protecoes-cliente.md`. Regras 26–27. Falta de estoque (28–39) **não** é proteção de lista: [feature](../feature/falta-estoque/README.md)
+- [Modais](./modais.md) — `Navigator.pop` / `DialogCloseGuard`; `Get.back()` não fecha loading. Bloqueio de falta por ocorrência da linha: fonte `docs/socket/falta-estoque-cliente.md#bloqueio-por-ocorrência-da-linha-contrato-do-coletor` no servidor.
+- [Erros](./erros.md) — `AppError.fromSocket` / `display`
+
+## Separação
+
+- [Iniciar pelo F4](./consultas.md#f4-da-separação) e [reserva de cancelamento do ERP](./listen-situacao.md#cancelamento-da-separação-pelo-erp)
+- [Bipagem e F9](./bipagem-separacao.md) e [registro, correção e cancelamento de falta](../feature/falta-estoque/README.md)
+- [Setor de estoque](./setor-estoque.md) — bind `CodSetorEstoque` usuário × produto; só se os dois forem `> 0`; `null`/`0` libera. Vale no scan, na exclusão, no registro de falta e nos lotes F7/F8 da separação
+- [Separar tudo](./separar-conferir-tudo.md) — F7 por setor, versão de edição e saldo por produto e unidade
+- [Reconferir tudo](./reconferir-tudo.md) — F8 transacional por setor na separação, preservação de faltas e releitura
+- [Excluir/cancelar item](./excluir-cancelar-item.md) — saldo individual, seleção antiga, unidades e erro após commit
+- [Recuperar carrinho e itens](./recuperar-carrinho.md) — F11 da V000032 na tela inicial e em edição, reserva por sessão, contagem física na retomada e autorização de supervisão
+- [Cancelamento integral](./cancelamento-carrinho.md) — condições de abertura, diagnóstico após F6 e auditoria
+- [Salvamento do carrinho](./salvamento-carrinho.md) — F12 transacional, histórico, recibo e recuperação
+- [F12 do documento de separação](./finalizacao-separacao.md) — comando único, recibo e recuperação com V000026
+
+## Conferência
+
+- [Responsabilidade e pausa](../conferencia/README.md) e [abertura pelo F4](./consultas.md#f4-da-conferência)
+- [F5, bipagem, lixeira e lotes F7 e F8 no carrinho](./leituras-conferencia.md)
+- [Agrupar carrinho](./agrupar-carrinho.md) — F6 destino / F7 assistente; só conferência; não move item
+- [Salvar pelo F10](./salvamento-conferencia.md) e [cancelar o carrinho](./cancelamento-conferencia.md)
+- [Finalizar pelo F12](./finalizacao-conferencia.md), [resolver uma tentativa de F4 ou F12](./finalizacao-conferencia.md#recuperação-do-f4-e-do-f12) e [consultar o histórico supervisionado](./finalizacao-conferencia.md#histórico-supervisionado-em-outra-estação)
+
+## Produtos e unidades
+
+- [Conversão de unidade](./conversao-unidade.md) — `Codigo` no banco, `CodigoBarras` no JSON; carga do documento; bip
+- [Chave de Item](./item-chave.md) — `itemSequenceKey` / `sameGridItem`; excluir e separar/conferir tudo
+
+## Estudos históricos
+
+Os estudos de novembro de 2026 descrevem riscos e propostas da época. Para implementar uma operação, use os contratos acima.
+
+- [Concorrência e idempotência](./concorrencia-idempotencia.md) — dois coletores, autocommit, riscos de duplicação e proposta de contrato
+- [Item e totais sob concorrência](./item-totais-concorrencia.md) — contador monotônico, recomposição transacional, versões e ajustes propostos no desktop
+- [Erros após gravação](./erros-pos-gravacao.md) — commit sem resposta de sucesso, lacuna em erro de negócio individual e política proposta
+- [Recuperação de grades e totais](./recuperacao-grades-totais.md) — limites da validação estrutural e liberação com agregado persistido inconsistente
 
 ## Código neste app
 
@@ -74,16 +94,6 @@ O F4 e o F12 da conferência exigem a V000054 para [identificar a pausa e resolv
 `consulta` lê a view (joins, nomes, totais). `select` lê a tabela física. Os dois usam o mesmo envelope.
 
 A conexão **não** exige token (regra 26). HTTP e Socket.IO aceitam qualquer origem. Não preencher `handshakeAuth` até o servidor migrar. Emergência: [proteções](./protecoes-servidor.md).
-
-## Conferência
-
-[Bipagem, lixeira, F7, F8 e F5 da conferência](./leituras-conferencia.md)
-
-[Finalização do documento pelo F12 e consulta do recibo](./finalizacao-conferencia.md)
-
-[Cancelamento transacional do carrinho e recuperação após queda](./cancelamento-conferencia.md)
-
-[Salvamento transacional do carrinho e recuperação do F10](./salvamento-conferencia.md)
 
 ## Falta de estoque e cancelamento
 

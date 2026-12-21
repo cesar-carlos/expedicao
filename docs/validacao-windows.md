@@ -2,7 +2,7 @@
 
 ## Preparar o ambiente
 
-Use um ambiente de homologação com servidor e coletores atualizados, V000046 aplicada e compatibilidade SQL 130 ou superior. Confirme os canais de [edição e processamento dos lotes](./contratos/consultas.md#expedição--separar). Identifique a empresa e a base atendida antes de testar gravações.
+Use um ambiente de homologação isolado. Para o código atual, confirme as [migrações até a V000055](./README.md#antes-de-atualizar-os-coletores), todas as instâncias da API atualizadas e compatibilidade SQL 130 ou superior. Confirme os canais de [edição e processamento dos lotes](./contratos/consultas.md#expedição--separar). Identifique empresa, base e commit antes de testar gravações. O instalador publicado 1.3.0+28 não inclui as mudanças posteriores à publicação.
 
 Para o [F12 do carrinho](./contratos/salvamento-carrinho.md), dispute o salvamento com outra sessão, cancelamento e alteração de quantidade. Simule perda de resposta após a gravação e falha na transação em ambiente isolado. Confira as quantidades físicas e a preservação das faltas nas duas sessões.
 
@@ -187,6 +187,22 @@ Após recuperar, confira a bipagem manual, o salvamento pelo F12 e a reabertura 
 2. Reabra pelo F6 como autor. Releia o estágio e confira as [condições do percurso](./contratos/cancelamento-carrinho.md) antes de cancelar.
 3. Confirme uma vez. Com todos os requisitos atendidos, verifique um estágio cancelado, um registro de auditoria e a liberação do carrinho. Em caso de recusa, registre a mensagem e os estados observados. Confira se a tentativa preservou os itens e as faltas.
 4. Repita em documentos independentes com e sem falta. Compare com um carrinho que permaneceu aberto desde o início.
+
+## Retomada da conferência pelo F4 e F12
+
+Use uma conferência com carrinho disponível para o F4 e outra com o último F10 concluído para o F12 da tela principal. Registre empresa, conferência, operador e UUID em cada tentativa. Simule falhas apenas com dados descartáveis. Consulte o [contrato de recuperação](./contratos/finalizacao-conferencia.md#recuperação-do-f4-e-do-f12).
+
+| Cenário | Resultado esperado |
+| --- | --- |
+| Abra pelo ERP uma conferência em `EM PAUSA` e repita em `PAUSADA`. Desista da confirmação. | A fila ignora ambas. Abrir a tela, reconectar e desistir mantêm a pausa. |
+| Com vínculo, tente retomar com outro operador e depois com o responsável. Sem vínculo, teste com e sem setor. | Só o responsável pode retomar com vínculo. Sem vínculo, apenas conferente sem setor. Cada estágio aberto continua com seu autor. |
+| Troque a pausa por outra entre a consulta e a confirmação. | A versão anterior não autoriza a nova retomada. Releia e confirme de novo. |
+| Confirme o F4 no próprio estágio ou em carrinho separado. Teste também fora de pausa em `EM ANDAMENTO`. | Cabeçalho e percurso ficam em `EM CONFERENCIA`. Não há estágio duplicado. Fora de pausa, o comando inclui UUID e omite os dois campos da pausa. |
+| Depois do último F10, confirme **Retomar e finalizar** pelo F12. | Documento e percurso são encerrados com recibo, sem abertura adicional. |
+| Nos dois comandos, interrompa a conexão antes da gravação e, em outro teste, após o commit e antes da resposta. | Confira o resultado do `.resolver` antes das grades. Uma decisão negativa impede execução tardia do UUID. Uma decisão positiva exige verificar o estágio do F4 ou o recibo do F12. Não há reenvio da mutação. |
+| Simule uma falha na leitura das grades ou reinicie antes de **Li e conferi**. Desconecte de novo com o aviso aberto. | A decisão permanece salva. O aviso antigo não libera gravações. A nova conexão exige resolução e releitura mesmo se o identificador da sessão se repetir. |
+| Em teste isolado, simule perda de uma cópia local e depois decisões conflitantes. | A cópia íntegra restaura a ausente. Divergência mantém o bloqueio. Após ciência válida, a pendência não reaparece. |
+| Abra **Operações F4/F12** em outra estação como supervisor autorizado. | Confira até 50 decisões da conferência. A consulta não resolve tentativas nem confirma a leitura na estação original. |
 
 ## Concorrência e falhas parciais
 
