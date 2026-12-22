@@ -1,6 +1,6 @@
 # Coletor de expedição Data7
 
-**Windows x64 · 1.3.0+30** · [Inno Setup e ZIP](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B30) · [Histórico de versões](./CHANGELOG.md) · [Configurar aviso e versão mínima](./docs/versoes.md)
+**Windows x64 · 1.3.0+31** · [Inno Setup e ZIP](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B31) · [Histórico de versões](./CHANGELOG.md) · [Configurar aviso e versão mínima](./docs/versoes.md)
 
 [Regras de negócio e atalhos por tela](docs/regras-de-negocio.md) · [Como retomar após uma queda](docs/regras-de-negocio.md#se-a-conexão-cair)
 
@@ -12,7 +12,7 @@ O instalador e o ZIP incluem a pasta [`som` usada pelos módulos Data7](./docs/v
 
 Aplicativo Flutter para Windows usado na separação e na conferência de estoque por carrinho. O coletor consulta documentos, registra bipagens e acompanha mudanças de situação via Socket.IO. Usa HTTP para testar a conexão em `GET /health` e verificar a versão ao abrir em `GET /expedicao/versaoapp`.
 
-Para usar todos os recursos da versão 1.3.0+30, confirme as migrações até a V000055 e atualize todas as instâncias da API antes dos coletores. Consulte os [requisitos por operação](./docs/README.md#antes-de-atualizar-os-coletores) e o [roteiro de validação no Windows](./docs/validacao-windows.md).
+Para usar todos os recursos da versão 1.3.0+31, confirme as migrações até a V000055 e atualize todas as instâncias da API antes dos coletores. Consulte os [requisitos por operação](./docs/README.md#antes-de-atualizar-os-coletores) e o [roteiro de validação no Windows](./docs/validacao-windows.md).
 
 Na separação, o F4 exige vínculo prévio do operador com o setor da separação quando o setor é positivo. Para recuperar um carrinho cancelado, use [F11 na tela de separação](./docs/separacao/separacao_estoque_documentation.md#recuperar-carrinho-ou-itens-pelo-f11). A origem pode ser da própria separação ou de outra integralmente cancelada. Confira os itens a recuperar e os excedentes na prévia. Em `AGUARDANDO`, a confirmação inicia a separação e recupera os itens com saldo na mesma operação. Após a confirmação do servidor, confira as sobras e registre a revisão. Para editar um carrinho salvo, use F6.
 

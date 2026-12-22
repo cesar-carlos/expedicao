@@ -2,7 +2,7 @@
 
 ## Preparar o ambiente
 
-Use um ambiente de homologação isolado. Para o código atual, confirme as [migrações até a V000055](./README.md#antes-de-atualizar-os-coletores), todas as instâncias da API atualizadas e compatibilidade SQL 130 ou superior. Confirme os canais de [edição e processamento dos lotes](./contratos/consultas.md#expedição--separar). Identifique empresa, base e commit antes de testar gravações. Confira a versão 1.3.0+30 no instalador e no rodapé do aplicativo.
+Use um ambiente de homologação isolado. Para o código atual, confirme as [migrações até a V000055](./README.md#antes-de-atualizar-os-coletores), todas as instâncias da API atualizadas e compatibilidade SQL 130 ou superior. Confirme os canais de [edição e processamento dos lotes](./contratos/consultas.md#expedição--separar). Identifique empresa, base e commit antes de testar gravações. Confira a versão 1.3.0+31 no instalador e no rodapé do aplicativo.
 
 Para o [F12 do carrinho](./contratos/salvamento-carrinho.md), dispute o salvamento com outra sessão, cancelamento e alteração de quantidade. Simule perda de resposta após a gravação e falha na transação em ambiente isolado. Confira as quantidades físicas e a preservação das faltas nas duas sessões.
 

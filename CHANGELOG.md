@@ -1,5 +1,10 @@
 # Histórico do coletor Windows
 
+## [1.3.0+31](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B31) · 21/12/2026
+
+- A bipagem e o F9 preservam a decisão do servidor mesmo após uma segunda queda de conexão. O coletor confere a cobertura, os saldos e as grades antes de liberar a pendência, sem repetir a gravação.
+- Atualize todas as instâncias da API antes de testar a recuperação de pendências.
+
 ## [1.3.0+30](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B30) · 21/12/2026
 
 - Corrigida a ordenação que causava o erro SQL 207 ao validar o carrinho pelo F4 da conferência. A atualização individual da grade também rejeita carrinhos ambíguos.

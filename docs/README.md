@@ -6,7 +6,7 @@ Para integrar o desktop à API, comece pelos [contratos](./contratos/README.md).
 
 ## Antes de atualizar os coletores
 
-Para instalar a [versão 1.3.0+30](../CHANGELOG.md), pause a operação, confirme a base de destino e a compatibilidade SQL 130 ou superior, aplique as migrações até a **V000055** e atualize todas as instâncias da API antes de substituir os coletores. Evite misturar versões. O retorno de `/health` e a [política de versões](./versoes.md) não comprovam a migração da base.
+Para instalar a [versão 1.3.0+31](../CHANGELOG.md), pause a operação, confirme a base de destino e a compatibilidade SQL 130 ou superior, aplique as migrações até a **V000055** e atualize todas as instâncias da API antes de substituir os coletores. Evite misturar versões. O retorno de `/health` e a [política de versões](./versoes.md) não comprovam a migração da base.
 
 | Recurso | O que conferir no servidor |
 | --- | --- |
