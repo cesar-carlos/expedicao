@@ -1,5 +1,7 @@
 # Documentação do coletor Windows
 
+Consulte as [regras de negócio](regras-de-negocio.md) para identificar [atalhos por tela](regras-de-negocio.md#atalhos-por-tela), [permissões](regras-de-negocio.md#permissões), transições e [testes por regra](regras-de-negocio.md#rastreabilidade).
+
 Para integrar o desktop à API, comece pelos [contratos](./contratos/README.md). Para executar o projeto, consulte o [README da aplicação](../README.md).
 
 ## Antes de atualizar os coletores

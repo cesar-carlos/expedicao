@@ -1,5 +1,7 @@
 # Conferência no desktop
 
+Consulte o [fluxo e as transições da conferência](../regras-de-negocio.md#conferência) e os [atalhos por tela](../regras-de-negocio.md#atalhos-por-tela). F10 na lista e F12 na edição salvam o carrinho. Para encerrar o documento, use F12 na tela principal.
+
 O ERP escolhe a ordem da fila e entrega o processo ao desktop. A responsabilidade permanece até a finalização explícita pelo F12, inclusive quando o operador muda de setor. A transferência supervisionada cabe ao ERP. O servidor valida o vínculo em cada ação. O setor de estoque de um produto não define quem pode conferir o documento.
 
 | Situação | Como trabalhar |

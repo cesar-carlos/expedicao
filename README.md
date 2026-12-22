@@ -2,6 +2,8 @@
 
 **Windows x64 · 1.3.0+30** · [Inno Setup e ZIP](https://github.com/cesar-carlos/expedicao/releases/tag/v1.3.0%2B30) · [Histórico de versões](./CHANGELOG.md) · [Configurar aviso e versão mínima](./docs/versoes.md)
 
+[Regras de negócio e atalhos por tela](docs/regras-de-negocio.md) · [Como retomar após uma queda](docs/regras-de-negocio.md#se-a-conexão-cair)
+
 Para atualizar, feche o coletor, execute o **Setup.exe** e selecione a pasta do aplicativo. O assistente valida o destino e guarda as personalizações em `Backups` antes de substituir os arquivos do pacote. Consulte [como recuperar uma cópia](./docs/versoes.md#backup-e-restauração) e [quais arquivos são removidos](./docs/versoes.md#limpeza-durante-a-atualização).
 
 **Extraia o ZIP em uma pasta nova e vazia.** Siga o [guia de atualização portátil](./tool/LEIA-ME-ANTES-DE-ATUALIZAR.txt) para conservar seus arquivos.

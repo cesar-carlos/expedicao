@@ -1,5 +1,7 @@
 # Contratos do coletor Windows
 
+Para localizar o contrato a partir de uma ação na tela, consulte a [matriz de regras, migrações e testes](../regras-de-negocio.md#rastreabilidade).
+
 O coletor usa Socket.IO para as operações de expedição. Por HTTP, testa `/health` na configuração da API e consulta `/expedicao/versaoapp` ao abrir. Consulte o [contrato HTTP](./consulta-http.md) e a [política de versões](../versoes.md).
 
 Esta pasta descreve o contrato **deste app**: o que montamos em Dart, o canal do pedido, a página que o servidor aplica e como o erro chega na tela.
