@@ -32,10 +32,10 @@ As condições são cumulativas. Ver uma linha na grade não garante autorizaç�
 | S1 · Iniciar separação | Operador identificado pelo ERP. Setor positivo exige vínculo prévio com a separação. | A abertura direta sem setor admite setor nulo ou zero. F4 não cria a atribuição da fila. |
 | S2 · Bipar, excluir, usar F7, F8, F9 ou F11 | Operador autorizado no documento e no carrinho | Se operador e produto têm setores de estoque positivos e diferentes, o item fica fora da ação. Sem setor em qualquer dos dois, passa o filtro de setor. |
 | S3 · Reabrir carrinho SE | Autor ou operador com `EditaCarrinhoOutroUsuario` | Só o estágio salvo elegível. Um cancelado exige F11. |
-| S4 · Revisar recuperação | Autor com reserva válida ou supervisor autorizado no fluxo de supervisão | O supervisor confere o físico quando o histórico mudou. A ciência do aviso não refaz a retirada. |
+| S4 · Revisar recuperação | Autor com reserva válida ou supervisor com `EditaCarrinhoOutroUsuario` e `SalvaCarrinhoOutroUsuario` na empresa | O supervisor confere o físico quando o histórico mudou. A ciência do aviso não refaz a retirada. |
 | C1 · Trabalhar na conferência | Com vínculo, somente o responsável, mesmo após mudar de setor. Sem vínculo, conferentes sem setor de conferência podem operar em carrinhos distintos. | A autoria do estágio governa as leituras. Ter setor de estoque compatível com o produto não concede acesso à conferência. |
-| S5 / C3 · Salvar ou cancelar carrinho de outro operador | Para salvar, `SalvaCarrinhoOutroUsuario`. Para cancelar, `ExcluiCarrinhoOutroUsuario`. Exige a permissão correspondente na empresa. | Continuam valendo as restrições do documento. Nenhuma dessas permissões transfere a responsabilidade ou concede F12 do documento. |
-| C5 · Consultar histórico F4/F12 de outra estação | Supervisor autorizado em **Operações F4/F12** | Consulta decisões. Não assume a conferência nem libera pendências por ausência de registro. |
+| S5 / C3 · Salvar ou cancelar carrinho de outro operador | Para salvar, `SalvaCarrinhoOutroUsuario`. Para cancelar, `ExcluiCarrinhoOutroUsuario`. Exige a permissão correspondente na empresa. | Cancelar uma falta exige a autoria da QE, inclusive no cancelamento integral. Continuam valendo as restrições do documento. Nenhuma dessas permissões transfere a responsabilidade ou concede F12 do documento. |
+| C5 · Consultar histórico F4/F12 de outra estação | Supervisor com `EditaCarrinhoOutroUsuario` e `SalvaCarrinhoOutroUsuario` na empresa, em **Operações F4/F12** | Consulta decisões. Não assume a conferência nem libera pendências por ausência de registro. |
 
 ## Separação
 
@@ -67,7 +67,7 @@ flowchart TD
 
 **S2 · Exemplo de saldo e precisão.** Para demanda de 10 UN, 3,5000 físicas e 2,0000 de falta ativa, restam 4,5000 UN. Uma leitura de 2 embalagens com fator multiplicador 1,2500 gera 2,5000 UN. O comando envia `"Quantidade": "2.5000"`. Sobram 2,0000 UN. Compare na unidade do pedido, com até 14 dígitos inteiros e quatro decimais. Recuse excesso de precisão, como 0,00005 UN. Nunca arredonde para fazer a leitura caber.
 
-**S8 · F9.** Localize a ocorrência por empresa, separação e item do pedido. Sem falta ativa, registre o total. Com falta ativa, corrija o total existente. Passar de 2 para 3 acrescenta apenas 1 ao total de faltas. Para zerar, use a lixeira da QE com a versão original e o carrinho ainda aberto. Releia a grade após a decisão do servidor.
+**S8 · F9.** Localize a ocorrência por empresa, separação e item do pedido. Sem falta ativa, registre o total. Com falta ativa, somente o autor da marca QE pode corrigir o total no destino original ou cancelar a marca. Passar de 2 para 3 acrescenta apenas 1 ao total de faltas. Para zerar, use a lixeira da QE com a versão original e o carrinho ainda aberto. Confira a [cobertura e a grade](contratos/bipagem-separacao.md#cobertura-antes-de-liberar-a-próxima-ação) após a decisão do servidor. No mobile, o F9 depende de debug ou de `FALTA_ESTOQUE_TESTE=true`.
 
 **S4 · F11.** A origem deve pertencer à mesma separação ou a outra integralmente cancelada da mesma empresa. Confira a prévia por produto e unidade. Se o carrinho contém 8 e o saldo elegível é 5, recupere 5 e retire 3 após a confirmação. Produto ausente ou fora do setor fica integralmente em **Retirar**. Sem saldo elegível, não há recuperação. A origem só pode ser usada uma vez. Conclua a [revisão física e a ciência](separacao/separacao_estoque_documentation.md#recuperar-carrinho-ou-itens-pelo-f11).
 
@@ -141,7 +141,8 @@ O fim do prazo apenas dispara a consulta. O coletor também verifica a reserva n
 | Operação | Evidência necessária para continuar |
 | --- | --- |
 | S1 / S3 · F4 ou F6 da separação | Reler o documento, percurso, cadastro e estágio exato. No F6, confirmar a conversão FN para SP e a preservação das QE. |
-| S2 / S5 / S8 · Bipagem, F9 registro ou correção, F7, F8, salvar ou cancelar SE | Resolver a tentativa original pelo UUID. Após a decisão, conferir leituras, saldos e, quando aplicável, auditoria e fechamento. A lixeira individual exige releitura específica. |
+| S2 / S8 · Bipagem, registro ou correção da falta | Resolver pelo UUID somente se faltar a decisão. Após outra queda com decisão salva, repetir somente consultas. Conferir o saldo atual, a cobertura da falta e as grades antes de liberar a pendência. O recibo histórico não garante o total atual. |
+| S2 / S5 · F7, F8, salvar ou cancelar SE | Resolver a tentativa original pelo UUID. Após a decisão, conferir leituras, saldos e, quando aplicável, auditoria e fechamento. A lixeira individual exige releitura específica. |
 | S4 · F11 | Resolver a operação e abrir o plano de revisão. Conferir retiradas já registradas. Se a reserva estiver em outra estação, aguardar ou pedir supervisão. Não repetir retiradas. |
 | S6 · F12 SE ou fechamento automático | Consultar o recibo do documento e o percurso original. O fechamento automático tem UUID próprio. Verificar separadamente a autoria e o efeito no carrinho. |
 | S7 · Reserva ERP | Reconsultar pela faixa. Somente resposta atual com `Bloqueado=false` e situação editável permite voltar às validações da ação. |

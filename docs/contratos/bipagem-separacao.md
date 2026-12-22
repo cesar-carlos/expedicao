@@ -1,6 +1,6 @@
 # Bipagem individual e recuperação do F9
 
-O desktop exige o servidor com **V000051** e os canais abaixo. Atualize todas as instâncias da API antes de distribuir o coletor. O aplicativo não usa a inclusão genérica como alternativa.
+O desktop exige a **V000051** e a API atualizada em todas as instâncias, com cobertura e resolução disponíveis mesmo quando novos lançamentos F9 estão desligados. A versão da base, sozinha, não comprova o suporte a esses canais. Atualize todas as instâncias da API antes de distribuir o coletor. O aplicativo não usa a inclusão genérica como alternativa.
 
 ## Uma confirmação por operação
 
@@ -27,6 +27,18 @@ Antes de encerrar a pendência, o coletor consulta `separar.item.consulta` por e
 
 O aviso remoto `separacao.item.insert.listen` só acrescenta leituras SP da empresa, separação, carrinho, percurso e estágio exibidos. A ausência de estágio impede a inclusão mesmo quando a etiqueta coincide.
 
+## Cobertura antes de liberar a próxima ação
+
+O [validador de cobertura](../../lib/src/service/cobertura_leitura.dart) lê a linha em `separar.item.consulta` por empresa e separação, usando o produto inequívoco na SP ou o item solicitado no F9. Depois consulta `separacao.falta.cobertura` com cinco filtros em `Where` — `CodEmpresa`, `CodSepararEstoque`, `Item`, `CodUsuario` e `CodSetorEstoqueUsuario`. A SP usa o setor do processo atual. O F9 conserva o setor original. Setor nulo é enviado como zero.
+
+O servidor confronta a ocorrência com a marca QE, a autoria, o estágio e o percurso. O coletor exige uma linha em `Data` com a mesma empresa, separação, item, produto, unidade e `Falta` igual a `QuantidadeFaltaEstoque` em texto com quatro casas. Consulta a linha novamente e compara demanda, físico e falta. A soma do físico e da falta não pode ultrapassar a demanda.
+
+- Na SP confirmada, valide também a leitura, atualize as grades do carrinho e do pedido e confira o saldo exibido antes de remover a pendência.
+- No registro e na correção pelo F9, o aplicativo relê as telas abertas durante a confirmação, antes de fechar o diálogo. Se a grade não estiver disponível, a sessão mudar ou os valores divergirem, a decisão fica pendente de revisão.
+- Na recuperação, as telas são relidas e validadas antes da conferência de cobertura. Uma operação posterior legítima pode ter alterado o total. Por exemplo, o UUID confirma o registro de 3 UN, mas a cobertura e a grade já mostram 2 UN após uma correção. Preserve a decisão histórica e use o saldo atual.
+
+A lixeira individual não usa o resolvedor do F9. Verifique a marca e o saldo antes de decidir novamente.
+
 ## Limites da bipagem
 
 Os códigos inteiros devem estar entre 1 e 2147483647. A unidade deve ter de um a seis caracteres, sem espaços nas pontas nem controles U+0000 a U+001F. Um novo comando inválido é recusado antes de salvar ou transmitir.
@@ -39,7 +51,12 @@ O [F9](../feature/falta-estoque/implementacao.md) continua usando o registro e a
 
 Antes de emitir, o coletor salva o comando original e o UUID v4 no diretório de pendências do Windows, em `%LOCALAPPDATA%\Data7\Expedicao\pendencias`. O arquivo `.leitura` pertence ao servidor, empresa, separação e operador. Pode conter a sessão original e o motivo da falta. Preserve o perfil do operador e não copie nem exclua esse arquivo para desbloquear a tela.
 
-Após perda da resposta, volte à mesma separação com o mesmo operador. Na reconexão ou ao reabrir o aplicativo, o coletor consulta o resultado passando o comando original em `Mutation` com a sessão atual no envelope.
+Volte à mesma separação com o mesmo operador na estação original. O [controle de pendência](../../lib/src/service/pendencia_leitura.dart) distingue dois casos.
+
+1. **Sem decisão persistida**, inclusive em arquivos antigos, o coletor envia apenas ao canal `.resolver` o comando original em `Mutation`. Usa a sessão atual no envelope e mantém o `SessionId` original do F9. A resolução pode selar uma tentativa ausente.
+2. **Com decisão persistida**, o coletor valida o resumo SHA-256 do comando e da decisão, confere a identidade e repete apenas as consultas de verificação. Mesmo após nova queda ou reinício, não chama o resolvedor novamente. Se a decisão estiver danificada, preserve o arquivo e solicite revisão.
+
+A gravação local substitui o arquivo sob trava, após escrever e descarregar um temporário. Tanto o recibo validado quanto a decisão do resolvedor são persistidos antes da baixa. Se a estação cair antes da substituição, o comando original ainda permite resolver o UUID. Nenhuma dessas etapas repete a mutação comercial.
 
 | Canal | Resposta única em `Mutation` |
 | --- | --- |

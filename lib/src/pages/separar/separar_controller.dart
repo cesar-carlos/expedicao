@@ -1,3 +1,4 @@
+import '../../model/falta_estoque_quantidade.dart';
 import '../separarado_carrinhos/grid/separarado_carrinho_grid_controller.dart';
 import '../../app/bloqueio_cancelamento_se.dart';
 import 'supervisao_recuperacao_dialog.dart';
@@ -282,7 +283,27 @@ class SepararController extends GetxController {
   @override
   void onReady() async {
     super.onReady();
-    Get.find<AppSocketConfig>().recovery.register(this, _reloadAfterConnection);
+    Get.find<AppSocketConfig>().recovery.register(
+      this,
+      _reloadAfterConnection,
+      confereSaldo: (linha) {
+        if (isClosed) return false;
+        final item = _separarGridController.itens
+            .where((e) => e.item == linha['Item'])
+            .singleOrNull;
+        return item != null &&
+            item.codEmpresa == linha['CodEmpresa'] &&
+            item.codSepararEstoque == linha['CodSepararEstoque'] &&
+            item.codProduto == linha['CodProduto'] &&
+            item.codUnidadeMedida == linha['CodUnidadeMedida'] &&
+            item.demandaEscala4 ==
+                FaltaEstoqueQuantidade.paraEscala4Int(linha['Quantidade']) &&
+            item.fisicoEscala4 ==
+                FaltaEstoqueQuantidade.paraEscala4Int(linha['QuantidadeSeparacao']) &&
+            item.faltaEscala4 ==
+                FaltaEstoqueQuantidade.paraEscala4Int(linha['QuantidadeFaltaEstoque']);
+      },
+    );
     Get.find<AppSocketConfig>().recovery.registerValidator(this, () async {
       if (isClosed || cancelada) return;
       await CarrinhoRecoveryValidation.reloadAndValidate(
@@ -318,6 +339,7 @@ class SepararController extends GetxController {
           _processoExecutavel.codEmpresa,
           _processoExecutavel.codOrigem,
           _processoExecutavel.codUsuario,
+          setor: AppHelper.setorEstoqueUsuario(_processoExecutavel.codSetorEstoque),
           diretorio: diretorioPendencias,
         ).agendar();
         PendenciaLoteSeparacao(

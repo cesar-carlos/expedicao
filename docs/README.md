@@ -13,7 +13,7 @@ Para instalar a [versão 1.3.0+30](../CHANGELOG.md), pause a operação, confirm
 | [F7, F8](./contratos/separar-conferir-tudo.md#resolução-de-uma-tentativa-na-v000029), salvamento e cancelamento na separação | V000029 para resolver tentativas interrompidas. |
 | [F11 da separação](./contratos/recuperar-carrinho.md) | V000030 a V000032 para prévia, resolução, plano, ciência e revisão exclusiva nos dois fluxos. Confira `TeveReserva`, `SegundosReserva` e `PodeRevisar`. |
 | [Cancelamento pelo ERP](./contratos/listen-situacao.md#cancelamento-da-separação-pelo-erp) | V000046 para avisos persistentes. O fim dos dez segundos exige nova consulta antes de liberar a edição. |
-| [Bipagem e F9](./contratos/bipagem-separacao.md) | V000051 para resolver a tentativa original de bipagem, registro ou correção. |
+| [Bipagem e F9](./contratos/bipagem-separacao.md) | V000051 e API com `separacao.falta.cobertura` e resolução do UUID de SP e F9 mesmo com novos lançamentos desligados. |
 | [Leituras da conferência](./contratos/leituras-conferencia.md) | V000053 para registro e resolução das leituras. |
 | [F4 e F12 do documento](./contratos/finalizacao-conferencia.md#recuperação-do-f4-e-do-f12) | V000054 para identificar a pausa e resolver o UUID, exigido também fora da pausa. |
 | [Supervisão da conferência](./conferencia/README.md#consultar-de-outra-estação) | V000055 para consultar o histórico detalhado. |

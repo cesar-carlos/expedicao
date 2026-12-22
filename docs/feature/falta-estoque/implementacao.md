@@ -21,7 +21,7 @@ Antes de distribuir, confira a [compatibilidade da API](./README.md#compatibilid
 | [Resolução da tentativa por UUID](../../contratos/bipagem-separacao.md) após interrupção, inclusive ao reabrir | `PendenciaLeitura` |
 | Teto no modal (`falta ≤ pedida − separado`) | `FaltaEstoqueQuantidade.cabeNaLinha` |
 | Teto no scan e no F12 do carrinho | `SeparacaoController` / `SeparacaoCarrinhoValidacao.inconsistenciaFaltaEstoque` |
-| Relê documento e grade depois do sucesso | `SepararController.recarregarDocumento` + `_fillGridSeparacaoItens` |
+| Confere o saldo antes da baixa | [Cobertura da linha](../../contratos/bipagem-separacao.md#cobertura-antes-de-liberar-a-próxima-ação), `SocketRecovery.relerGrades` e validação da grade do pedido |
 | Foco no leitor ao sair do F9 | `SeparacaoController._retomarLeitor` (cancelar, ESC, F12 e após gravar) |
 | Não criar `Conferir` no Flutter | `addConferir` comentado |
 | Situação `QE` | `ExpedicaoItemSituacaoModel.quebraEstoque` / `isQuebra` |
@@ -66,7 +66,7 @@ Ao sair, o foco retorna ao leitor do carrinho. Se a API recusar a correção por
 - O modal descarta respostas de consultas anteriores após troca de código ou fechamento. Antes de enviar, confere empresa, documento e item contra a linha ativa.
 - Ao corrigir, o F9 sugere o último `Motivo` disponível e mantém o texto já editado durante uma recarga. Trocar de código limpa o motivo.
 - O campo aceita quatro casas decimais. A sugestão mostra a quarta casa quando significativa. Confirmar o total original, inclusive `2,1234`, fecha sem alterar a falta.
-- O coletor exige uma única resposta por operação e verifica empresa, documento, item, UUID da operação, quantidade e ocorrência. Uma resposta divergente deixa o resultado incerto. Consulte o documento antes de repetir a operação.
+- O coletor exige uma única resposta por operação e verifica empresa, documento, item, UUID da operação, quantidade e ocorrência. Uma resposta divergente deixa o resultado incerto. Resolva o UUID e confira as grades antes de decidir se outra operação é necessária.
 
 ## Contrato Socket (o que este app manda)
 
@@ -97,7 +97,7 @@ Registro: `CodEmpresa`, `CodSepararEstoque`, `Item` (5 dígitos, linha pedida), 
 | Outro `[50090]` | Exibir a causa específica. Verificar setor, autor, estágio, conferência, armazenagem, retirada da venda, vínculo comercial ou migração conforme a mensagem. |
 | `[50092]` ao gravar | Recarregar o contexto da operação e aguardar nova confirmação com outro UUID. Não somar os totais. |
 | `[50091]` | Conferir excesso na linha ou reutilização do UUID com conteúdo diferente. |
-| Resposta perdida na gravação do F9 | Conferir o estado persistido. Para repetir a mesma operação em trânsito, o serviço reutiliza UUID e conteúdo. Uma nova alteração exige novo contexto e novo UUID. |
+| Resposta perdida na gravação do F9 | Se ainda faltar a decisão, resolver o UUID original sem reenviar a gravação. Com a decisão salva, reler apenas o estado atual. Uma nova alteração exige novo contexto e novo UUID. |
 
 Essa reutilização se aplica ao registro e à correção do F9. O [salvamento](../../contratos/salvamento-carrinho.md) e o [cancelamento integral](../../contratos/cancelamento-carrinho.md) do carrinho não têm reenvio automático.
 

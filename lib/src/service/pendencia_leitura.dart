@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+
 import '../app/app_error.dart';
 import '../app/app_socket_config.dart';
 import '../model/falta_estoque_quantidade.dart';
+import 'cobertura_leitura.dart';
 import 'pendencia_carrinho.dart';
 
 /// O arquivo contém a confirmação original. Na recuperação só é permitido
@@ -20,7 +23,7 @@ class PendenciaLeitura {
       v is String && RegExp(r'^\d{5}$').hasMatch(v) && v != '00000';
   final AppSocketConfig socket;
   final String servidor;
-  final int empresa, documento, usuario;
+  final int empresa, documento, usuario, setor;
   final ArquivoPendencia arquivo;
   PendenciaLeitura(
     this.socket,
@@ -28,6 +31,7 @@ class PendenciaLeitura {
     this.documento,
     this.usuario, {
     Directory? diretorio,
+    this.setor = 0,
   }) : servidor = socket.servidor,
        arquivo = ArquivoPendencia.base(
          socket.servidor,
@@ -144,6 +148,48 @@ class PendenciaLeitura {
     }
   }
 
+  // Substituição atômica. Se a escrita falhar, o comando original ainda
+  // pode ser resolvido pelo UUID. Nunca persistimos só o booleano isolado.
+  Future<String> _persistir(Map<String, dynamic> registro) async {
+    final file = arquivo.leitura;
+    final tmp = File('${file.path}.tmp');
+    final texto = jsonEncode(registro);
+    await tmp.writeAsString(texto, flush: true);
+    await tmp.rename(file.path);
+    return texto;
+  }
+
+  Map<String, dynamic> _decidido(
+    String canal,
+    Map<String, dynamic> dados,
+    Map<String, dynamic> decisao,
+  ) {
+    _conferir(dados, decisao, resolver: true);
+    final registro = {
+      'Servidor': servidor,
+      'Canal': canal,
+      'Dados': dados,
+      'Decisao': decisao,
+    };
+    return {
+      ...registro,
+      'Resumo': sha256.convert(utf8.encode(jsonEncode(registro))).toString(),
+    };
+  }
+
+  void _baixar(String texto, String? sessao, int revisao) {
+    final file = arquivo.leitura;
+    if (sessao == null ||
+        sessao != socket.sessionId ||
+        servidor != socket.servidor ||
+        revisao != socket.recovery.revision ||
+        !socket.recovery.canRead() ||
+        file.readAsStringSync() != texto) {
+      throw AppError('A separação mudou durante a consulta do saldo.');
+    }
+    file.deleteSync();
+  }
+
   Future<T> executar<T>(
     String canal,
     Map<String, dynamic> dados,
@@ -167,12 +213,7 @@ class PendenciaLeitura {
         throw AppError('Confira a operação pendente antes de continuar.');
       }
       final revisao = socket.recovery.revision;
-      final tmp = File('${file.path}.tmp');
-      await tmp.writeAsString(
-        jsonEncode({'Servidor': servidor, 'Canal': canal, 'Dados': dados}),
-        flush: true,
-      );
-      await tmp.rename(file.path);
+      await _persistir({'Servidor': servidor, 'Canal': canal, 'Dados': dados});
       try {
         await socket.recovery.monitorMutation(
           () async {
@@ -184,17 +225,38 @@ class PendenciaLeitura {
             }
             final resposta = await _pedir(canal, dados);
             try {
-              if (canal == bipar) _conferir(dados, resposta, resolver: false);
-              resultado = await conferir(resposta);
-              if (canal == bipar &&
-                  (sessao != socket.sessionId ||
-                      servidor != socket.servidor ||
-                      revisao != socket.recovery.revision)) {
-                throw AppError(
-                  'A separação mudou durante a consulta do saldo.',
-                );
+              final sp = canal == bipar;
+              if (sp) {
+                _conferir(dados, resposta, resolver: false);
+              } else {
+                // O repositório valida também ocorrência e total do F9.
+                resultado = await conferir(resposta);
               }
-              await file.delete();
+              final texto = await _persistir(
+                _decidido(canal, dados, {
+                  if (sp)
+                    ...resposta
+                  else
+                    for (final k in [
+                      'CodEmpresa',
+                      'CodSepararEstoque',
+                      'Item',
+                      'Operacao',
+                    ])
+                      k: resposta[k],
+                  'Aplicada': true,
+                }),
+              );
+              if (sp) {
+                resultado = await conferir(resposta);
+              } else {
+                final saldo = await CoberturaLeitura(
+                  socket,
+                  setor,
+                ).conferir(dados, atualizar: socket.recovery.relerGrades);
+                socket.recovery.conferirSaldo(saldo);
+              }
+              _baixar(texto, sessao, revisao);
             } catch (_) {
               socket.recovery.mutationUncertain();
               rethrow;
@@ -220,7 +282,7 @@ class PendenciaLeitura {
   }
 
   Future<void> Function() _verificacao(String? operacao) {
-    String? sessao, original, aviso;
+    String? original;
     return () => arquivo.exclusivo(() async {
       final file = arquivo.leitura;
       if (!file.existsSync()) return;
@@ -259,24 +321,36 @@ class PendenciaLeitura {
       }
       original = texto;
       operacao = dados['Operacao'];
-      if (aviso == null || sessao != socket.sessionId) {
-        sessao = socket.sessionId;
+      if (!registro.containsKey('Decisao')) {
+        if (registro.length != 3) {
+          throw AppError('Arquivo de leitura incompleto.');
+        }
         final resposta = await _pedir('$canal.resolver', dados);
-        _conferir(dados, resposta, resolver: true);
-        final acao = canal == bipar
-            ? 'Bipagem do produto ${dados["CodProduto"]}'
-            : 'F9 do item ${dados["Item"]}';
-        final estado = resposta['Aplicada'] == true
-            ? 'confirmado pelo servidor'
-            : 'não aplicado e impedido de gravar mais tarde';
-        aviso =
-            '$acao no carrinho ${dados["CodCarrinho"]}. Resultado $estado. Não houve reenvio.';
-        // Exigir nova rodada dos leitores e validadores após a decisão.
+        original = await _persistir(_decidido(canal, dados, resposta));
+        // As telas desta rodada foram lidas antes da resolução.
         socket.recovery.invalidate();
         return;
       }
-      await file.delete();
-      socket.recovery.registrarResultadoLote(aviso!);
+      final decisao = Map<String, dynamic>.from(registro['Decisao'] as Map);
+      if (texto != jsonEncode(_decidido(canal, dados, decisao))) {
+        throw AppError(
+          'A decisão da leitura está danificada. Solicite revisão.',
+        );
+      }
+      final sessao = socket.sessionId;
+      final revisao = socket.recovery.revision;
+      final saldo = await CoberturaLeitura(socket, setor).conferir(dados);
+      socket.recovery.conferirSaldo(saldo);
+      _baixar(texto, sessao, revisao);
+      final acao = canal == bipar
+          ? 'Bipagem do produto ${dados["CodProduto"]}'
+          : 'F9 do item ${dados["Item"]}';
+      final estado = decisao['Aplicada'] == true
+          ? 'confirmado pelo servidor'
+          : 'não aplicado e impedido de gravar mais tarde';
+      socket.recovery.registrarResultadoLote(
+        '$acao no carrinho ${dados["CodCarrinho"]}. Resultado $estado. Não houve reenvio.',
+      );
     });
   }
 }

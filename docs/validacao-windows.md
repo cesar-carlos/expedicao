@@ -100,6 +100,17 @@ Use documentos de teste independentes para os cenários que fecham carrinhos ou 
 
 Os testes automatizados cobrem partes desses fluxos com dados simulados. Para registrar o resultado manual, anote o commit, a base, o documento, o item, o evento e a mensagem recebida. Em caso de resposta perdida, [reconcilie o estado](./contratos/consulta-socket.md#recuperação-da-conexão-e-gravação-incerta) antes de tentar novamente.
 
+## Quedas consecutivas durante a bipagem e o F9
+
+Em homologação, use uma linha sem ambiguidade e confira os canais e UUIDs sem registrar dados de sessão. Repita o roteiro para bipagem, registro de falta e correção.
+
+1. Interrompa a resposta após a gravação no servidor e reconecte com o mesmo operador e a mesma separação. Confira uma resolução pelo comando original e nenhuma nova mutação comercial.
+2. Depois de persistida a decisão, interrompa a leitura da grade. Feche e abra o coletor. O arquivo `.leitura` precisa continuar presente até a conferência da linha. Na segunda recuperação devem ocorrer somente consultas, sem novo `.resolver`.
+3. Repita com uma falha de grade após recibo normal. Verifique que a cobertura e a grade conferem antes de liberar novas ações. Uma falta corrigida por outra sessão pode ter total diferente do recibo original.
+4. Com novos lançamentos de falta desativados na API de teste, confirme que a resolução e a cobertura continuam disponíveis. Confira também que uma recusa de setor mantém a pendência até revisão, sem repetir a gravação.
+
+Veja o [contrato de cobertura](contratos/bipagem-separacao.md#cobertura-antes-de-liberar-a-próxima-ação) e os [testes de recuperação](../test/src/service/pendencia_leitura_test.dart).
+
 ## F7 e F8 por setor
 
 Abra a mesma separação no Windows e no móvel. Use o [exemplo com dois carrinhos](./separacao/f7-f8-por-setor.md#exemplo-com-dois-carrinhos) como referência para as quantidades. Mantenha saldo pendente para evitar o fechamento automático ao salvar o outro carrinho. Prepare os testes de falha e concorrência em documentos independentes.

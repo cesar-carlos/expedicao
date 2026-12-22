@@ -97,13 +97,27 @@ class SocketRecovery {
       _aviso.value != null ||
       _confirmando;
 
-  void register(Object owner, Future<void> Function() reload) {
+  final _saldos = <Object, bool Function(Map<String, dynamic>)>{};
+
+  void conferirSaldo(Map<String, dynamic> linha) {
+    if (_saldos.isEmpty || _saldos.values.any((confere) => !confere(linha))) {
+      throw AppError('A grade diverge do saldo atual. Atualize a separação.');
+    }
+  }
+
+  void register(
+    Object owner,
+    Future<void> Function() reload, {
+    bool Function(Map<String, dynamic>)? confereSaldo,
+  }) {
+    if (confereSaldo != null) _saldos[owner] = confereSaldo;
     _readers[owner] = reload;
     if (isRefreshing) invalidate();
   }
 
   void unregister(Object owner) {
     _readers.remove(owner);
+    _saldos.remove(owner);
     _validators.remove(owner);
     _reviews.remove(owner);
     if (isRefreshing) invalidate();
@@ -169,6 +183,20 @@ class SocketRecovery {
         .whenComplete(() => _refreshing = null);
   }
 
+  // Na confirmação do F9, atualizar as telas sem executar conciliações
+  // recursivas enquanto o arquivo da própria operação está sob trava.
+  Future<void> relerGrades() async {
+    if (_readers.isEmpty) {
+      throw AppError(
+        'Abra o documento para conferir o estado gravado antes de continuar.',
+      );
+    }
+    for (final entry in Map.of(_readers).entries) {
+      if (_readers[entry.key] != entry.value) continue;
+      await entry.value();
+    }
+  }
+
   Future<void> _reload() async {
     // Uma nova leitura só é tentada se houve mudança durante o snapshot.
     for (var attempt = 0; attempt < 3; attempt++) {
@@ -178,15 +206,7 @@ class SocketRecovery {
       final revision = _revision;
       if (_resolver != null) await _resolver!();
       if (revision != _revision) continue;
-      if (_readers.isEmpty) {
-        throw AppError(
-          'Abra o documento para conferir o estado gravado antes de continuar.',
-        );
-      }
-      for (final entry in Map.of(_readers).entries) {
-        if (_readers[entry.key] != entry.value) continue;
-        await entry.value();
-      }
+      await relerGrades();
       if (revision != _revision) continue;
       // Primeiro atualiza todas as telas, depois decide se pode liberar a ação.
       for (final entry in Map.of(_validators).entries) {

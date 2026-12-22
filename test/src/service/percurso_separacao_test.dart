@@ -816,6 +816,19 @@ void main() {
     'QuantidadeFaltaEstoque': '0.0001',
   };
 
+  const cobertura = {
+    'Data': [
+      {
+        'CodEmpresa': 1,
+        'CodSepararEstoque': 71,
+        'Item': '00020',
+        'CodProduto': 5,
+        'CodUnidadeMedida': 'UN',
+        'Falta': '0.0001',
+      },
+    ],
+  };
+
   test('aviso SP exige a separação, o carrinho e o estágio exatos', () async {
     await reabrir();
     final filtro = SeparacaoAdicionarItemService(
@@ -865,6 +878,10 @@ void main() {
                 {...leitura('00004', 'SP', '1.0000'), 'CodCarrinho': 4},
               ],
             });
+          } else if (socket.sent.last['event'].endsWith(
+            ' separacao.falta.cobertura',
+          )) {
+            socket.reply(body, cobertura);
           } else {
             socket.reply(body, {
               'Data': [
@@ -950,6 +967,9 @@ void main() {
   test('F6 permite nova bipagem SP no estágio reaberto', () async {
     await reabrir();
     prepararDisco();
+    var atualizou = false;
+    config.recovery.register('grade', () async {},
+      confereSaldo: (linha) => atualizou && linha['Item'] == '00020');
     final nova = leitura('00004', 'SP', '99999999999999.0001');
     socket.respond = (body) {
       final evento = socket.sent.last['event'] as String;
@@ -959,6 +979,8 @@ void main() {
         expect(comando['Quantidade'], '99999999999999.0001');
         expect(comando['ItemCarrinhoPercurso'], '00001');
         socket.reply(body, recibo(body));
+      } else if (evento.endsWith(' separacao.falta.cobertura')) {
+        socket.reply(body, cobertura);
       } else if (evento.endsWith(' separar.item.consulta')) {
         expect(body['Where'], [
           {'key': 'CodEmpresa', 'operator': '=', 'value': 1},
@@ -982,6 +1004,11 @@ void main() {
           diretorio: temporario,
           percursoEstagioConsulta: aberta,
         ).add(
+          atualizarGrades: (leitura, saldo) {
+            expect(temporario.listSync(recursive: true)
+                .where((e) => e.path.endsWith('.leitura')), hasLength(1));
+            atualizou = true;
+          },
           itemDemanda: '00020',
           codProduto: 5,
           codUnidadeMedida: 'UN',

@@ -13,7 +13,7 @@ import '../model/falta_estoque_quantidade.dart';
 import '../model/pagination/query_builder.dart';
 import '../model/processo_executavel_model.dart';
 import '../repository/expedicao_separacao_item/separacao_item_consulta_repository.dart';
-import '../repository/expedicao_separar_item/separar_item_consulta_repository.dart';
+import 'cobertura_leitura.dart';
 import 'pendencia_leitura.dart';
 
 class SeparacaoAdicionarItemService {
@@ -46,6 +46,11 @@ class SeparacaoAdicionarItemService {
   add({
     required String itemDemanda,
     bool Function()? linhaAtual,
+    void Function(
+      ExpedicaSeparacaoItemConsultaModel,
+      ExpedicaoSepararItemConsultaModel,
+    )?
+    atualizarGrades,
     required int codProduto,
     required String codUnidadeMedida,
     required String quantidade,
@@ -64,6 +69,7 @@ class SeparacaoAdicionarItemService {
       etapa.codOrigem,
       processo.codUsuario,
       diretorio: diretorio,
+      setor: AppHelper.setorEstoqueUsuario(processo.codSetorEstoque),
     );
     return pendencia.executar(
       PendenciaLeitura.bipar,
@@ -99,20 +105,12 @@ class SeparacaoAdicionarItemService {
           );
         }
         // A quantidade da leitura não representa o saldo das demais estações.
-        final saldos = await SepararItemConsultaRepository().select(
-          QueryBuilder()
-              .equals('CodEmpresa', etapa.codEmpresa)
-              .equals('CodSepararEstoque', etapa.codOrigem)
-              .equals('CodProduto', codProduto),
-        );
-        final saldo = saldos.singleOrNull;
-        if (saldo == null ||
-            saldo.codEmpresa != etapa.codEmpresa ||
-            saldo.codSepararEstoque != etapa.codOrigem ||
-            saldo.item != itemDemanda ||
-            saldo.codProduto != codProduto ||
-            saldo.codUnidadeMedida != codUnidadeMedida ||
-            saldo.fisicoEscala4 < linha.quantidadeEscala4 ||
+        final atual = await CoberturaLeitura(
+          pendencia.socket,
+          pendencia.setor,
+        ).conferir(recibo, itemDemanda: itemDemanda);
+        final saldo = ExpedicaoSepararItemConsultaModel.fromJson(atual);
+        if (saldo.fisicoEscala4 < linha.quantidadeEscala4 ||
             saldo.faltaEscala4 < 0 ||
             saldo.excedido ||
             linhaAtual?.call() == false) {
@@ -120,6 +118,8 @@ class SeparacaoAdicionarItemService {
             'Bipagem registrada. Confira o saldo atualizado antes de continuar.',
           );
         }
+        atualizarGrades?.call(linha, saldo);
+        pendencia.socket.recovery.conferirSaldo(atual);
         return (leitura: linha, saldo: saldo);
       },
     );

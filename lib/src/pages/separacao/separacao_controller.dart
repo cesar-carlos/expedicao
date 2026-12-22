@@ -501,7 +501,7 @@ class SeparacaoController extends GetxController {
       return;
     }
 
-    final gravou = await FaltaEstoqueDialogView.show(
+    await FaltaEstoqueDialogView.show(
       context: Get.context!,
       codUsuario: _processoExecutavel.codUsuario,
       codSetorEstoque: _processoExecutavel.codSetorEstoque,
@@ -515,8 +515,6 @@ class SeparacaoController extends GetxController {
     try {
       if (recovery.needsRefresh) {
         await recovery.refresh();
-      } else if (gravou == true) {
-        await _relerAposAlteracao();
       }
     } catch (erro) {
       recovery.invalidate();
@@ -698,6 +696,13 @@ class SeparacaoController extends GetxController {
       final resultado = await carrinhoPercursoAdicionarItemService.add(
         itemDemanda: itemSepararConsulta.item,
         linhaAtual: linhaAtual,
+        atualizarGrades: (leitura, saldo) {
+          if (viewMode || !linhaAtual()) {
+            throw AppError('O carrinho mudou. Confira as grades antes de continuar.');
+          }
+          _separacaoGridController.addGrid(leitura);
+          _separarGridController.updateGrid(saldo);
+        },
         codProduto: itemSepararConsulta.codProduto,
         codUnidadeMedida: itemSepararConsulta.codUnidadeMedida,
         quantidade: contrato,
@@ -706,17 +711,8 @@ class SeparacaoController extends GetxController {
       if (isClosed || viewMode) return;
       scanController.clear();
       quantidadeController.text = '1,000';
-      // Um aviso pode ter substituído a linha enquanto o arquivo era fechado.
-      if (!linhaAtual()) {
-        final recovery = Get.find<AppSocketConfig>().recovery;
-        recovery.invalidate();
-        await recovery.refresh();
-        return;
-      }
       final separacaoItemConsulta = resultado.leitura;
       displayController.text = resultado.saldo.nomeProduto;
-      _separacaoGridController.addGrid(separacaoItemConsulta);
-      _separarGridController.updateGrid(resultado.saldo);
       _separarGridController.highlightItem(
         itemSepararConsulta.item,
         scrollMain: false,
