@@ -1,5 +1,9 @@
 # Documentação do coletor Windows
 
+**Implementações por tarefa** — [Separação](implementacoes/separacao.md) · [Conferência](implementacoes/conferencia.md) · [Infraestrutura, interface e distribuição](implementacoes/comum.md)
+
+Cada linha reúne o contrato, os arquivos Dart e o teste inicial. Para um ajuste pontual, escolha a tela e a ação. Use os guias abaixo para operação, homologação ou distribuição.
+
 Consulte as [regras de negócio](regras-de-negocio.md) para identificar [atalhos por tela](regras-de-negocio.md#atalhos-por-tela), [permissões](regras-de-negocio.md#permissões), transições e [testes por regra](regras-de-negocio.md#rastreabilidade).
 
 Para integrar o desktop à API, comece pelos [contratos](./contratos/README.md). Para executar o projeto, consulte o [README da aplicação](../README.md).

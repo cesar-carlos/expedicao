@@ -1,5 +1,7 @@
 # Contratos do coletor Windows
 
+Para localizar código e testes por operação, escolha [Separação](../implementacoes/separacao.md) · [Conferência](../implementacoes/conferencia.md) · [Infraestrutura, interface e distribuição](../implementacoes/comum.md).
+
 Para localizar o contrato a partir de uma ação na tela, consulte a [matriz de regras, migrações e testes](../regras-de-negocio.md#rastreabilidade).
 
 O coletor usa Socket.IO para as operações de expedição. Por HTTP, testa `/health` na configuração da API e consulta `/expedicao/versaoapp` ao abrir. Consulte o [contrato HTTP](./consulta-http.md) e a [política de versões](../versoes.md).

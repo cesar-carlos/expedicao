@@ -1,6 +1,7 @@
 ---
 description: Atalhos de teclado padrão das telas e modais
-alwaysApply: true
+globs: "**/{pages/**/*.dart,*dialog*.dart,*shortcut*.dart,*button*.dart}"
+alwaysApply: false
 ---
 
 # Atalhos de teclado

@@ -54,11 +54,14 @@ Quando a mensagem de `[50090]` informa que a correção exige migração, o F9 e
 
 No fluxo legado, Enter, Confirmar ou F12 apenas fecham o aviso. O conflito de revisão `[50092]` durante a gravação exige reler o contexto e confirmar o total novamente. [Contrato e tratamento dos erros](./implementacao.md)
 
-## Leia nesta ordem
+## Consulta por tarefa
+
+Para localizar o código e os testes do F9, filtre por S8 no [índice da separação](../../implementacoes/separacao.md). Para quedas, consulte [a recuperação de SP e F9](../../contratos/bipagem-separacao.md#se-a-conexão-cair).
 
 1. [Regras de negócio](./regras.md) — saldos por linha, setor e fechamento.
 2. [Implementação no coletor](./implementacao.md) — eventos atuais, campos, erros e limites da validação.
-3. [Pedido original à API](./ajustes-servidor-socket.md) — histórico da integração de dezembro de 2026.
+
+Somente para pesquisa histórica — [Pedido original à API](./ajustes-servidor-socket.md) — histórico da integração de dezembro de 2026.
 
 ## Fonte no servidor (oficial)
 

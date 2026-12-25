@@ -33,6 +33,8 @@ Para gerar uma versão de teste, siga o [roteiro de build e validação para Win
 
 ## Documentação
 
+Implementações por tarefa — [Separação](docs/implementacoes/separacao.md) · [Conferência](docs/implementacoes/conferencia.md) · [Infraestrutura, interface e distribuição](docs/implementacoes/comum.md)
+
 - [Contratos do coletor](./docs/contratos/README.md) — eventos, consultas, paginação, erros e recuperação de conexão.
 - [Separação](./docs/separacao/separacao_estoque_documentation.md) e [conferência](./docs/conferencia/README.md) — telas, atalhos e regras por processo.
 - [Falta de estoque](./docs/feature/falta-estoque/README.md) — registro, correção do total e cancelamento da ocorrência.

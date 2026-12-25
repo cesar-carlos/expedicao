@@ -154,6 +154,8 @@ Se o servidor selou a tentativa como não aplicada, confira os dados atuais e s�
 
 ## Rastreabilidade
 
+Os índices de [separação](implementacoes/separacao.md) e [conferência](implementacoes/conferencia.md) usam os mesmos identificadores desta tabela e apontam para o código de cada ação.
+
 Para o conjunto completo do desktop **1.3.0+31**, use todas as instâncias da API atualizadas e a base migrada pelo menos até **V000055**. A [V000056](https://github.com/cesar-carlos/data7-expedicao-node/blob/main/docs/socket/abertura-conferencia.md) otimiza o F4. A correção da ordenação do desktop independe dessa otimização.
 
 Os números remetem às [regras oficiais do servidor na V56](https://github.com/cesar-carlos/data7-expedicao-node/blob/main/docs/expedicao/regras.md). As regras 1–6 tratam das chaves e responsabilidades, 12–18 das consultas e gravações e 23–27 das proteções comuns.

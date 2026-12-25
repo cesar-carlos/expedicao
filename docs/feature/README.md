@@ -6,7 +6,9 @@ Presença de pasta aqui **não** significa tela, botão ou rota no app. Separar:
 
 Fonte no servidor: `D:\Developer\Node\expedicao-server\docs\feature`. Contratos HTTP/Socket dos clientes ficam lá em `docs/http/` e `docs/socket/`.
 
-## Comece aqui
+## Guias especializados
+
+Para localizar todas as ações do desktop, use os índices de [separação](../implementacoes/separacao.md), [conferência](../implementacoes/conferencia.md) ou [infraestrutura](../implementacoes/comum.md).
 
 | Feature | Pasta | Estado neste desktop |
 | --- | --- | --- |
