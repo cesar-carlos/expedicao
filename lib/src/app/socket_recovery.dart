@@ -68,6 +68,7 @@ class SocketRecovery {
     }
   }
 
+  Future<void> Function()? revalidarPerfil;
   final bool Function() canRead;
   final Map<Object, Future<void> Function()> _readers = {};
   final Map<Object, Future<void> Function()> _validators = {};
@@ -217,6 +218,8 @@ class SocketRecovery {
       for (final check in List.of(_pendingChecks)) {
         await check();
       }
+      if (revision != _revision) continue;
+      await revalidarPerfil?.call();
       if (revision != _revision) continue;
       for (final entry in Map.of(_reviews).entries) {
         if (_reviews[entry.key] != entry.value) continue;

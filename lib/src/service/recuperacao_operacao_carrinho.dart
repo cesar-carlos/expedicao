@@ -477,14 +477,38 @@ class RecuperacaoOperacaoCarrinho {
         : instante(original.dataFinalizacao, original.horaFinalizacao);
     if (fim.isBefore(inicio)) _divergencia('Encerramento anterior ao início');
     var anterior = fim;
+    var precedente = original;
     for (final uso in usos) {
       if (identical(uso, original)) continue;
       final data = instante(uso.dataInicio, uso.horaInicio);
       if (data.isBefore(inicio)) continue;
-      if (aberto || !data.isAfter(anterior)) {
+      final mesmoPercurso =
+          uso.codCarrinhoPercurso == original.codCarrinhoPercurso;
+      if (data == inicio &&
+          mesmoPercurso &&
+          int.parse(uso.item) < int.parse(original.item)) {
+        if (instante(uso.dataFinalizacao, uso.horaFinalizacao) != inicio) {
+          _divergencia('Encerramento incompatível com o desempate');
+        }
+        continue;
+      }
+      final desempate =
+          data == anterior &&
+          uso.codCarrinhoPercurso == precedente.codCarrinhoPercurso &&
+          int.parse(uso.item) > int.parse(precedente.item);
+      if (aberto ||
+          data.isBefore(anterior) ||
+          (data == anterior && !desempate)) {
         _divergencia('Uso simultâneo ou sobreposto');
       }
+      precedente = uso;
       anterior = data;
+      if (!identical(uso, usos.last)) {
+        anterior = instante(uso.dataFinalizacao, uso.horaFinalizacao);
+        if (anterior.isBefore(data)) {
+          _divergencia('Uso posterior inválido');
+        }
+      }
     }
   }
 }

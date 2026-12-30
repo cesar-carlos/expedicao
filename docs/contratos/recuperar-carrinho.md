@@ -2,7 +2,7 @@
 
 O [F11 do desktop](../separacao/separacao_estoque_documentation.md#recuperar-carrinho-ou-itens-pelo-f11) recupera os produtos físicos de um uso cancelado do mesmo carrinho na mesma empresa. A origem pode ser a própria separação ou outra integralmente cancelada. O destino aceita OB com `VendaEfetuada` em `S` ou `P` e CP. A conferência não oferece F11.
 
-**Requer o servidor com a V000032 e os canais de prévia, resolução, reserva e revisão**, inclusive para recuperar na mesma separação. A V000020 guarda o recibo e os itens inseridos. A V000030 vincula a decisão, a separação de origem e a versão da prévia à operação. A V000031 persiste o plano completo e a ciência do operador. A V000032 controla a reserva por sessão, a versão, o progresso e os bloqueios enquanto houver sobras pendentes. No servidor, consulte `docs/socket/recuperacao-carrinho.md` e as regras 43 e 44 de `docs/expedicao/regras.md`.
+**Requer o servidor com a V000032 e os canais de prévia, resolução, reserva, revisão e bloqueios (tabelas V000050)**, inclusive para recuperar na mesma separação. A V000020 guarda o recibo e os itens inseridos. A V000030 vincula a decisão, a separação de origem e a versão da prévia à operação. A V000031 persiste o plano completo e a ciência do operador. A V000032 controla a reserva por sessão, a versão, o progresso e os bloqueios enquanto houver sobras pendentes. No servidor, consulte `docs/socket/recuperacao-carrinho.md` e as regras 43 e 44 de `docs/expedicao/regras.md`.
 
 ## Início pelo F11
 
@@ -71,11 +71,17 @@ Na reconexão ou reabertura do documento pelo mesmo operador na mesma estação,
 
 ### Revisão dos produtos
 
-O [repositório de revisão](../../lib/src/repository/expedicao_carrinho_percurso/revisao_recuperacao_repository.dart) consulta `separacao.carrinho.recuperar.revisao` com `Where` em lista de pares `key` e `value`. Usa `CodEmpresa`, `CodSepararEstoque` de destino e `CodUsuario` para listar as pendências do operador. Com `Operacao` adicional, exige o histórico daquele UUID, mesmo após a ciência. A tela consulta as revisões ao abrir o documento e nas releituras após reconexão ou aviso, depois das decisões locais.
+O [repositório de revisão](../../lib/src/repository/expedicao_carrinho_percurso/revisao_recuperacao_repository.dart) consulta `separacao.carrinho.recuperar.revisao` com `Where` em lista de pares `key` e `value`. Usa `CodEmpresa`, `CodSepararEstoque` de destino e `CodUsuario` para listar as pendências do operador. Com `Operacao` adicional, exige o histórico daquele UUID, mesmo após a ciência. A tela consulta as revisões ao abrir o documento e nas releituras após reconexão ou aviso, depois das decisões locais. Se houver um plano já adiado nesta estação, use F11 para retomar essa revisão antes de outra recuperação.
 
 Cada linha de `Data` contém `Recibo`, `Itens`, `Revisada`, `Alterada`, `VersaoRevisao`, `EmUso`, `MinhaSessao`, `TeveReserva`, `SegundosReserva`, `PodeRevisar` e `Retiradas`. O desktop verifica o recibo e compara a prévia salva por produto, unidade e ambas as quantidades textuais com quatro casas, independentemente da ordem. A revisão inclui todos os grupos, inclusive produtos ausentes no destino e linhas zeradas. O servidor comprova cada leitura gerada com o histórico. O campo `Item` deve ser único, positivo e ter cinco dígitos para cada grupo recuperado. Com quantidade recuperada zero, exige-se `Item: null`. Uma divergência mantém o bloqueio, mesmo com a contagem correta.
 
-A [grade de revisão](../../lib/src/pages/separar/revisao_recuperacao_dialog.dart) aparece depois do sucesso ou da resolução positiva. Com `Alterada=true`, apresenta os dados como históricos. Uma edição posterior, por exemplo a exclusão pelo F8, não autoriza repetir a recuperação nem retirar fisicamente as sobras da operação antiga. Adiar mantém a pendência e bloqueia novas gravações. O F11 volta à revisão.
+A [grade de revisão](../../lib/src/pages/separar/revisao_recuperacao_dialog.dart) aparece depois do sucesso ou da resolução positiva. Com `Alterada=true`, apresenta os dados como históricos. Uma edição posterior, por exemplo a exclusão pelo F8, não autoriza repetir a recuperação nem retirar fisicamente as sobras da operação antiga. Depois de validar a decisão e o plano, adiar preserva o arquivo `.f11.adiada`. O F11 volta à revisão. Uma tentativa sem decisão, uma divergência no plano ou uma ciência incerta continuam sob a proteção da recuperação técnica.
+
+## Restrições por carrinho
+
+Consultar `separacao.carrinho.recuperar.bloqueios` por empresa e separação na entrada, na reconexão, após avisos e antes de editar ou enviar comandos. A resposta traz `CarrinhosBloqueados` e `FechamentoBloqueado`. Uma sobra pode acompanhar o carrinho físico de outro documento sem impedir o fechamento do atual. A lixeira identifica o carrinho pelo percurso e estágio da grade. Resposta vazia, fora de ordem ou inválida não autoriza gravação.
+
+Uma revisão adiada com sobras impede editar os carrinhos indicados e concluir o documento sinalizado. F5, consultas e demais carrinhos continuam disponíveis, respeitados os bloqueios do ERP. Sem sobra, ainda é preciso dar ciência. A ciência não emite aviso. Na edição, clique na faixa de situação para reconsultar o bloqueio. O servidor também verifica o fechamento automático na transação de salvar ou cancelar.
 
 ### Reserva e retiradas na V000032
 

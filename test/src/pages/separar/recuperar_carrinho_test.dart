@@ -697,6 +697,14 @@ void main() {
           return;
         }
         final data = switch (event) {
+          'separacao.carrinho.recuperar.bloqueios' => [
+            {
+              'CodEmpresa': doc['CodEmpresa'],
+              'CodSepararEstoque': doc['CodSepararEstoque'],
+              'FechamentoBloqueado': false,
+              'CarrinhosBloqueados': <int>[],
+            },
+          ],
           'separacao.cancelamento.consulta' => [
             {
               'CodEmpresa': doc['CodEmpresa'],

@@ -56,6 +56,11 @@ class OperacaoCarrinhoSE {
     if (sessao == null || sessao.isEmpty) {
       throw AppError('Reconecte para conferir o carrinho.');
     }
+    if (evento == canal) {
+      AppSocketConfig.validarPacoteSocket(evento, sessao, {
+        'Mutation': [dados],
+      });
+    }
     final resposta = await socket.request(
       eventSuffix: evento,
       payload: {

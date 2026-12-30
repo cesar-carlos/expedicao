@@ -37,7 +37,7 @@ O servidor confronta a ocorrência com a marca QE, a autoria, o estágio e o per
 - No registro e na correção pelo F9, o aplicativo relê as telas abertas durante a confirmação, antes de fechar o diálogo. Se a grade não estiver disponível, a sessão mudar ou os valores divergirem, a decisão fica pendente de revisão.
 - Na recuperação, as telas são relidas e validadas antes da conferência de cobertura. Uma operação posterior legítima pode ter alterado o total. Por exemplo, o UUID confirma o registro de 3 UN, mas a cobertura e a grade já mostram 2 UN após uma correção. Preserve a decisão histórica e use o saldo atual.
 
-A lixeira individual não usa o resolvedor do F9. Verifique a marca e o saldo antes de decidir novamente.
+A lixeira individual não usa o resolvedor do F9. Consulte a [prova da exclusão](excluir-cancelar-item.md#comprovação-da-exclusão-de-qe) e confira a grade antes de liberar a próxima ação.
 
 ## Limites da bipagem
 

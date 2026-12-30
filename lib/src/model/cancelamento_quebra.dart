@@ -46,7 +46,8 @@ class CancelamentoQuebra {
         contexto.itemCarrinhoPercurso,
       ) &&
       AppHelper.sameGridItem(m.item, contexto.itemMarca) &&
-      m.quantidade.toStringAsFixed(4) ==
+      m.quantidadeExata.isNotEmpty &&
+      m.quantidadeExata ==
           FaltaEstoqueQuantidade.paraContrato(contexto.falta);
 
   String get resumo =>

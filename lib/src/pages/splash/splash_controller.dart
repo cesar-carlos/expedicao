@@ -118,10 +118,7 @@ class SplashController extends GetxController {
 
     final usuarioFuture = UsuarioService.selectConsulta(
       _processoExecutavel!.codUsuario,
-      codEmpresa:
-          _processoExecutavel!.origem == ExpedicaoOrigemModel.conferencia
-          ? _processoExecutavel!.codEmpresa
-          : null,
+      codEmpresa: _processoExecutavel!.codEmpresa,
     );
     final databaseFuture = _existsfileConfDataBase();
     _usuarioLogado = await usuarioFuture;
@@ -141,7 +138,29 @@ class SplashController extends GetxController {
       return;
     }
 
-    _putPermanent<UsuarioConsultaMoldel>(_usuarioLogado!);
+    final perfil = _usuarioLogado!;
+    final processo = _processoExecutavel!;
+    if (processo.origem == ExpedicaoOrigemModel.separacao &&
+        ((perfil.codSetorEstoque ?? 0) < 0 ||
+            (perfil.codSetorEstoque ?? 0) != (processo.codSetorEstoque ?? 0))) {
+      _leave(
+        AppRouter.splashError,
+        arguments: ErrorMessage(
+          title: 'Setor divergente',
+          message: 'Confira o setor do operador e reabra a separação pelo ERP.',
+        ),
+      );
+      return;
+    }
+    if (Get.isRegistered<UsuarioConsultaMoldel>()) {
+      Get.replace<UsuarioConsultaMoldel>(perfil);
+    } else {
+      _putPermanent<UsuarioConsultaMoldel>(perfil);
+    }
+    _socketClient.recovery.revalidarPerfil = () => UsuarioService.revalidar(
+      perfil,
+      separacao: processo.origem == ExpedicaoOrigemModel.separacao,
+    );
     AppSetorLog.processoEUsuario(
       fonte: fonteProcesso,
       processo: _processoExecutavel!,

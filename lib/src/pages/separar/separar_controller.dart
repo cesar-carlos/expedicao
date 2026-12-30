@@ -1,3 +1,5 @@
+import '../../app/bloqueios_f11.dart';
+import '../../service/pendencia_exclusao_qe.dart';
 import '../../model/falta_estoque_quantidade.dart';
 import '../separarado_carrinhos/grid/separarado_carrinho_grid_controller.dart';
 import '../../app/bloqueio_cancelamento_se.dart';
@@ -94,6 +96,39 @@ class SepararController extends GetxController {
   bool get cancelada => _expedicaoSituacao == ExpedicaoSituacaoModel.cancelada;
 
   BloqueioCancelamentoSE? _monitor;
+  BloqueiosF11? get _restricoes => _protecaoF11.value;
+  PendenciaRecuperacao? _recuperacao;
+  void retomarRevisaoAdiada() {
+    final registro = _recuperacao;
+    if (registro != null && registro.arquivo.revisaoAdiada.existsSync()) {
+      registro.agendar();
+    }
+  }
+  final _protecaoF11 = Rxn<BloqueiosF11>();
+  bool restritoF11(int carrinho) =>
+      _protecaoF11.value?.restrito(carrinho) ?? false;
+
+  void _publicarRestricoes() {
+    if (isClosed) return;
+    _protecaoF11.refresh();
+    update();
+  }
+
+  Future<void> consultarF11({int? carrinho}) async {
+    final regras = _restricoes;
+    if (regras == null || cancelada) return;
+    try {
+      await regras.consultar();
+    } catch (erro) {
+      AppSocketListenLog.error('F11.bloqueios', erro);
+      if (carrinho != null) rethrow;
+    } finally {
+      _publicarRestricoes();
+    }
+    if (carrinho != null && regras.restrito(carrinho)) {
+      throw AppError('Carrinho com sobra pendente. Conclua a revisão física pelo F11.');
+    }
+  }
   int get revisaoERP => _monitor?.revisao ?? 0;
   bool get temporario => !cancelada && _monitor?.temporario == true;
   bool get bloqueada =>
@@ -212,6 +247,22 @@ class SepararController extends GetxController {
         aplicarSituacao: aplicarSituacao,
       );
       _monitor!.restringir(_expedicaoSituacao);
+      final regras = _protecaoF11.value = BloqueiosF11(
+        Get.find<AppSocketConfig>(), _separarConsulta.codEmpresa,
+        _separarConsulta.codSepararEstoque, (percurso, item) =>
+          Get.find<SeparadoCarrinhoGridController>().itens.where((e) =>
+            e.codEmpresa == _separarConsulta.codEmpresa &&
+            e.codOrigem == _separarConsulta.codSepararEstoque &&
+            e.origem == 'SE' && e.codCarrinhoPercurso == percurso &&
+            AppHelper.sameGridItem(e.item, item)).singleOrNull?.codCarrinho,
+      );
+      _monitor!.protegerF11 = (evento, dados) async {
+        try {
+          await regras.autorizar(evento, dados);
+        } finally {
+          _publicarRestricoes();
+        }
+      };
     }
     formFocusNode = FocusNode()..requestFocus();
 
@@ -332,8 +383,14 @@ class SepararController extends GetxController {
           diretorio: diretorioPendencias,
           revisar: RevisaoRecuperacaoDialog.mostrar,
           confirmarLeitura: RevisaoRecuperacaoDialog.confirmarLeitura,
-        )..agendar();
+        );
+        if (recuperacao.arquivo.temRecuperacao) recuperacao.agendar();
+        _recuperacao = recuperacao;
         socket.recovery.registerReview(this, recuperacao.revisarRemotas);
+        PendenciaExclusaoQE(socket, _processoExecutavel.codEmpresa,
+            _processoExecutavel.codOrigem, _processoExecutavel.codUsuario,
+            AppHelper.setorEstoqueUsuario(_processoExecutavel.codSetorEstoque),
+            diretorio: diretorioPendencias).agendar();
         PendenciaLeitura(
           socket,
           _processoExecutavel.codEmpresa,
@@ -361,6 +418,7 @@ class SepararController extends GetxController {
         return;
       }
       await _monitor?.consultar();
+      await consultarF11();
       if (isClosed) return;
       await _fillGridSepararItens();
       if (!isClosed) await _fillCarrinhoPercurso();
@@ -485,6 +543,7 @@ class SepararController extends GetxController {
     await _fillGridSepararItens();
     if (isClosed) return;
     await _separarCarrinhosController.reloadFromServer();
+    await consultarF11();
     if (isClosed) return;
     await _fillCarrinhoPercurso();
   }
@@ -810,6 +869,7 @@ class SepararController extends GetxController {
     }
     _abrindoCarrinho = true;
     try {
+      retomarRevisaoAdiada();
       if (await RevisaoRecuperacaoDialog.tratarPendencia() ||
           bloqueada ||
           isClosed) {

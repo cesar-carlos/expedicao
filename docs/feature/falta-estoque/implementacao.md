@@ -37,7 +37,7 @@ Handshake Socket **sem** token. A falta usa Socket.IO. O HTTP do coletor atende 
 
 A partir da 1.2.11+21, o desktop exige `VersaoQuebra` retornada por `separacao.falta.correcao.contexto`. É uma string hexadecimal de 18 caracteres, distinta de `Revisao` e do UUID. A API aceita clientes legados sem a versão, mas o desktop atualizado bloqueia a exclusão se ela estiver ausente ou inválida.
 
-A consulta usa o item solicitado, o operador atual e o setor. Produto seleciona candidatos. O vínculo é confirmado por `ItemMarca`, empresa, documento, produto, unidade, quantidade, carrinho, percurso e estágio. Somente o autor pode cancelar. A lixeira envia o item da marca e a versão confirmada.
+A consulta usa o item solicitado, o operador atual e o setor. Produto seleciona candidatos. O vínculo é confirmado por `ItemMarca`, empresa, documento, produto, unidade, quantidade, carrinho, percurso e estágio. Somente o autor pode cancelar. A lixeira envia o item da marca e a versão confirmada. Após a exclusão ou perda da resposta, exigir a [comprovação da exclusão de QE](../../contratos/excluir-cancelar-item.md#comprovação-da-exclusão-de-qe).
 
 **Cancelamento integral do carrinho.** A partir da revisão transacional de 1.2.11+21, o desktop envia `separacao.carrinho.cancelar` uma vez. O servidor deve oferecer o evento antes da atualização do desktop. A versão da migração por si só não confirma essa capacidade.
 

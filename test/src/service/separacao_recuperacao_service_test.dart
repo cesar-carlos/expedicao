@@ -410,7 +410,7 @@ void main() {
   }
   for (final interno in [false, true]) {
     test(
-      'revisar depois mantém plano e trava até ciência, interno=$interno',
+      'revisar depois mantém plano sem trava global, interno=$interno',
       () async {
         if (interno) usos.add(destino);
         aceitar = false;
@@ -426,19 +426,17 @@ void main() {
           'Item': null,
         });
         await executar(interno);
-        final pendente = registro().arquivo.recuperacaoConfirmada;
+        final pendente = registro().arquivo.revisaoAdiada;
         final dados = jsonDecode(await pendente.readAsString());
         expect(dados['Itens'], historico);
-        expect(config.recovery.blocksMutation, isTrue);
+        expect(config.recovery.blocksMutation, isFalse);
         config.recovery.register(processo, () async {});
-        await expectLater(
-          config.recovery.beforeMutation(),
-          throwsA(isA<AppError>()),
-        );
+        await config.recovery.beforeMutation();
         expect(ciencias(), isEmpty);
         expect(pendente.existsSync(), isTrue);
         aceitar = true;
         alterada = true;
+        registro().agendar();
         await config.recovery.refresh();
         expect(vistas.last.alterada, isTrue);
         expect(vistas.last.itens.keys.first.retirar, '1.2500');
@@ -549,6 +547,7 @@ void main() {
           await sessao.registrar(sessao.atual.itens.keys.first, '0.2500');
         };
         await executar(interno);
+        registro().agendar();
         config.recovery.register(processo, () async {});
         aceitar = true;
         registrar = (sessao) async {
@@ -637,10 +636,11 @@ void main() {
     expect(reserva.dona, isNull);
     expect(socket.sent.last['event'], endsWith('.liberar'));
     expect(ciencias(), isEmpty);
-    expect(registro().arquivo.temRecuperacao, isTrue);
+    expect(registro().arquivo.revisaoAdiada.existsSync(), isTrue);
     registrar = null;
     aceitar = true;
     config.recovery.register(processo, () async {});
+    registro().agendar();
     await config.recovery.refresh();
     expect(vistas.last.retiradas.values.first, '0.0001');
     expect(ciencias(), hasLength(1));
@@ -654,6 +654,7 @@ void main() {
       final controle = registro();
       config.recovery.register(processo, () async {});
       aceitar = true;
+      registro().agendar();
       await config.recovery.refresh();
       await expectLater(
         config.recovery.beforeMutation(),
@@ -756,7 +757,7 @@ void main() {
     );
     expect(revisada, isTrue);
     expect(ciencias(), hasLength(1));
-    expect(registro().arquivo.recuperacaoConfirmada.existsSync(), isTrue);
+    expect(registro().arquivo.revisaoAdiada.existsSync(), isTrue);
     final arquivo = supervisao().arquivo.supervisao;
     final texto = await arquivo.readAsString();
     expect(texto, isNot(contains('SessionId')));
@@ -774,7 +775,8 @@ void main() {
           aceitar = false;
           await executar(interno);
           final arquivo = registro().arquivo;
-          expect(arquivo.recuperacaoConfirmada.existsSync(), isTrue);
+          expect(arquivo.revisaoAdiada.existsSync(), isTrue);
+          registro().agendar();
           config.recovery.register(processo, () async {});
           aceitar = true;
           alterada = true;
@@ -863,6 +865,8 @@ void main() {
       await executar();
       final arquivo = registro().arquivo;
       final confirmado = arquivo.recuperacaoConfirmada;
+      await arquivo.revisaoAdiada.rename(confirmado.path);
+      registro().agendar();
       final dados = jsonDecode(await confirmado.readAsString()) as Map;
       // Interrupção após gravar o marcador, antes de renomear para .supervisao.
       dados['Supervisao'] = true;
@@ -925,7 +929,7 @@ void main() {
       expect(avisos, [recibo['Operacao']]);
       expect(ciencias(), hasLength(1));
       expect(remota.arquivo.temRecuperacao, isFalse);
-      expect(registro().arquivo.recuperacaoConfirmada.existsSync(), isTrue);
+      expect(registro().arquivo.revisaoAdiada.existsSync(), isTrue);
     },
   );
 
@@ -937,6 +941,7 @@ void main() {
       config.recovery.register(processo, () async {});
       alterada = true;
       revisada = true;
+      registro().agendar();
       await config.recovery.refresh();
       expect(avisos, isEmpty);
       expect(ciencias(), isEmpty);
@@ -994,7 +999,7 @@ void main() {
           );
           expect(vistas, hasLength(telas));
           expect(supervisao().arquivo.temRecuperacao, isFalse);
-          expect(registro().arquivo.temRecuperacao, isTrue);
+          expect(registro().arquivo.revisaoAdiada.existsSync(), isTrue);
           expect(avisos, [recibo['Operacao']]);
         },
       );
@@ -1042,7 +1047,7 @@ void main() {
         await config.recovery.refresh();
         expect(avisos, List.filled(3, recibo['Operacao']));
         expect(arquivo.temRecuperacao, isFalse);
-        expect(registro().arquivo.temRecuperacao, isTrue);
+        expect(registro().arquivo.revisaoAdiada.existsSync(), isTrue);
         expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
         expect(socket.sent.single['Where'], hasLength(3));
         config.recovery.invalidate();
@@ -1057,6 +1062,7 @@ void main() {
     await executar();
     config.recovery.register(processo, () async {});
     aceitar = true;
+    registro().agendar();
     await config.recovery.refresh();
     await expectLater(
       config.recovery.beforeMutation(),
@@ -1237,14 +1243,15 @@ void main() {
       config.recovery.register(processo, () async {});
       config.recovery.registerReview(processo, outra.revisarRemotas);
       expect(config.recovery.blocksMutation, isTrue);
-      await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
-      expect(outra.arquivo.temRecuperacao, isFalse);
-      expect(origem.temRecuperacao, isTrue);
-      expect(config.recovery.blocksMutation, isTrue);
-      aceitar = true;
       await config.recovery.refresh();
-      expect(origem.temRecuperacao, isTrue);
+      expect(outra.arquivo.revisaoAdiada.existsSync(), isTrue);
+      expect(origem.revisaoAdiada.existsSync(), isTrue);
       expect(config.recovery.blocksMutation, isFalse);
+      aceitar = true;
+      outra.agendar();
+      await config.recovery.refresh();
+      expect(origem.revisaoAdiada.existsSync(), isTrue);
+      expect(outra.arquivo.revisaoAdiada.existsSync(), isFalse);
       expect(escritas(), isEmpty);
       expect(ciencias().single['Session'], 'outra-estacao');
       registro().agendar();
@@ -1381,6 +1388,7 @@ void main() {
     historico.first['Item'] = '00005';
     config.recovery.register(processo, () async {});
     aceitar = true;
+    registro().agendar();
     await expectLater(config.recovery.refresh(), throwsA(isA<AppError>()));
     expect(registro().arquivo.temRecuperacao, isTrue);
     expect(ciencias(), isEmpty);

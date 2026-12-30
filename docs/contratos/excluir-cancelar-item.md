@@ -8,6 +8,16 @@ A lixeira de uma SP relê a linha por empresa, documento e item. Exige uma únic
 
 A V28 reserva os números removidos pelo F8 e pela lixeira de SP a partir da migração. Uma nova bipagem, F7, F11 ou registro de falta usa um número acima dos reservados no documento.
 
+## Comprovação da exclusão de QE
+
+Atualize primeiro o servidor com `separacao.falta.exclusao.consulta`. A consulta não exige nova migração. O autor confirma uma marca e a `VersaoQuebra` original. Comparar a quantidade textual exata em escala quatro, inclusive ao preparar o cancelamento integral. Antes da lixeira individual, [persistir a identidade](../../lib/src/service/pendencia_exclusao_qe.dart) em `.exclusao-qe` por servidor, empresa, documento e operador. Enviar uma única `separacao.item.delete`.
+
+Após resposta positiva, queda ou reinício, consultar na sessão atual com `ResponseIn` exclusivo e `Where` em lista de pares `key` e `value`. Enviar somente `CodEmpresa`, `CodSepararEstoque`, `Item` solicitado, `CodUsuario` autor, `CodSetorEstoqueUsuario` original, `Ocorrencia`, `ItemMarca`, `CodCarrinho`, `CodCarrinhoPercurso` e `ItemCarrinhoPercurso`. Os três itens têm cinco dígitos. O setor nulo vale zero. Omitir paginação, ordenação e mutação.
+
+Exigir uma única linha com as dez chaves, UUID equivalente sem distinção de caixa, `Cancelada=true` e `Falta="0.0000"`. O servidor comprova o cancelamento da ocorrência, a remoção da marca e o espelho zerado. Isso não identifica qual sessão realizou a exclusão. Conferir também cobertura, saldo antes e depois da releitura das grades e linha exibida. Só então baixar a pendência.
+
+Resultado vazio, erro, mudança de setor, grade divergente ou nova falta exigem revisão. Manter o arquivo e consultar novamente com o operador original. Se a prova continuar indisponível, encaminhar à supervisão sem apagar o registro. Não reenviar a lixeira nem usar o resolvedor de registro ou correção. Uma recusa definitiva anterior ao commit permite descartar a tentativa recusada.
+
 ## Histórico da revisão anterior
 
 Revisão estática em 2026-11-13. Sem execução de app, API, SQL ou testes reais. Os achados abaixo não foram corrigidos nesta revisão; as propostas exigem implementação e validação próprias.

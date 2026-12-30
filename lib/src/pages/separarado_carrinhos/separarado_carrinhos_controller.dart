@@ -279,7 +279,10 @@ class SeparadoCarrinhosController extends GetxController {
             )) {
               throw AppError('O estágio do carrinho já foi encerrado.');
             }
-            await _validarAberto(item, carrinhoPercursoEstagio);
+            if (Get.isRegistered<SepararController>()) {
+          await Get.find<SepararController>().consultarF11(carrinho:item.codCarrinho);
+        }
+        await _validarAberto(item, carrinhoPercursoEstagio);
             await _finalizacao(preparo.foto).acompanharFoto(
               enviar: () => CancelamentoCarrinhoSeparacaoRepository().cancelar(
                 etapa: item,

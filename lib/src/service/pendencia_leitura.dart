@@ -206,7 +206,7 @@ class PendenciaLeitura {
     await arquivo.exclusivo(() async {
       final file = arquivo.leitura;
       if (file.existsSync() ||
-          arquivo.temLote ||
+          arquivo.exclusaoQE.existsSync() || arquivo.temLote ||
           arquivo.temCarrinho ||
           arquivo.temRecuperacao) {
         agendar();

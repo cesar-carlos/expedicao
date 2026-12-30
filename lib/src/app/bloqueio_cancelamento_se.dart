@@ -17,6 +17,7 @@ class BloqueioCancelamentoSE {
   });
   final void Function(String)? aplicarSituacao;
   final int empresa, documento;
+  Future<void> Function(String, dynamic)? protegerF11;
   final Future<dynamic> Function() ler;
   final void Function() atualizar, cancelar;
   Timer? _prazo;

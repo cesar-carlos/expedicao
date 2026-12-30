@@ -77,6 +77,8 @@ Nos dois fluxos, a coluna **Situação** indica o que fazer com as unidades rest
 
 **Se a conexão cair**, reabra a separação de destino com o mesmo operador. A estação original pode resolver uma tentativa sem resposta. Recuperações já gravadas e ainda sem revisão também aparecem em outra estação do mesmo servidor. Confira a etiqueta, o percurso e o estágio. Se aparecer o tempo da reserva, use **Atualizar** ou F12 para consultar a disponibilidade. A outra estação pode renovar a reserva de até dois minutos. Aguarde a grade antes de movimentar produtos.
 
+**Se adiar a revisão**, use F11 para retomá-la. Com sobras, confira o carrinho antes de editá-lo ou concluir a separação. Você pode usar F5 e trabalhar nos demais carrinhos liberados. Sem sobras, dê ciência mesmo se a edição estiver disponível. Se outra estação já concluiu a revisão, clique na faixa de situação do carrinho para atualizar.
+
 **Ao retomar**, mesmo que outra estação tenha liberado o carrinho sem registrar nenhuma retirada, escolha **Contar** em cada linha com sobra. Informe quanto do excedente ainda está fisicamente no carrinho, inclusive zero. Deixe de fora os produtos que pertencem ao pedido. Confira o valor e use **Confirmar contagem**. Só depois de contar todas as sobras volte a retirar produtos e usar **Registrar**.
 
 Por exemplo, se a sobra era 10 e o sistema já registrou 4 retiradas, aparecem 6 pendentes. Se restam somente 3 de excesso no carrinho, informe **3** na contagem. O sistema registra o acumulado de 7 e ficam 3 para retirar. Se encontrar mais que as 6 pendentes, pare e solicite supervisão.

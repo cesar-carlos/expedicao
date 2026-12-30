@@ -2,6 +2,10 @@
 
 O F12 dentro do carrinho e a ação de salvar na lista usam `separacao.carrinho.salvar`. O F12 da tela principal finaliza o documento separadamente. Esta revisão exige o servidor com o evento e os arquivos `carrinho.salvar.validar.sql` e `carrinho.salvar.concluir.sql`, posteriores à distribuição 1.1.40. Atualize primeiro o servidor com V000029 para distinguir tentativas em sessões do mesmo operador.
 
+Salvar e cancelar, inclusive com QE, validam o limite de 8 MiB antes do envio. Contar os dois bytes de `42` e o JSON UTF-8 do evento com prefixo da sessão e do envelope serializado como string, incluindo escapes. Em excesso, interromper sem dividir o comando. F7 e F8 mantêm a mesma regra.
+
+Na recuperação, uso no mesmo segundo só admite desempate pelo item numérico no mesmo percurso, com encerramento comprovado. Rejeitar sobreposição, empate relevante entre percursos e uso posterior a estágio ainda aberto.
+
 ## Como identificar o último uso
 
 Consulte o histórico completo por empresa e carrinho, incluindo os usos encerrados e os demais documentos. Compare data e hora de início. Um percurso menor pode ter recebido o carrinho mais tarde. Em empate no mesmo percurso, compare o item como número. Se dois percursos empatarem no horário do último uso, ou se houver uso anterior ainda aberto, investigue antes de prosseguir. Verifique a sincronização dos relógios.

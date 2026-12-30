@@ -104,7 +104,7 @@ class SalvamentoConferenciaRepository {
         },
       ],
     };
-    AppSocketConfig.validarPacoteCO(canal, sessao, payload);
+    AppSocketConfig.validarPacoteSocket(canal, sessao, payload);
     final resposta = await socket.request(eventSuffix: canal, payload: payload);
     final contador = cancelar ? 'ItensCancelados' : 'ItensFinalizados';
     final mutation = resposta['Mutation'];

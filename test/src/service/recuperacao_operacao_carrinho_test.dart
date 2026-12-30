@@ -144,6 +144,21 @@ void main() {
     }
   });
 
+  test('mesmo segundo desempata por item só no mesmo percurso', () {
+    final posterior = etapa.copyWith(item: '00002', horaInicio: '10:30:00');
+    expect(foto(false).validar([posterior, salvo], [fn, qe], []), salvo);
+    final anterior = salvo.copyWith(item: '00000', horaFinalizacao: '10:00:00');
+    expect(() => foto(false).validar([anterior, salvo], [fn, qe], []), erro);
+    expect(
+      () => foto(false).validar(
+        [posterior.copyWith(horaInicio: '10:29:59'), salvo],
+        [fn, qe],
+        [],
+      ),
+      erro,
+    );
+  });
+
   test('reuso exige encerramento comprovado, sem empate nem sobreposição', () {
     final outro = etapa.copyWith(
       codCarrinhoPercurso: 2,

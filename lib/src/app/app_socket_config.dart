@@ -221,7 +221,7 @@ class AppSocketConfig extends GetxController {
   };
 
   // O pacote 42 contém o envelope JSON como string. Inclui o escape das aspas.
-  static void validarPacoteCO(
+  static void validarPacoteSocket(
     String canal,
     String sessao,
     Map<String, dynamic> payload,
@@ -424,6 +424,7 @@ class AppSocketConfig extends GetxController {
     // Uma sessão saudável também pode perder um aviso do ERP. Consultar
     // cada documento uma vez, antes de criar a requisição de escrita.
     for (final monitor in revisoes.keys) {
+      await monitor.protegerF11?.call(eventSuffix, requestPayload['Mutation']);
       if (!await monitor.autorizarGravacao(
             eventSuffix,
             revisaoFisica: _escritasRevisaoF11.contains(eventSuffix),

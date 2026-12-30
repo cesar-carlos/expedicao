@@ -114,6 +114,14 @@ void cenario({required bool semAviso, bool cancelamentoERP = false}) {
           return;
         }
         final data = switch (event) {
+          'separacao.carrinho.recuperar.bloqueios' => [
+            {
+              'CodEmpresa': documento['CodEmpresa'],
+              'CodSepararEstoque': documento['CodSepararEstoque'],
+              'FechamentoBloqueado': false,
+              'CarrinhosBloqueados': <int>[],
+            },
+          ],
           'separacao.cancelamento.consulta' => [
             {
               'CodEmpresa': documento['CodEmpresa'],

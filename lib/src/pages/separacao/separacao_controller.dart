@@ -1,3 +1,4 @@
+import '../../service/pendencia_exclusao_qe.dart';
 import '../separar/revisao_recuperacao_dialog.dart';
 import '../separar/previa_recuperacao_dialog.dart';
 import '../../service/lote_separacao.dart';
@@ -112,14 +113,20 @@ class SeparacaoController extends GetxController {
       : null;
   int get _revisaoERP => _tela?.revisaoERP ?? 0;
   bool get temporario => _tela?.temporario == true;
+  bool get _restritoF11 =>
+      _tela?.restritoF11(percursoEstagioConsulta.codCarrinho) == true;
   bool get _edicaoImpedida =>
+      _restritoF11 ||
       documentoCancelado ||
       _tela?.bloqueiaCarrinho == true ||
       (_documento != null && _documento!.situacao != 'SEPARANDO');
-  void Function()? get tentarNovamente => _tela?.tentarNovamente;
+  void Function()? get tentarNovamente =>
+      _tela?.tentarNovamente ?? (_restritoF11 ? () => _tela?.consultarF11() : null);
   String get displaySituacao {
     if (documentoCancelado) return 'Separação cancelada. Apenas consulta.';
-    return _tela?.avisoERP ?? percursoEstagioConsulta.situacao;
+    return _tela?.avisoERP ?? (_restritoF11
+        ? 'Confira a revisão F11. Clique para atualizar.'
+        : percursoEstagioConsulta.situacao);
   }
 
   set setSituacao(String situacao) {
@@ -762,7 +769,12 @@ class SeparacaoController extends GetxController {
       await LoadingProcessDialogGenericWidget.show(
         context: Get.context!,
         process: () =>
-            runSocketMutation(() => remocao.cancelarQuebra(faltas.single)),
+            runSocketMutation(() => PendenciaExclusaoQE(
+              Get.find<AppSocketConfig>(), _processoExecutavel.codEmpresa,
+              _processoExecutavel.codOrigem, _processoExecutavel.codUsuario,
+              AppHelper.setorEstoqueUsuario(_processoExecutavel.codSetorEstoque),
+              diretorio: _tela?.diretorioPendencias,
+            ).executar(faltas.single, () => remocao.cancelarQuebra(faltas.single))),
       );
     } catch (_) {
       // O diálogo informa o erro. Não repetir com uma nova versão.
@@ -937,9 +949,11 @@ class SeparacaoController extends GetxController {
 
   Future<void> onRecuperarItens() async {
     final revisao = _revisaoERP;
-    if (_processando || isClosed) return;
+    if (_processando || isClosed || temporario) return;
     _processando = true;
     try {
+      _tela?.retomarRevisaoAdiada();
+      if (await RevisaoRecuperacaoDialog.tratarPendencia()) return;
       if (viewMode) {
         await MessageDialogView.show(
           context: Get.context!,
@@ -948,7 +962,6 @@ class SeparacaoController extends GetxController {
         );
         return;
       }
-      if (await RevisaoRecuperacaoDialog.tratarPendencia()) return;
       final alvo = percursoEstagioConsulta;
       final usuario = _processoExecutavel.codUsuario;
       final contexto = PercursoSeparacao(

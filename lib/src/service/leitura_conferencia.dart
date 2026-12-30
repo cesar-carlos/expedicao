@@ -263,7 +263,7 @@ class LeituraConferencia {
           throw AppError('Confira a leitura pendente.');
         }
         final texto = jsonEncode({'Servidor': servidor, 'Dados': comando});
-        AppSocketConfig.validarPacoteCO('$canal.resolver', sessao!, {
+        AppSocketConfig.validarPacoteSocket('$canal.resolver', sessao!, {
           'Mutation': [comando],
         });
         final tmp = File('${file.path}.tmp');

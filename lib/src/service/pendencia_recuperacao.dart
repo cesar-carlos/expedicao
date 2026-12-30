@@ -120,6 +120,7 @@ class PendenciaRecuperacao {
 
   // Também contempla o mesmo operador em outra estação, sem arquivo local.
   Future<void> revisarRemotas() async {
+    if (arquivo.revisaoAdiada.existsSync()) return;
     if (arquivo.temRecuperacao) {
       agendar();
       return;
@@ -139,9 +140,21 @@ class PendenciaRecuperacao {
           resumo.destino!,
         );
         atual.conferir(resumo.itens, comIdentidade: true);
-        if (await _revisar(atual) == _ResultadoRevisao.adiada) _adiada();
+        if (await _revisar(atual) == _ResultadoRevisao.adiada) {
+          await _gravar(atual.tentativa, destino: atual.destino,
+              plano: atual.itens, comIdentidade: true);
+          await _adiarPlano();
+          return;
+        }
       }
     });
+  }
+
+  // Só depois da prova do recibo e do plano. O arquivo continua
+  // disponível pelo F11, sem ocupar a trava das demais operações.
+  Future<void> _adiarPlano() async {
+    if (arquivo.revisaoAdiada.existsSync()) _adiada();
+    await arquivo.recuperacaoConfirmada.rename(arquivo.revisaoAdiada.path);
   }
 
   Never _adiada() => throw AppError(
@@ -161,9 +174,9 @@ class PendenciaRecuperacao {
     final escolha = await escolher(lista);
     if (escolha == null) return;
     await arquivo.exclusivo(() async {
-      if (arquivo.temRecuperacao ||
+      if (arquivo.revisaoAdiada.existsSync() || arquivo.temRecuperacao ||
           arquivo.leitura.existsSync() || arquivo.temCarrinho ||
-          arquivo.temLote ||
+          arquivo.exclusaoQE.existsSync() || arquivo.temLote ||
           sessao == null ||
           socket.sessionId != sessao ||
           socket.recovery.revision != revisao ||
@@ -234,7 +247,7 @@ class PendenciaRecuperacao {
   ) async {
     bool editar = false;
     await arquivo.exclusivo(() async {
-      if (arquivo.temRecuperacao || arquivo.leitura.existsSync() || arquivo.temCarrinho || arquivo.temLote) {
+      if (arquivo.revisaoAdiada.existsSync() || arquivo.exclusaoQE.existsSync() || arquivo.temRecuperacao || arquivo.leitura.existsSync() || arquivo.temCarrinho || arquivo.temLote) {
         agendar();
         throw AppError(
           'Confira a operação pendente antes de recuperar o carrinho.',
@@ -267,7 +280,7 @@ class PendenciaRecuperacao {
               final revisao = await _revisar(resultado, retomada: false);
               if (revisao == _ResultadoRevisao.supervisionada) return;
               if (revisao == _ResultadoRevisao.adiada) {
-                agendar();
+                await _adiarPlano();
                 return;
               }
               await arquivo.recuperacaoConfirmada.delete();
@@ -297,7 +310,7 @@ class PendenciaRecuperacao {
   }
 
   void agendar() {
-    if (arquivo.temRecuperacao) {
+    if (arquivo.temRecuperacao || arquivo.revisaoAdiada.existsSync()) {
       socket.recovery.requireCheck(_verificacao(null));
     }
   }
@@ -370,6 +383,10 @@ class PendenciaRecuperacao {
     DestinoRecuperado? resultado;
     bool decidido = false;
     return () => arquivo.exclusivo(() async {
+      if (arquivo.revisaoAdiada.existsSync()) {
+        if (arquivo.temRecuperacao) _adiada();
+        await arquivo.revisaoAdiada.rename(arquivo.recuperacaoConfirmada.path);
+      }
       if (!arquivo.temRecuperacao) return;
       final confirmado = arquivo.recuperacaoConfirmada.existsSync();
       final aviso = arquivo.avisoSupervisao.existsSync();
@@ -499,7 +516,11 @@ class PendenciaRecuperacao {
       }
       if (socket.recovery.revision != revisao) return;
       final desfecho = await _revisar(resultadoRevisao);
-      if (desfecho == _ResultadoRevisao.adiada) _adiada();
+      if (desfecho == _ResultadoRevisao.adiada) {
+        if (destino == null || resultadoRevisao.itens.isEmpty) _adiada();
+        await _adiarPlano();
+        return;
+      }
       if (desfecho == _ResultadoRevisao.supervisionada) return;
       await arquivoAtual.delete();
       socket.recovery.registrarResultadoLote(

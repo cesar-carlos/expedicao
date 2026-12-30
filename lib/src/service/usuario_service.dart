@@ -1,3 +1,5 @@
+import '../app/app_error.dart';
+
 import 'package:app_expedicao/src/model/usuario_consulta.dart';
 import 'package:app_expedicao/src/repository/usuario/usuario_consulta_repository.dart';
 import 'package:app_expedicao/src/repository/usuario/usuario_repository.dart';
@@ -18,20 +20,42 @@ class UsuarioService {
 
   static Future<UsuarioConsultaMoldel?> selectConsulta(
     int codUsuario, {
-    int? codEmpresa,
+    required int codEmpresa,
   }) async {
     final usuarioConsultaRep = UsuarioConsultaRepository();
-    final filtros = QueryBuilder().equals('CodUsuario', codUsuario);
-    if (codEmpresa != null) filtros.equals('CodEmpresa', codEmpresa);
-    final result = await usuarioConsultaRep.select(filtros);
-    if (result.isEmpty ||
-        (codEmpresa != null &&
-            result.any(
-              (u) => u.codEmpresa != codEmpresa || u.codUsuario != codUsuario,
-            ))) {
+    if (codUsuario <= 0 || codEmpresa <= 0) return null;
+    final filtros = QueryBuilder()
+        .equals('CodUsuario', codUsuario)
+        .equals('CodEmpresa', codEmpresa)
+        .allRows(orderField: 'CodUsuario');
+    final perfil = (await usuarioConsultaRep.select(filtros)).singleOrNull;
+    if (perfil == null ||
+        perfil.codEmpresa != codEmpresa ||
+        perfil.codUsuario != codUsuario ||
+        perfil.ativo != 'S') {
       return null;
     }
-    return result.first;
+    return perfil;
+  }
+
+  static Future<void> revalidar(
+    UsuarioConsultaMoldel perfil, {
+    required bool separacao,
+  }) async {
+    final atual = await selectConsulta(
+      perfil.codUsuario,
+      codEmpresa: perfil.codEmpresa,
+    );
+    if (atual == null ||
+        (separacao
+            ? (atual.codSetorEstoque ?? 0) != (perfil.codSetorEstoque ?? 0)
+            : (atual.codSetorConferencia ?? 0) !=
+                  (perfil.codSetorConferencia ?? 0)) ||
+        atual.editaCarrinhoOutroUsuario != perfil.editaCarrinhoOutroUsuario ||
+        atual.salvaCarrinhoOutroUsuario != perfil.salvaCarrinhoOutroUsuario ||
+        atual.excluiCarrinhoOutroUsuario != perfil.excluiCarrinhoOutroUsuario) {
+      throw AppError('Perfil alterado. Reabra o documento pelo ERP.');
+    }
   }
 
   static Future<bool> podeFinalizarConferenciaDeOutro({
@@ -39,25 +63,11 @@ class UsuarioService {
     required int codUsuario,
     required bool cancelar,
   }) async {
-    if (codEmpresa <= 0 || codUsuario <= 0) return false;
-    final operadores = await UsuarioConsultaRepository().select(
-      QueryBuilder()
-          .equals('CodEmpresa', codEmpresa)
-          .equals('CodUsuario', codUsuario)
-          .allRows(orderField: 'CodUsuario'),
-    );
-    // A consulta pode repetir o operador por login. O servidor valida
-    // a unicidade do CaixaOperador e a permissão na mesma transação.
-    return operadores.isNotEmpty &&
-        operadores.every(
-          (o) =>
-              o.codEmpresa == codEmpresa &&
-              o.codUsuario == codUsuario &&
-              o.ativo == 'S' &&
-              (cancelar
-                      ? o.excluiCarrinhoOutroUsuario
-                      : o.salvaCarrinhoOutroUsuario) ==
-                  'S',
-        );
+    final perfil = await selectConsulta(codUsuario, codEmpresa: codEmpresa);
+    return perfil != null &&
+        (cancelar
+                ? perfil.excluiCarrinhoOutroUsuario
+                : perfil.salvaCarrinhoOutroUsuario) ==
+            'S';
   }
 }

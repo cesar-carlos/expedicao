@@ -6,6 +6,12 @@ Pedido: `${socket.id} <evento>`. Envelope: [consulta Socket.IO](./consulta-socke
 
 Repositórios em `lib/src/repository/`. Listen em `*_event_repository.dart` — canal **sem** `socket.id`.
 
+## Perfil do operador
+
+Em SE e CO, consultar `usuario.consulta` por `CodEmpresa` e `CodUsuario` do processo ERP. Ler todas as páginas e exigir exatamente um perfil ativo, sem duplicidade. Em SE, conferir o setor com o processo, tratando nulo como zero e recusando setor negativo. Em CO, mudança de setor não remove a titularidade.
+
+Na recuperação, comparar o setor da etapa com o perfil carregado (nulo equivale a zero) e conferir as permissões de editar, salvar e excluir carrinhos alheios antes de retomar o trabalho. Em divergência, reabrir pelo ERP com o cadastro correto. Preservar as pendências e o setor de cada comando. A sessão Socket.IO identifica a conexão. A autorização transacional cabe ao servidor.
+
 ## Expedição — separar
 
 O [bloqueio temporário pelo ERP](./listen-situacao.md#cancelamento-da-separação-pelo-erp) usa `separacao.cancelamento.consulta` e `separacao.cancelamento.listen` em `AppSocketConfig`. A consulta recebe somente empresa e separação no `Where`.
@@ -22,6 +28,8 @@ O [bloqueio temporário pelo ERP](./listen-situacao.md#cancelamento-da-separaç�
 | `separacao.item.resumo.consulta` | `SeparacaoItemResumoConsultaRepository` | Quantidade agregada por produto. `QuantidadeSeparacao` **não** inclui `QE` |
 | `separacao.item.select` | `SeparacaoItemRepository` | Leituras da tabela `ItemSeparacaoEstoque`. O F7 e o F8 leem todas as páginas e validam os vínculos de estágio. A inclusão usa `separacao.item.bipar`. |
 | `separacao.carrinho.contexto` | `AberturaCarrinhoRepository.consultarVersao` | F4, F6 e F11 consultam por `CodEmpresa` e `CodCarrinho`. A única linha de `Data` devolve as duas chaves e `VersaoCarrinho` com 64 dígitos hexadecimais maiúsculos. |
+| `separacao.carrinho.recuperar.bloqueios` | `BloqueiosF11` | [Restrições por carrinho e documento](recuperar-carrinho.md#restrições-por-carrinho) |
+| `separacao.falta.exclusao.consulta` | `PendenciaExclusaoQE` | [Comprovação da lixeira](excluir-cancelar-item.md#comprovação-da-exclusão-de-qe) |
 | `separacao.carrinho.recuperar.previa` | `PreviaRecuperacao.consultar` | `Where` com a empresa, o operador, ambas as separações, a etiqueta identificada por código, o estágio de origem, o destino conforme a tela e `VersaoCarrinho`. Retorna `VersaoPrevia` e `Itens`. |
 | `separacao.carrinho.recuperar.resolver` | `TentativaRecuperacao.resolver` | [Decisão da V000030](./recuperar-carrinho.md#falha-e-revisão) para ambos os comandos, com `Aplicada` e `Recibo`. |
 | `separacao.carrinho.recuperar.revisao` | `RevisaoRecuperacaoRepository` | [Revisões da V000032](./recuperar-carrinho.md#revisão-dos-produtos) pendentes no documento ou histórico pelo UUID. Cada linha traz `TeveReserva`, `SegundosReserva` e `PodeRevisar`. |

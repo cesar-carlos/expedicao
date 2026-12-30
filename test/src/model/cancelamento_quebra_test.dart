@@ -15,6 +15,7 @@ CancelamentoQuebra criar(
   int id, {
   Map<String, dynamic> campos = const {},
   int usuario = 8,
+  String? original,
 }) {
   final marca = ExpedicaoSeparacaoItemModel(
     codEmpresa: 1,
@@ -30,7 +31,8 @@ CancelamentoQuebra criar(
     horaSeparacao: '09:00:00',
     codProduto: 123,
     codUnidadeMedida: 'UN',
-    quantidade: 2.1234,
+    quantidade: double.parse(original ?? "2.1234"),
+    quantidadeOriginal: original,
   );
   final contexto = ExpedicaoSeparacaoFaltaCorrecaoContextoModel.fromJson({
     'CodEmpresa': 1,
@@ -133,6 +135,15 @@ class _SocketCarrinho extends AppSocketConfig {
 }
 
 void main() {
+  test('QE preserva as quatro casas no limite do decimal', () {
+    const max = '99999999999999.9999';
+    final falta = criar(1, original: max, campos: {'Falta': max});
+    expect(falta.toJson()['Quantidade'], max);
+    expect(
+      () => criar(1, original: max, campos: {'Falta': '99999999999999.9998'}),
+      throwsA(isA<AppError>()),
+    );
+  });
   test('aviso de cancelamento ou salvamento só chega à outra sessão enquanto a tela está aberta', () {
     final socket = _Socket();
     Get.put<AppSocketConfig>(socket);
