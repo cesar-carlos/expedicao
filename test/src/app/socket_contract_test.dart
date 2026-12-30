@@ -97,6 +97,36 @@ void main() {
   );
 
   for (final key in ['Session', 'ResponseIn']) {
+    for (final falha in [false, true]) {
+      test(
+        'sem $key não confirma nem descarta a escrita, erro=$falha',
+        () async {
+          socket.respond = (body) => socket.replyRaw(body, {
+            for (final field in ['Session', 'ResponseIn'])
+              if (field != key) field: body[field],
+            if (falha)
+              'Error': ['[50092] Situação divergente.']
+            else
+              'Mutation': [
+                <String, Object>{'Item': '00001'},
+              ],
+          });
+          await expectLater(
+            config.request(
+              eventSuffix: 'separacao.carrinho.cancelar',
+              payload: {
+                'Mutation': [
+                  {'CodEmpresa': 1},
+                ],
+              },
+            ),
+            throwsA(isA<AppError>()),
+          );
+          expect(config.recovery.blocksMutation, isTrue);
+          expect(socket.sent, hasLength(1));
+        },
+      );
+    }
     test('rejeita resposta com $key de outro pedido', () async {
       socket.respond = (body) =>
           socket.reply(body, {key: 'different', 'Data': []});

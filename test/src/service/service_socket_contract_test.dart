@@ -316,10 +316,14 @@ void main() {
             conferirCarrinho:
                 ({
                   required bool exigirConfirmacao,
-                  required bool armazenagem,
+                  required relerDocumento,
                 }) async {
-                  expect(exigirConfirmacao, caso != 'antes do commit');
-                  expect(armazenagem, caso.endsWith('CP'));
+                  final estado = await relerDocumento();
+                  expect(
+                    exigirConfirmacao || estado.fechado,
+                    caso != 'antes do commit',
+                  );
+                  expect(estado.armazenagem, caso.endsWith('CP'));
                   fotos++;
                 },
           );

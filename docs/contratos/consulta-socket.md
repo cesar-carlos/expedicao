@@ -54,7 +54,9 @@ O servidor emite no canal `ResponseIn` (o UUID do pedido):
 
 O conteúdo deve ser um objeto ou uma lista composta somente por objetos. Conteúdo ausente, escalar ou lista com entradas inválidas causa erro, em vez de virar uma grade vazia ou uma lista parcial. Em resposta de mutação, falha nesse mapeamento também exige conferir o estado gravado antes de nova ação.
 
-Quando a resposta inclui `Session` ou `ResponseIn`, o valor precisa corresponder ao pedido. Divergências são recusadas; campos ausentes continuam aceitos por compatibilidade com envelopes legados. A correlação principal continua sendo o listener do UUID.
+O [transporte](../../lib/src/app/app_socket_config.dart) exige o mesmo socket conectado, servidor, `Session` e `ResponseIn` do pedido em toda resposta direta, inclusive de erro e de `.resolver`. Receber no canal correto não basta. A validação ocorre antes de interpretar `Data`, `Mutation` ou `Error`. Campo ausente, nulo ou divergente invalida a resposta, inclusive uma recusa `[50092]`.
+
+Se a gravação já foi emitida, preserve a pendência e confirme o resultado pelo procedimento da operação antes de liberar a edição. Uma resolução inválida permite consultar novamente o mesmo UUID, sem reenviar a gravação. Os [avisos `.listen`](./listen-situacao.md) mantêm o formato próprio de cada evento, inclusive os avisos do ERP e de emergência sem sessão.
 
 Erro: campo `Error` como `string[]` no formato `[identificador] mensagem`. Vira `AppError` via `fromResponse`. [Erros](./erros.md).
 

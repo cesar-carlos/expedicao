@@ -30,7 +30,21 @@ class MemorySocket extends io.Socket {
   @override
   void packet(Map packet) {} // Sem rede ou servidor real.
 
+  // Eco normal do servidor. Campos fornecidos pelo teste prevalecem.
   void reply(Map<String, dynamic> body, Object response) {
+    replyRaw(
+      body,
+      response is Map
+          ? {
+              'Session': body['Session'],
+              'ResponseIn': body['ResponseIn'],
+              ...response,
+            }
+          : response,
+    );
+  }
+
+  void replyRaw(Map<String, dynamic> body, Object response) {
     emitEvent([body['ResponseIn'], response]);
   }
 }

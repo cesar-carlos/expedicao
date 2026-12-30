@@ -133,6 +133,62 @@ void main() {
     },
   );
 
+  test('F11 só libera com envelope e lista de bloqueios coerentes', () async {
+    final regras = BloqueiosF11(api, 1, 55, (_, _) => null);
+    final livre = {
+      ...doc,
+      'FechamentoBloqueado': false,
+      'CarrinhosBloqueados': <int>[],
+    };
+    void responder(Map linha) {
+      io.respond = (b) => io.reply(b, {
+        'Data': [linha],
+      });
+    }
+
+    for (final chave in ['Session', 'ResponseIn']) {
+      for (final valor in [null, 'divergente']) {
+        responder(livre);
+        await regras.consultar();
+        expect(regras.restrito(9), isFalse);
+        io.respond = (b) => io.replyRaw(
+          b,
+          jsonEncode({
+            for (final k in ['Session', 'ResponseIn'])
+              if (k != chave) k: b[k],
+            chave: ?valor,
+            'Data': [livre],
+          }),
+        );
+        await expectLater(regras.consultar(), erro);
+        expect(regras.restrito(9), isTrue);
+      }
+    }
+    for (final lista in [
+      <int>[],
+      [7, 7],
+      [9, 7],
+      [0],
+      [2147483648],
+    ]) {
+      responder({
+        ...livre,
+        'FechamentoBloqueado': true,
+        'CarrinhosBloqueados': lista,
+      });
+      await expectLater(regras.consultar(), erro);
+      expect(regras.restrito(9), isTrue);
+    }
+    responder({
+      ...livre,
+      'CarrinhosBloqueados': [9, 2147483647],
+    });
+    await regras.autorizar('separacao.finalizar', [doc]);
+    expect(regras.restrito(9), isTrue);
+    expect(regras.restrito(8), isFalse);
+    expect(io.sent.every((e) => !e.containsKey('Mutation')), isTrue);
+  });
+
   for (final queda in [false, true]) {
     test(
       'exclusão QE só baixa com ocorrência, cobertura e grade, queda=$queda',

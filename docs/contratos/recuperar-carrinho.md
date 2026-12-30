@@ -79,7 +79,11 @@ A [grade de revisão](../../lib/src/pages/separar/revisao_recuperacao_dialog.dar
 
 ## Restrições por carrinho
 
-Consultar `separacao.carrinho.recuperar.bloqueios` por empresa e separação na entrada, na reconexão, após avisos e antes de editar ou enviar comandos. A resposta traz `CarrinhosBloqueados` e `FechamentoBloqueado`. Uma sobra pode acompanhar o carrinho físico de outro documento sem impedir o fechamento do atual. A lixeira identifica o carrinho pelo percurso e estágio da grade. Resposta vazia, fora de ordem ou inválida não autoriza gravação.
+Consultar `separacao.carrinho.recuperar.bloqueios` por empresa e separação na entrada, na reconexão, após avisos e antes de editar ou enviar comandos. A [resposta direta](./consulta-socket.md#resposta-de-consulta) precisa identificar a sessão e o pedido. Exija uma única linha em `Data` com as duas chaves exatas, `CarrinhosBloqueados` e `FechamentoBloqueado`. A lixeira identifica o carrinho pelo percurso e estágio da grade.
+
+- A lista contém códigos inteiros entre 1 e 2147483647, em ordem crescente e sem repetição.
+- `FechamentoBloqueado=true` exige lista não vazia. Com `false`, ainda pode haver carrinhos bloqueados por sobras de outra separação.
+- Uma resposta ausente ou inválida suspende a edição de carrinhos e o fechamento até nova consulta válida. O F5 continua disponível conforme as regras do ERP.
 
 Uma revisão adiada com sobras impede editar os carrinhos indicados e concluir o documento sinalizado. F5, consultas e demais carrinhos continuam disponíveis, respeitados os bloqueios do ERP. Sem sobra, ainda é preciso dar ciência. A ciência não emite aviso. Na edição, clique na faixa de situação para reconsultar o bloqueio. O servidor também verifica o fechamento automático na transação de salvar ou cancelar.
 

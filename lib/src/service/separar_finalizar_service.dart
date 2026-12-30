@@ -17,7 +17,7 @@ import 'recuperacao_operacao_carrinho.dart';
 
 typedef ConferirCarrinhoSeparacao = Future<void> Function({
   required bool exigirConfirmacao,
-  required bool armazenagem,
+  required Future<({bool fechado, bool armazenagem})> Function() relerDocumento,
 });
 
 class SepararFinalizarService {
@@ -294,10 +294,11 @@ class SepararFinalizarService {
   }) async {
     final socket = Get.find<AppSocketConfig>();
     final inicio = socket.sessionId;
-    final estado = await _relerDocumento();
+    // A resposta imediata exige a mesma prova que a retomada por UUID.
+    // A leitura do documento e do recibo V26 fica entre as duas versões.
     await conferir(
-      exigirConfirmacao: confirmado || estado.fechado,
-      armazenagem: estado.armazenagem,
+      exigirConfirmacao: confirmado,
+      relerDocumento: _relerDocumento,
     );
     if (inicio == null || inicio != socket.sessionId) {
       throw AppError('A conexão mudou durante a confirmação do carrinho.');

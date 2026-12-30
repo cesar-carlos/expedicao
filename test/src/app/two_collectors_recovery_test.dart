@@ -38,6 +38,8 @@ class ServerFixture {
         source.socket.reply(
           body,
           jsonEncode({
+            'Session': body['Session'],
+            'ResponseIn': body['ResponseIn'],
             'Error': ['[SQL-CONN] Consulta indisponível.'],
           }),
         );
@@ -47,7 +49,14 @@ class ServerFixture {
       final change = duringNextRead;
       duringNextRead = null;
       change?.call();
-      source.socket.reply(body, jsonEncode({'Data': snapshot}));
+      source.socket.reply(
+        body,
+        jsonEncode({
+          'Session': body['Session'],
+          'ResponseIn': body['ResponseIn'],
+          'Data': snapshot,
+        }),
+      );
       return;
     }
     expect(event, endsWith('$resource.insert'));
@@ -80,7 +89,14 @@ class ServerFixture {
         fault == Fault.lostReply) {
       return;
     }
-    source.socket.reply(body, jsonEncode({'Mutation': committed}));
+    source.socket.reply(
+      body,
+      jsonEncode({
+        'Session': body['Session'],
+        'ResponseIn': body['ResponseIn'],
+        'Mutation': committed,
+      }),
+    );
   }
 
   void broadcast(List<Map<String, dynamic>> changed, String session) {

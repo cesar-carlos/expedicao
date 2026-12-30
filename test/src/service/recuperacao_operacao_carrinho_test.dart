@@ -429,6 +429,200 @@ void main() {
 
     for (final cancelar in [false, true]) {
       test(
+        'recibo imediato exige duas provas envolvendo o documento, cancelar=$cancelar',
+        () async {
+          final socket = MemorySocket();
+          final config = Get.put<AppSocketConfig>(
+            _SocketLocal(socket)..initSocket(),
+          );
+          socket.onconnect('primeira', null);
+          config.recovery.register('documento', () async {});
+          final servico = SepararFinalizarService(
+            documento: doc,
+            percurso: 31,
+            usuario: 9,
+            sessao: 'primeira',
+          );
+          final registro = abrir();
+          final foto = tentativa(cancelar);
+          var envios = 0;
+          var provas = 0;
+          var erp = false;
+          var auditado = false;
+          final eventos = <String>[];
+          socket.respond = (body) {
+            final evento = (socket.sent.last['event'] as String)
+                .split(' ')
+                .last;
+            final where = {
+              for (final f in body['Where'] ?? []) f['key']: f['value'],
+            };
+            if (where['Recuperacao'] == 'S') {
+              eventos.add('prova');
+              provas++;
+            } else {
+              eventos.add(evento);
+            }
+            final dados = switch (evento) {
+              'separacao.carrinho.edicao' => [
+                {
+                  ...where,
+                  if (where.containsKey('VersaoAnterior'))
+                    'Reaberto': erp
+                  else
+                    'VersaoEdicao': (erp ? 'C' : 'B') * 64,
+                },
+              ],
+              'separar.select' => [
+                {
+                  ...doc.toJson(),
+                  if (erp) ...{
+                    'Situacao': 'CANCELADA',
+                    'CodUsuarioCancelamento': 9,
+                    'CodMotivoCancelamento': 1,
+                    'DataCancelamento': inicio.toIso8601String(),
+                    'HoraCancelamento': '10:30:00',
+                  },
+                },
+              ],
+              'carrinho.percurso.select' => [
+                {...rota, if (erp) 'Situacao': 'CANCELADA'},
+              ],
+              'carrinho.percurso.estagio.select' => [
+                (cancelar || erp ? cancelado : salvo).toJson(),
+              ],
+              'separacao.item.select' => [
+                if (cancelar) ca.toJson() else ...[fn.toJson(), qe.toJson()],
+              ],
+              'carrinho.select' => [
+                {...cadastro, 'Situacao': cancelar ? 'LIBERADO' : 'SEPARADO'},
+              ],
+              'separacao.finalizar.recibo' => [],
+              'expedicao.cancelamento.select' => [
+                if (where['Origem'] == 'SE' && auditado)
+                  {
+                    ...cp.toJson(),
+                    'Origem': 'SE',
+                    'CodOrigem': 71,
+                    'ItemOrigem': null,
+                  },
+                if (where['Origem'] == 'CP' && cancelar) cp.toJson(),
+              ],
+              _ => throw StateError(evento),
+            };
+            // Cancelamento sem aviso logo após o recibo do documento.
+            // Ao salvar, simular F6 e ERP após a última leitura do cadastro.
+            if (cancelar
+                ? evento == 'separacao.finalizar.recibo'
+                : eventos.where((e) => e == 'carrinho.select').length == 3) {
+              erp = true;
+            }
+            socket.reply(body, {'Data': dados});
+          };
+          await expectLater(
+            servico.acompanharFoto(
+              foto: foto,
+              pendencia: registro,
+              enviar: () async {
+                envios++;
+              },
+            ),
+            erro,
+          );
+          expect(eventos.first, 'prova');
+          expect(
+            eventos,
+            containsAllInOrder([
+              'prova',
+              'separar.select',
+              'carrinho.percurso.select',
+              'separacao.finalizar.recibo',
+              'prova',
+            ]),
+          );
+          expect(provas, 2);
+          expect(registro.confirmado, isTrue);
+          expect(config.recovery.blocksMutation, isTrue);
+          await expectLater(config.recovery.refresh(), erro);
+          expect(registro.existe, isTrue);
+          expect(config.documentoCanceladoSE(1, 71), isTrue);
+          auditado = true;
+          await config.recovery.refresh();
+          expect(registro.existe, isFalse);
+          expect(
+            pasta
+                .listSync(recursive: true)
+                .where((f) => f.path.endsWith('.erp-$uuid')),
+            hasLength(1),
+          );
+          expect(envios, 1);
+          expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+        },
+      );
+
+      test(
+        '50092 de outro pedido e resolução sem identificação preservam o UUID, cancelar=$cancelar',
+        () async {
+          final socket = MemorySocket();
+          final config = Get.put<AppSocketConfig>(
+            _SocketLocal(socket)..initSocket(),
+          );
+          socket.onconnect('atual', null);
+          final registro = abrir();
+          final foto = tentativa(cancelar);
+          config.recovery.register('documento', () async {});
+          final servico = SepararFinalizarService(
+            documento: doc,
+            percurso: 31,
+            usuario: 9,
+            sessao: 'atual',
+          );
+          Future<void> executar() => servico.acompanharFoto(
+            foto: foto,
+            pendencia: registro,
+            enviar: () =>
+                foto.tentativa!.encerrar(config, foto.versaoEdicao!, []),
+          );
+          const recusa = {
+            'Error': ['[50092] Histórico divergente.'],
+          };
+          socket.respond = (body) => socket.reply(body, recusa);
+          await expectLater(executar(), erro);
+          expect(registro.existe, isFalse);
+          expect(config.recovery.blocksMutation, isFalse);
+
+          socket.respond = (body) => socket.reply(body, {
+            ...recusa,
+            (cancelar ? 'Session' : 'ResponseIn'): 'outro',
+          });
+          await expectLater(executar(), erro);
+          expect(abrir().existe, isTrue);
+          expect(config.recovery.blocksMutation, isTrue);
+          for (final ausente in ['Session', 'ResponseIn']) {
+            socket.respond = (body) {
+              expect(socket.sent.last['event'], endsWith('.resolver'));
+              socket.replyRaw(body, {
+                for (final k in ['Session', 'ResponseIn'])
+                  if (k != ausente) k: body[k],
+                'Mutation': [
+                  {...foto.tentativa!.chave, 'Aplicada': cancelar},
+                ],
+              });
+            };
+            await expectLater(config.recovery.refresh(), erro);
+            expect(config.recovery.blocksMutation, isTrue);
+            expect(registro.existe, isTrue);
+            expect(registro.confirmado, isFalse);
+          }
+          expect(socket.sent, hasLength(4));
+          for (final pedido in socket.sent.skip(2)) {
+            expect(pedido['event'], endsWith('.resolver'));
+            expect(pedido['Mutation'].single['Operacao'], uuid);
+          }
+        },
+      );
+
+      test(
         'UUID impedido exige prova estável e aceita somente QE coerente, cancelar=$cancelar',
         () async {
           final socket = MemorySocket();

@@ -446,6 +446,7 @@ class AppSocketConfig extends GetxController {
         );
       }
     }
+    final servidorDoPedido = servidor.toLowerCase();
     final responseIn = _uuid.v4();
     final completer = Completer<Map<String, dynamic>>();
     final event = '$session $eventSuffix';
@@ -503,8 +504,14 @@ class AppSocketConfig extends GetxController {
           throw AppError('Resposta inválida do servidor.');
         }
         final map = Map<String, dynamic>.from(decoded);
-        if ((map['Session'] != null && map['Session'] != session) ||
-            (map['ResponseIn'] != null && map['ResponseIn'] != responseIn)) {
+        // Só uma resposta do pedido atual pode confirmar ou recusar a escrita.
+        // Os avisos .listen seguem um caminho independente.
+        if (!identical(_socket, socket) ||
+            socket.disconnected ||
+            sessionId != session ||
+            servidor.toLowerCase() != servidorDoPedido ||
+            map['Session'] != session ||
+            map['ResponseIn'] != responseIn) {
           throw AppError('Resposta não corresponde à solicitação enviada.');
         }
         if (map['Error'] != null) {

@@ -60,6 +60,14 @@ Se a tentativa de salvar ou cancelar ficou sem confirmação, a [resolução da 
 
 O desktop conserva as duas decisões antes da releitura. O recibo positivo identifica o arquivo `.confirmado`. Para `Aplicada=false`, o arquivo guarda o canal, a versão e a identidade completa da decisão. Se a conexão cair de novo, o coletor confere essa identidade e repete só as consultas. Se a resposta da resolução se perdeu, consulta o mesmo UUID pelo `.resolver`. Nunca reenvia a gravação original.
 
+Tanto ao receber o recibo imediato de salvar ou cancelar quanto na retomada por UUID, o [serviço](../../lib/src/service/separar_finalizar_service.dart) aplica a mesma sequência para conferir a operação.
+
+1. Consulte a versão de recuperação do estágio.
+2. Releia o documento, o percurso, os carrinhos, as leituras e o recibo V26 do documento. Confira o histórico, o cadastro e as auditorias aplicáveis.
+3. Consulte novamente a versão. Só conclua se as duas provas coincidirem na mesma sessão e o documento continuar compatível.
+
+Se o ERP cancelar a separação durante essa sequência, mesmo sem entregar o aviso, conserve a pendência. Na retomada, verifique o cancelamento integral pelo caminho de auditoria abaixo. Um estágio de carrinho cancelado individualmente continua verificável enquanto o documento e o percurso não estiverem cancelados.
+
 Na [consulta de edição](../../lib/src/repository/expedicao_separacao_item/edicao_carrinho_separacao_repository.dart), use `separacao.carrinho.edicao` com a sessão atual e `Where` em lista com `CodEmpresa`, `CodSepararEstoque`, `CodCarrinhoPercurso`, `CodCarrinho`, `ItemCarrinhoPercurso` e `Recuperacao=S`. Exija o eco exato e a mesma `VersaoEdicao` de 64 dígitos hexadecimais maiúsculos antes e depois da releitura. Não misture com a consulta do F6. O servidor verifica os saldos físicos de cada linha, inclusive vínculos explícitos de produtos repetidos, e a correspondência entre faltas, ocorrências e marcas, inclusive após a retirada da última QE. A versão deste modo serve apenas para comparação com outra prova de recuperação. Não a envie ao gravar ou verificar o ciclo do F6. Qualquer erro, inclusive `[50091]`, troca de sessão ou versão instável conserva a pendência. Um aviso de cancelamento do documento durante a última consulta também interrompe a revisão e exige a comprovação do cancelamento pelo ERP. Essa consulta também funciona em estágios encerrados e não concede permissão de edição.
 
 Se o ERP cancelou a separação, o desktop bloqueia o documento. Só arquiva a tentativa identificada depois de comprovar a decisão do UUID, o documento, o percurso e o estágio originais em `CANCELADA`. A auditoria do documento deve ter um único registro de origem `SE`, sem item, com código positivo. Motivo, autor, data e hora precisam ser válidos e coincidir com o cabeçalho.
