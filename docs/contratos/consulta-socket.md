@@ -58,7 +58,7 @@ O [transporte](../../lib/src/app/app_socket_config.dart) exige o mesmo socket co
 
 Se a gravação já foi emitida, preserve a pendência e confirme o resultado pelo procedimento da operação antes de liberar a edição. Uma resolução inválida permite consultar novamente o mesmo UUID, sem reenviar a gravação. Os [avisos `.listen`](./listen-situacao.md) mantêm o formato próprio de cada evento, inclusive os avisos do ERP e de emergência sem sessão.
 
-Erro: campo `Error` como `string[]` no formato `[identificador] mensagem`. Vira `AppError` via `fromResponse`. [Erros](./erros.md).
+Em uma gravação, só trate `Error` como [recusa identificada](./erros.md#recusa-identificada) se o conteúdo estiver íntegro e coerente com a operação. Um erro vazio ou desconhecido mantém o resultado incerto mesmo com `Session` e `ResponseIn` corretos. Ao [salvar ou cancelar um carrinho SE](./finalizacao-separacao.md#prova-de-recuperação-por-uuid), preserve o UUID e resolva a tentativa original.
 
 `ResponseIn` omitido cai no canal padrão do evento. Payload inválido responde nesse fallback; o servidor não falha em silêncio.
 

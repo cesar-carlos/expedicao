@@ -1,6 +1,6 @@
 # Erros após gravação: confirmação, incerteza e recuperação
 
-Revisão estática em 2026-11-13, sem executar aplicativo, API, SQL ou testes reais. Código e testes existentes foram lidos; nenhuma correção funcional ou teste novo foi aplicado nesta revisão.
+Este registro histórico descreve a revisão estática de 2026-11-13. Para a implementação atual, consulte [recusa identificada](./erros.md#recusa-identificada) e [recuperação do carrinho SE](./finalizacao-separacao.md#prova-de-recuperação-por-uuid). O desktop passou a preservar a pendência diante de erro vazio, desconhecido ou contraditório.
 
 ## Duas confirmações diferentes
 
@@ -8,9 +8,9 @@ Revisão estática em 2026-11-13, sem executar aplicativo, API, SQL ou testes re
 
 `SocketMutationOperation.hasWrites` significa que o app recebeu e mapeou uma resposta de mutação não vazia dentro daquele escopo. Não observa commits internos do Node/SQL. Por isso, “erro antes da primeira resposta de sucesso” não significa “erro antes da primeira gravação”.
 
-## Classificação atual no app
+## Classificação na data da revisão
 
-| Situação | Recuperação atual |
+| Situação | Recuperação observada na revisão |
 | --- | --- |
 | Falha local antes de emitir, sem sucesso anterior no escopo | Não indica por si só gravação incerta. |
 | Timeout/desconexão/falha de envio após marcar pedido como emitido | Marca `mutationUncertain`. A emissão incerta é tratada conservadoramente. |
@@ -66,7 +66,7 @@ Quando `SocketMutationOperation` embrulha a falha após sucesso, conserva `contr
 
 `isRetryableLock` e mensagens “tente novamente” não autorizam replay de mutação. São indicações de causa; em gravação, resultado incerto e revisão têm precedência.
 
-## Correção proposta, ainda não aplicada
+## Proposta da revisão original
 
 1. **Política conservadora no legado:** erro recebido após emitir mutação deve exigir reconciliação quando não existe prova contratual de ausência de efeitos, inclusive `[500xx]` individual/lista de um. Não isentar por texto, Code ou quantidade de itens. Falha local comprovadamente anterior à emissão pode continuar sem pendência.
 2. **Separar motivo de resultado:** manter mensagem original e diagnóstico estruturado, acrescentando que a ação pode estar parcialmente aplicada e não deve ser repetida sem revisão. Não afirmar que houve commit quando ele é apenas possível.

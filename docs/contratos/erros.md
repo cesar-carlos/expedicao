@@ -20,6 +20,18 @@ Neste app: `lib/src/app/app_error.dart` (`implements Exception`). Alerta de tela
 - `Error` é sempre `string[]`, com **uma** linha no formato `[identificador] mensagem`.
 - `Code` e `RequestId` são metadados de classificação/correlação; não indicam commit ou rollback. A identificação rápida está no texto de `Error`. Preservá-los é importante para diagnóstico, sem usá-los como prova de ausência de efeitos.
 
+### Recusa identificada
+
+Depois de validar [sessão e pedido](./consulta-socket.md#resposta-de-consulta), o [transporte](../../lib/src/app/app_socket_config.dart) exige uma única mensagem em `Error`, com prefixo e texto. A resposta de erro deve vir sem `Data` e sem `Mutation`. Se `Code` estiver presente, ele precisa corresponder ao prefixo.
+
+| Prefixo | `Code` compatível | Tratamento da gravação individual |
+| --- | --- | --- |
+| `[50011]` a `[50099]` | `BUSINESS_RULE_VIOLATION` | Preservar a recusa da regra de negócio. |
+| `[INVALID_PAYLOAD]`, `[NOT_FOUND]` ou `[UNAUTHORIZED]` | O próprio identificador | Preservar a recusa do pedido. |
+| `[SQL-*]` ou `[INTERNAL_ERROR]` | `INTERNAL_ERROR` | Manter a pendência e o diagnóstico técnico. |
+
+Lista vazia, múltiplas mensagens, prefixo ausente, código desconhecido ou campos contraditórios deixam o resultado incerto. A mesma proteção se aplica a qualquer erro de lote. Após o envio, siga a [recuperação da operação](./consulta-socket.md#recuperação-da-conexão-e-gravação-incerta) antes de permitir nova ação. Os [testes de contrato](../../test/src/app/socket_contract_test.dart) cobrem as recusas e os retornos inválidos.
+
 Erro de negócio em mutação individual pode vir depois de um commit, durante a atualização de totais. A barreira atual não cobre genericamente esse caso. Ver [revisão do tratamento após gravação](./erros-pos-gravacao.md), incluindo diferenças entre commit no banco e confirmação recebida pelo app. “Tente novamente” em mensagem de lock não autoriza replay automático.
 
 O prefixo descreve erros recebidos do servidor. Falhas locais de conexão e timeout de `AppSocketConfig.request` podem não ter prefixo: ao expirar 30 s, o app produz “O servidor não respondeu a tempo. Tente novamente.”. Isso não comprova que recebeu `[SQL-CONN]` nem que uma gravação foi desfeita. Ver [repetição de mutações](./consulta-socket.md#repetição-e-resultado-incerto).

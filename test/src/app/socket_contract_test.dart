@@ -96,6 +96,72 @@ void main() {
     },
   );
 
+  Future<void> enviarComErro(Map<String, dynamic> campos) async {
+    socket.respond = (body) => socket.reply(body, campos);
+    await config.request(
+      eventSuffix: 'separacao.carrinho.salvar',
+      payload: {
+        'Mutation': [
+          {'CodEmpresa': 1},
+        ],
+      },
+    );
+  }
+
+  const conflito = ['[50092] Conflito.'];
+  for (final campos in <Map<String, dynamic>>[
+    {'Error': conflito.single},
+    {
+      'Error': ['  '],
+    },
+    {
+      'Error': ['[50092]  '],
+    },
+    {
+      'Error': ['[OUTRO] Falha.'],
+    },
+    {
+      'Error': ['[50010] Falha.'],
+    },
+    {
+      'Error': [...conflito, '[SQL-CONN] Falha.'],
+    },
+    {
+      'Error': ['Falha.'],
+      'Code': 'NOT_FOUND',
+    },
+    {'Error': conflito, 'Code': 'INTERNAL_ERROR'},
+    {'Error': conflito, 'Mutation': []},
+    {'Error': conflito, 'Data': []},
+  ]) {
+    test('gravação exige reconciliação com $campos', () async {
+      await expectLater(enviarComErro(campos), throwsA(isA<AppError>()));
+      expect(config.recovery.blocksMutation, isTrue);
+      expect(socket.sent, hasLength(1));
+    });
+  }
+
+  for (final id in [
+    '50011',
+    '50099',
+    'INVALID_PAYLOAD',
+    'NOT_FOUND',
+    'UNAUTHORIZED',
+  ]) {
+    test('recusa individual identificada preserva o código $id', () async {
+      await expectLater(
+        enviarComErro({
+          'Error': ['[$id] Operação recusada.'],
+          'Code': id.startsWith('5') ? 'BUSINESS_RULE_VIOLATION' : id,
+        }),
+        throwsA(
+          isA<AppError>().having((e) => e.identifier, 'identificador', id),
+        ),
+      );
+      expect(config.recovery.blocksMutation, isFalse);
+    });
+  }
+
   for (final key in ['Session', 'ResponseIn']) {
     for (final falha in [false, true]) {
       test(

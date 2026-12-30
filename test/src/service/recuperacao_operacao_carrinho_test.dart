@@ -560,6 +560,76 @@ void main() {
         },
       );
 
+      for (final mensagens in [
+        <String>[],
+        ['Falha sem identificação'],
+        ['[SQL-CONN] Conexão perdida.'],
+        ['[INTERNAL_ERROR] Falha no servidor.'],
+      ]) {
+        test(
+          'preserva o UUID após erro $mensagens, cancelar=$cancelar',
+          () async {
+            final socket = MemorySocket();
+            final config = Get.put<AppSocketConfig>(
+              _SocketLocal(socket)..initSocket(),
+            );
+            socket.onconnect('atual', null);
+            config.recovery.register('documento', () async {});
+            final foto = tentativa(cancelar);
+            final registro = abrir();
+            final servico = SepararFinalizarService(
+              documento: doc,
+              percurso: 31,
+              usuario: 9,
+              sessao: 'atual',
+            );
+            socket.respond = (body) => socket.reply(body, {'Error': mensagens});
+            await expectLater(
+              servico.acompanharFoto(
+                foto: foto,
+                pendencia: registro,
+                enviar: () => foto.tentativa!.encerrar(
+                  config,
+                  foto.versaoEdicao!,
+                  cancelar
+                      ? [
+                          {
+                            'ItemMarca': qe.item,
+                            'CodProduto': qe.codProduto,
+                            'VersaoQuebra': '0x0000000000000001',
+                          },
+                        ]
+                      : [
+                          for (final item in foto.itens)
+                            {
+                              'Item': item.item,
+                              'CodProduto': item.codProduto,
+                              'Situacao': item.situacao,
+                              'Quantidade': item.quantidade.toStringAsFixed(4),
+                            },
+                        ],
+                ),
+              ),
+              erro,
+            );
+            expect(abrir().existe, isTrue);
+            expect(config.recovery.blocksMutation, isTrue);
+            socket.onclose('transport close');
+            socket.onconnect('nova', null);
+            socket.respond = (body) => socket.reply(body, {'Error': []});
+            await expectLater(config.recovery.refresh(), erro);
+            expect(abrir().existe, isTrue);
+            expect(registro.confirmado, isFalse);
+            expect(socket.sent, hasLength(2));
+            expect(
+              socket.sent.last['event'],
+              'nova ${foto.tentativa!.canal}.resolver',
+            );
+            expect(socket.sent.last['Mutation'].single, foto.tentativa!.chave);
+          },
+        );
+      }
+
       test(
         '50092 de outro pedido e resolução sem identificação preservam o UUID, cancelar=$cancelar',
         () async {
@@ -811,6 +881,7 @@ void main() {
               'ItemOrigem': modo == 'item' ? '00001' : null,
               if (modo == 'autor') 'CodUsuarioCancelamento': 0,
               if (modo == 'hora') 'HoraCancelamento': '26:00:00',
+              if (modo == 'fimPosterior') 'HoraCancelamento': '10:29:59',
               if (modo == 'empresa') 'CodEmpresa': 2,
             };
             final dados = switch (evento) {
@@ -823,9 +894,11 @@ void main() {
                   'DataCancelamento': modo == 'outroDia'
                       ? '2026-12-14'
                       : inicio.toIso8601String(),
-                  'HoraCancelamento': modo == 'outraHora'
-                      ? '10:00:00'
-                      : '10:30:00',
+                  'HoraCancelamento': switch (modo) {
+                    'outraHora' => '10:00:00',
+                    'fimPosterior' => '10:29:59',
+                    _ => '10:30:00',
+                  },
                 },
               ],
               'carrinho.percurso.select' => [
@@ -847,6 +920,16 @@ void main() {
                 {
                   ...cancelado.toJson(),
                   if (modo == 'estagio') 'Situacao': 'SEPARANDO',
+                  if (modo == 'autorInicioZero') 'CodUsuarioInicio': 0,
+                  if (modo == 'inicioInexistente') 'DataInicio': '2026-11-45',
+                  if (modo == 'semAutorFim') 'CodUsuarioFinalizacao': null,
+                  if (modo == 'autorFimZero') 'CodUsuarioFinalizacao': 0,
+                  if (modo == 'semDataFim') 'DataFinalizacao': null,
+                  if (modo == 'semHoraFim') 'HoraFinalizacao': null,
+                  if (modo == 'horaInvalida') 'HoraFinalizacao': '25:40:00',
+                  if (modo == 'fimAnterior') 'HoraFinalizacao': '09:59:59',
+                  if (modo == 'diaPosterior') 'DataFinalizacao': '2026-12-16',
+                  if (modo == 'diaInexistente') 'DataFinalizacao': '2026-11-45',
                   if (modo == 'carrinho') 'CodCarrinho': 77,
                 },
               ],
@@ -872,6 +955,17 @@ void main() {
             'aberto',
             'percurso',
             'estagio',
+            'fimPosterior',
+            'fimAnterior',
+            'autorInicioZero',
+            'inicioInexistente',
+            'semAutorFim',
+            'autorFimZero',
+            'semDataFim',
+            'semHoraFim',
+            'horaInvalida',
+            'diaPosterior',
+            'diaInexistente',
             'carrinho',
             'outroAutor',
             'motivo',
@@ -891,6 +985,13 @@ void main() {
             await expectLater(recovery.refresh(), erro, reason: modo);
             expect(registro.existe, isTrue);
             expect(registro.confirmado, cancelar);
+            expect(
+              pasta
+                  .listSync(recursive: true)
+                  .where((f) => f.path.endsWith('.erp-$uuid')),
+              isEmpty,
+              reason: modo,
+            );
           }
           modo = 'ok';
           socket.onconnect('erp2', null);
@@ -956,9 +1057,20 @@ void main() {
           });
         };
         final foto = tentativa(false);
-        await expectLater(foto.conferirCancelamentoERP(aplicada: true), erro);
+        final auditoria = cp.copyWith(
+          origem: 'SE',
+          codOrigem: 71,
+          itemOrigem: '',
+        );
+        Future<void> verificar(String hora) => foto.conferirCancelamentoERP(
+          aplicada: true,
+          auditoria: auditoria.copyWith(horaCancelamento: hora),
+        );
+        await expectLater(verificar('10:30:00'), erro);
         reaberto = true;
-        await foto.conferirCancelamentoERP(aplicada: true);
+        await expectLater(verificar('10:29:59'), erro);
+        await verificar('10:30:00');
+        await verificar('10:30:01');
         expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
       },
     );

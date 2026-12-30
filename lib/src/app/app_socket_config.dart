@@ -367,6 +367,37 @@ class AppSocketConfig extends GetxController {
     }
   }
 
+  // Só uma recusa identificada pode dispensar a resolução de uma gravação.
+  static bool _recusaIdentificada(Map<String, dynamic> resposta) {
+    final erros = resposta['Error'];
+    if (erros is! List ||
+        erros.length != 1 ||
+        resposta.containsKey('Mutation') ||
+        resposta.containsKey('Data')) {
+      return false;
+    }
+    final linha = erros.single;
+    if (linha is! String) return false;
+    final id = RegExp(r'^\[([A-Z_]+|500\d{2})\]\s+\S')
+        .firstMatch(linha)
+        ?.group(1);
+    if (id == null) return false;
+    final numero = int.tryParse(id);
+    final String codigo;
+    if (numero != null && numero >= 50011 && numero <= 50099) {
+      codigo = 'BUSINESS_RULE_VIOLATION';
+    } else if (const {
+      'INVALID_PAYLOAD',
+      'NOT_FOUND',
+      'UNAUTHORIZED',
+    }.contains(id)) {
+      codigo = id;
+    } else {
+      return false;
+    }
+    return !resposta.containsKey('Code') || resposta['Code'] == codigo;
+  }
+
   Future<Map<String, dynamic>> request({
     required String eventSuffix,
     Map<String, dynamic>? payload,
@@ -518,10 +549,14 @@ class AppSocketConfig extends GetxController {
           serverError = true;
           final error = AppError.fromResponse(map);
           final mutation = requestPayload['Mutation'];
-          if (isMutation &&
-              ((error.identifier?.startsWith('SQL-') ?? false) ||
-                  error.identifier == 'INTERNAL_ERROR' ||
-                  (mutation is List && mutation.length > 1))) {
+          if (isMutation && !_recusaIdentificada(map)) {
+            final incerta = uncertainError();
+            // Preserve o diagnóstico técnico sem propagar uma falsa recusa.
+            if (!(error.identifier?.startsWith('SQL-') ?? false) &&
+                error.identifier != 'INTERNAL_ERROR') {
+              throw incerta;
+            }
+          } else if (isMutation && mutation is List && mutation.length > 1) {
             uncertainError();
           }
           throw error;

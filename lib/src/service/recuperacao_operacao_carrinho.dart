@@ -133,12 +133,16 @@ class RecuperacaoOperacaoCarrinho {
 
   /// O ERP pode preservar SP e FN. A situação do cadastro físico já pode
   /// refletir outro uso e não serve de prova do cancelamento original.
-  Future<void> conferirCancelamentoERP({required bool aplicada}) async {
+  Future<void> conferirCancelamentoERP({
+    required bool aplicada,
+    required ExpedicaoCancelamentoModel auditoria,
+  }) async {
     final original = (await CarrinhoPercursoEstagioRepository().select(
       QueryBuilder()
           .equals('CodEmpresa', etapa.codEmpresa)
           .equals('CodCarrinhoPercurso', etapa.codCarrinhoPercurso)
           .equals('Item', AppHelper.itemSequenceKey(etapa.item)),
+      exigirDatasCancelamento: true,
     )).singleOrNull;
     if (operacao == null ||
         original == null ||
@@ -147,8 +151,19 @@ class RecuperacaoOperacaoCarrinho {
         !AppHelper.sameGridItem(original.item, etapa.item) ||
         original.codCarrinho != etapa.codCarrinho ||
         !_mesmaOrigem(original) ||
-        original.situacao != 'CANCELADA') {
+        original.situacao != 'CANCELADA' ||
+        original.codUsuarioInicio <= 0 ||
+        (original.codUsuarioFinalizacao ?? 0) <= 0) {
       _divergencia('Estágio do cancelamento pelo ERP incompatível');
+    }
+    // Mesmo um UUID impedido exige prova do encerramento do estágio original.
+    final (_, fim) = _periodo(original);
+    final limite = _instante(
+      auditoria.dataCancelamento,
+      auditoria.horaCancelamento,
+    );
+    if (fim.isAfter(limite)) {
+      _divergencia('Estágio encerrado após o cancelamento da separação');
     }
     if (!aplicada) return;
     if (cancelamento) {
@@ -618,46 +633,53 @@ class RecuperacaoOperacaoCarrinho {
     }
   }
 
+  DateTime _instante(DateTime? dia, String? hora) {
+    final valor = hora?.trim() ?? '';
+    if (dia == null ||
+        !RegExp(r'^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$').hasMatch(valor)) {
+      _divergencia('Data ou hora inválida no histórico');
+    }
+    final partes = valor.split(':').map(int.parse).toList();
+    return DateTime.utc(
+      dia.year,
+      dia.month,
+      dia.day,
+      partes[0],
+      partes[1],
+      partes[2],
+    );
+  }
+
+  (DateTime, DateTime) _periodo(
+    ExpedicaoCarrinhoPercursoEstagioModel original,
+  ) {
+    final inicio = _instante(original.dataInicio, original.horaInicio);
+    final fim = original.situacao == 'SEPARANDO'
+        ? inicio
+        : _instante(original.dataFinalizacao, original.horaFinalizacao);
+    if (fim.isBefore(inicio)) _divergencia('Encerramento anterior ao início');
+    return (inicio, fim);
+  }
+
   // Apenas na releitura. O envio ainda exige que o estágio seja o último uso.
   void _validarCronologia(
     ExpedicaoCarrinhoPercursoEstagioModel original,
     List<ExpedicaoCarrinhoPercursoEstagioModel> usos,
   ) {
-    DateTime instante(DateTime? dia, String? hora) {
-      final valor = hora?.trim() ?? '';
-      if (dia == null ||
-          !RegExp(r'^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$').hasMatch(valor)) {
-        _divergencia('Data ou hora inválida no histórico');
-      }
-      final partes = valor.split(':').map(int.parse).toList();
-      return DateTime.utc(
-        dia.year,
-        dia.month,
-        dia.day,
-        partes[0],
-        partes[1],
-        partes[2],
-      );
-    }
-
-    final inicio = instante(original.dataInicio, original.horaInicio);
+    final (inicio, fim) = _periodo(original);
     final aberto = original.situacao == 'SEPARANDO';
-    final fim = aberto
-        ? inicio
-        : instante(original.dataFinalizacao, original.horaFinalizacao);
-    if (fim.isBefore(inicio)) _divergencia('Encerramento anterior ao início');
     var anterior = fim;
     var precedente = original;
     for (final uso in usos) {
       if (identical(uso, original)) continue;
-      final data = instante(uso.dataInicio, uso.horaInicio);
+      final data = _instante(uso.dataInicio, uso.horaInicio);
       if (data.isBefore(inicio)) continue;
       final mesmoPercurso =
           uso.codCarrinhoPercurso == original.codCarrinhoPercurso;
       if (data == inicio &&
           mesmoPercurso &&
           int.parse(uso.item) < int.parse(original.item)) {
-        if (instante(uso.dataFinalizacao, uso.horaFinalizacao) != inicio) {
+        if (_instante(uso.dataFinalizacao, uso.horaFinalizacao) != inicio) {
           _divergencia('Encerramento incompatível com o desempate');
         }
         continue;
@@ -674,7 +696,7 @@ class RecuperacaoOperacaoCarrinho {
       precedente = uso;
       anterior = data;
       if (!identical(uso, usos.last)) {
-        anterior = instante(uso.dataFinalizacao, uso.horaFinalizacao);
+        anterior = _instante(uso.dataFinalizacao, uso.horaFinalizacao);
         if (anterior.isBefore(data)) {
           _divergencia('Uso posterior inválido');
         }

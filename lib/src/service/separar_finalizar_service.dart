@@ -2,6 +2,7 @@ import 'package:get/get.dart';
 
 import '../app/app_error.dart';
 import '../app/app_socket_config.dart';
+import '../model/expedicao_cancelamento_model.dart';
 import '../model/expedicao_separar_consulta_model.dart';
 import '../model/expedicao_separar_model.dart';
 import '../model/expedicao_situacao_model.dart';
@@ -208,12 +209,15 @@ class SepararFinalizarService {
         avisarTela: true,
       );
       final cancelamento = await _auditarCancelamentoERP(cabecalho);
-      await foto.conferirCancelamentoERP(aplicada: confirmado);
+      await foto.conferirCancelamentoERP(
+        aplicada: confirmado,
+        auditoria: cancelamento,
+      );
       validarSessao();
       await registro.arquivarCancelada(
         foto.operacao!,
         confirmado,
-        cancelamento,
+        cancelamento.codCancelamento,
       );
       validarSessao();
       socket.recovery.registrarResultadoLote(
@@ -237,7 +241,9 @@ class SepararFinalizarService {
     }
   }
 
-  Future<int> _auditarCancelamentoERP(ExpedicaoSepararModel doc) async {
+  Future<ExpedicaoCancelamentoModel> _auditarCancelamentoERP(
+    ExpedicaoSepararModel doc,
+  ) async {
     final empresa = documento.codEmpresa;
     final id = documento.codSepararEstoque;
     final p = (await CarrinhoPercursoRepository().select(
@@ -274,7 +280,7 @@ class SepararFinalizarService {
         '[50092] Confira o percurso e a auditoria do cancelamento da separação.',
       );
     }
-    return a.codCancelamento;
+    return a;
   }
 
   Future<({bool fechado, bool armazenagem})> _relerDocumento() async {

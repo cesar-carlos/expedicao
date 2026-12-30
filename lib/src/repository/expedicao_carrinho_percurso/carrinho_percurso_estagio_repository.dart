@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 
 import '../../app/app_error.dart';
+import '../../app/app_helper.dart';
 
 import 'package:app_expedicao/src/model/pagination/query_builder.dart';
 import 'package:app_expedicao/src/app/app_socket_config.dart';
@@ -10,12 +11,21 @@ class CarrinhoPercursoEstagioRepository {
   final _socket = Get.find<AppSocketConfig>();
 
   Future<List<ExpedicaoCarrinhoPercursoEstagioModel>> select(
-    QueryBuilder queryBuilder,
-  ) {
+    QueryBuilder queryBuilder, {
+    bool exigirDatasCancelamento = false,
+  }) {
     return _socket.queryMapped(
       eventSuffix: 'carrinho.percurso.estagio.select',
       queryBuilder: queryBuilder,
-      fromJson: ExpedicaoCarrinhoPercursoEstagioModel.fromJson,
+      fromJson: (linha) {
+        // A prova do ERP exige o dia original, sem a normalização de DateTime.parse.
+        if (exigirDatasCancelamento &&
+            (AppHelper.dataCancelamento(linha['DataInicio']) == null ||
+                AppHelper.dataCancelamento(linha['DataFinalizacao']) == null)) {
+          throw AppError('[50092] Confira as datas do estágio cancelado.');
+        }
+        return ExpedicaoCarrinhoPercursoEstagioModel.fromJson(linha);
+      },
     );
   }
 

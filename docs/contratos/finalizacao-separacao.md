@@ -72,6 +72,10 @@ Na [consulta de edição](../../lib/src/repository/expedicao_separacao_item/edic
 
 Se o ERP cancelou a separação, o desktop bloqueia o documento. Só arquiva a tentativa identificada depois de comprovar a decisão do UUID, o documento, o percurso e o estágio originais em `CANCELADA`. A auditoria do documento deve ter um único registro de origem `SE`, sem item, com código positivo. Motivo, autor, data e hora precisam ser válidos e coincidir com o cabeçalho.
 
+O [estágio original](../../lib/src/service/recuperacao_operacao_carrinho.dart) precisa ter autores de início e fim com códigos positivos, datas existentes e horários válidos. A ordem exigida é `início do estágio ≤ fim do estágio ≤ cancelamento da separação`. Compare data e hora juntas, com precisão de segundos. O fim pode coincidir com qualquer um dos limites. Um encerramento anterior também é válido quando o ERP cancela o documento mais tarde.
+
+Essa verificação vale inclusive para `Aplicada=false`. Se faltar alguma evidência, mantenha a pendência e o bloqueio. Quando já houver decisão salva, repita apenas as consultas de conferência. Para `Aplicada=true`, confira também a operação original.
+
 - Se o cancelamento local foi aplicado, confira a auditoria CP e duas leituras idênticas dos físicos CA, sem QE no estágio.
 - Se o salvamento foi aplicado, exija a prova da reabertura pelo F6 antes do cancelamento integral. O ERP pode preservar SP e FN para a recuperação histórica.
 
