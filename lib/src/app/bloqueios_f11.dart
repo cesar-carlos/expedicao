@@ -13,12 +13,20 @@ class BloqueiosF11 {
   BloqueiosF11(this.socket, this.empresa, this.documento, this.localizar)
     : servidor = socket.servidor;
 
-  bool restrito(int carrinho) => _carrinhos?.contains(carrinho) ?? true;
+  static bool _codigoValido(Object? valor) =>
+      valor is int && valor > 0 && valor <= 2147483647;
+
+  bool restrito(int carrinho) =>
+      !_codigoValido(carrinho) || (_carrinhos?.contains(carrinho) ?? true);
+
   Future<void> consultar() async {
     final rodada = ++_geracao;
     final sessao = socket.sessionId;
     final revisao = socket.recovery.revision;
     try {
+      if (!_codigoValido(empresa) || !_codigoValido(documento)) {
+        throw AppError('Confira a empresa e a separação antes de prosseguir.');
+      }
       final resposta = await socket.request(
         eventSuffix: 'separacao.carrinho.recuperar.bloqueios',
         payload: {
@@ -44,7 +52,7 @@ class BloqueiosF11 {
           r['CodSepararEstoque'] != documento ||
           r['FechamentoBloqueado'] is! bool ||
           ids is! List ||
-          ids.any((v) => v is! int || v <= 0 || v > 2147483647) ||
+          ids.any((v) => !_codigoValido(v)) ||
           (ids.isEmpty && r['FechamentoBloqueado'] == true) ||
           ids.indexed.any((e) => e.$1 > 0 && e.$2 <= ids[e.$1 - 1])) {
         throw AppError(

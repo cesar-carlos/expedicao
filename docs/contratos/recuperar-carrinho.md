@@ -81,7 +81,8 @@ A [grade de revisão](../../lib/src/pages/separar/revisao_recuperacao_dialog.dar
 
 Consultar `separacao.carrinho.recuperar.bloqueios` por empresa e separação na entrada, na reconexão, após avisos e antes de editar ou enviar comandos. A [resposta direta](./consulta-socket.md#resposta-de-consulta) precisa identificar a sessão e o pedido. Exija uma única linha em `Data` com as duas chaves exatas, `CarrinhosBloqueados` e `FechamentoBloqueado`. A lixeira identifica o carrinho pelo percurso e estágio da grade.
 
-- A lista contém códigos inteiros entre 1 e 2147483647, em ordem crescente e sem repetição.
+- Os códigos de empresa, separação e carrinho são inteiros entre 1 e 2147483647. O desktop valida a empresa e a separação antes da consulta e confere também o carrinho localizado na grade para a lixeira.
+- A lista de carrinhos deve estar em ordem crescente e sem repetição.
 - `FechamentoBloqueado=true` exige lista não vazia. Com `false`, ainda pode haver carrinhos bloqueados por sobras de outra separação.
 - Uma resposta ausente ou inválida suspende a edição de carrinhos e o fechamento até nova consulta válida. O F5 continua disponível conforme as regras do ERP.
 

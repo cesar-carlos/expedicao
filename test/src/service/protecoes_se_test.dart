@@ -133,6 +133,49 @@ void main() {
     },
   );
 
+  test('F11 recusa códigos fora do intervalo do servidor', () async {
+    const maximo = 2147483647;
+    io.respond = (b) => io.reply(b, {
+      'Data': [
+        {
+          ...doc,
+          'FechamentoBloqueado': false,
+          'CarrinhosBloqueados': [9],
+        },
+      ],
+    });
+    for (final id in [-1, 0, maximo + 1]) {
+      await expectLater(
+        BloqueiosF11(api, id, 55, (_, _) => null).consultar(),
+        erro,
+      );
+      await expectLater(
+        BloqueiosF11(api, 1, id, (_, _) => null).consultar(),
+        erro,
+      );
+    }
+    expect(io.sent, isEmpty);
+    final regras = BloqueiosF11(api, 1, 55, (_, _) => maximo + 1);
+    for (final id in [-1, 0, maximo + 1]) {
+      await expectLater(
+        regras.autorizar('separacao.item.bipar', [
+          {...doc, 'CodCarrinho': id},
+        ]),
+        erro,
+      );
+    }
+    await expectLater(
+      regras.autorizar('separacao.item.delete', [
+        {...doc, 'CodCarrinhoPercurso': 20, 'ItemCarrinhoPercurso': '00002'},
+      ]),
+      erro,
+    );
+    await regras.autorizar('separacao.item.bipar', [
+      {...doc, 'CodCarrinho': maximo},
+    ]);
+    expect(io.sent.every((e) => !e.containsKey('Mutation')), isTrue);
+  });
+
   test('F11 só libera com envelope e lista de bloqueios coerentes', () async {
     final regras = BloqueiosF11(api, 1, 55, (_, _) => null);
     final livre = {
