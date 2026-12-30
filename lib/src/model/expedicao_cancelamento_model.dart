@@ -1,3 +1,5 @@
+import '../app/app_helper.dart';
+
 class ExpedicaoCancelamentoModel {
   final int codEmpresa;
   final int codCancelamento;
@@ -64,12 +66,13 @@ class ExpedicaoCancelamentoModel {
         codCancelamento: json['CodCancelamento'],
         origem: json['Origem'],
         codOrigem: json['CodOrigem'],
-        itemOrigem: json['ItemOrigem'],
+        itemOrigem: json['ItemOrigem'] ?? '',
         codMotivoCancelamento: json['CodMotivoCancelamento'],
-        dataCancelamento: DateTime.parse(json['DataCancelamento']),
+        dataCancelamento: AppHelper.dataCancelamento(json['DataCancelamento']) ??
+            (throw const FormatException('Data de cancelamento inválida.')),
         horaCancelamento: json['HoraCancelamento'],
         codUsuarioCancelamento: json['CodUsuarioCancelamento'],
-        nomeUsuarioCancelamento: json['NomeUsuarioCancelamento'],
+        nomeUsuarioCancelamento: json['NomeUsuarioCancelamento'] ?? '',
         observacaoCancelamento: json['ObservacaoCancelamento'],
       );
     } catch (_) {

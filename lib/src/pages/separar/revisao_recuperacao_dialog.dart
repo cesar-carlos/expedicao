@@ -51,6 +51,16 @@ class RevisaoRecuperacaoDialog extends StatelessWidget {
         p.origem == 'SE';
   }
 
+  static Future<void> solicitarSupervisao(TentativaRecuperacao tentativa) async {
+    if (!_confere(tentativa) || Get.context == null) return;
+    await MessageDialogView.show(
+      context: Get.context!,
+      message: 'Carrinho ${tentativa.chave["CodCarrinho"]} recuperado. Revisão pendente.',
+      detail: 'O conteúdo mudou. Não retire mais itens. Solicite a conferência '
+          'física pelo menu Supervisão F11. Você pode continuar nos outros carrinhos disponíveis.',
+    );
+  }
+
   static Future<bool> confirmarLeitura(
     TentativaRecuperacao tentativa,
     DestinoRecuperado destino,

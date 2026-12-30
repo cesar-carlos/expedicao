@@ -135,6 +135,7 @@ class PercursoSeparacao {
 
   Future<RecuperacaoPreparada> prepararRecuperacao({
     required RevisarRecuperacao revisar,
+    Future<void> Function(TentativaRecuperacao)? solicitarSupervisao,
     required ConfirmarLeituraSupervisao confirmarLeitura,
     required AppSocketConfig socket,
     required int carrinho,
@@ -226,6 +227,7 @@ class PercursoSeparacao {
         documento,
         usuario,
         revisar: revisar,
+        solicitarSupervisao: solicitarSupervisao,
         confirmarLeitura: confirmarLeitura,
         diretorio: diretorio,
       );

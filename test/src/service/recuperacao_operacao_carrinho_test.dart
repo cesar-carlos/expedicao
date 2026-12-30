@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:app_expedicao/src/model/expedicao_separar_consulta_model.dart';
@@ -398,6 +399,518 @@ void main() {
       }
     }
 
+    const uuid = 'aa13f804-c2d3-48dd-9b39-732d059ef270';
+    RecuperacaoOperacaoCarrinho tentativa(bool cancelar) =>
+        RecuperacaoOperacaoCarrinho(
+          etapa: etapa,
+          usuario: 9,
+          versaoEdicao: 'A' * 64,
+          operacao: uuid,
+          cancelamento: cancelar,
+          confirmados: [scan, qe],
+        );
+
+    const rota = {
+      'CodEmpresa': 1,
+      'CodCarrinhoPercurso': 31,
+      'Origem': 'SE',
+      'CodOrigem': 71,
+      'Situacao': 'EM SEPARACAO',
+      'DataInicio': '2026-12-15',
+      'HoraInicio': '10:00:00',
+    };
+    const cadastro = {
+      'CodEmpresa': 1,
+      'CodCarrinho': 4,
+      'Ativo': 'S',
+      'Descricao': 'Teste',
+      'CodigoBarras': '4',
+    };
+
+    for (final cancelar in [false, true]) {
+      test(
+        'UUID impedido exige prova estável e aceita somente QE coerente, cancelar=$cancelar',
+        () async {
+          final socket = MemorySocket();
+          final config = Get.put<AppSocketConfig>(
+            _SocketLocal(socket)..initSocket(),
+          );
+          socket.onconnect('retomada', null);
+          final registro = abrir();
+          final foto = tentativa(cancelar);
+          await registro.exclusivo(() async {
+            await registro.guardar(foto);
+          });
+          var modo = '';
+          var provas = 0;
+          var consultas = 0;
+          socket.respond = (body) {
+            final evento = (socket.sent.last['event'] as String)
+                .split(' ')
+                .last;
+            if (body.containsKey('Mutation')) {
+              expect(evento, '${foto.tentativa!.canal}.resolver');
+              expect(body['Mutation'], [foto.tentativa!.chave]);
+              socket.reply(body, {
+                'Session': body['Session'],
+                'Mutation': [
+                  {...foto.tentativa!.chave, 'Aplicada': false},
+                ],
+              });
+              return;
+            }
+            final where = {
+              for (final f in body['Where'] ?? []) f['key']: f['value'],
+            };
+            final prova = where['Recuperacao'] == 'S';
+            if (prova) {
+              expect(evento, 'separacao.carrinho.edicao');
+              expect(where, {
+                'CodEmpresa': 1,
+                'CodSepararEstoque': 71,
+                'CodCarrinhoPercurso': 31,
+                'CodCarrinho': 4,
+                'ItemCarrinhoPercurso': '00001',
+                'Recuperacao': 'S',
+              });
+              provas++;
+              if (modo == 'queda' && provas == 2) {
+                socket.onclose('transport close');
+                return;
+              }
+            }
+            if (evento == 'separacao.item.select' &&
+                where['ItemCarrinhoPercurso'] != null) {
+              consultas++;
+            }
+            final dados = switch (evento) {
+              'separacao.carrinho.edicao' => [
+                {
+                  ...where,
+                  if (prova && modo == 'chave') 'CodCarrinho': 77,
+                  if (where.containsKey('VersaoAnterior'))
+                    'Reaberto': false
+                  else
+                    'VersaoEdicao': prova && modo == 'versao' && provas == 2
+                        ? 'C' * 64
+                        : modo == 'antiga'
+                        ? 'A' * 64
+                        : 'B' * 64,
+                },
+              ],
+              'separar.select' => [doc.toJson()],
+              'carrinho.percurso.select' => [rota],
+              'separacao.finalizar.recibo' ||
+              'expedicao.cancelamento.select' => [],
+              'carrinho.percurso.estagio.select' => [etapa.toJson()],
+              'carrinho.select' => [
+                {...cadastro, 'Situacao': 'EM SEPARACAO'},
+              ],
+              'separacao.item.select' => [
+                if (modo == 'removida')
+                  scan.toJson()
+                else ...[
+                  {
+                    ...qe.toJson(),
+                    'Quantidade': '2.8765',
+                    'CodSeparador': 12,
+                    if (modo == 'produto') 'CodProduto': 33,
+                    'ItemSolicitadoQE': '00011',
+                  },
+                  {
+                    ...qe.toJson(),
+                    'Item': modo == 'marca' ? '00004' : '00005',
+                    if (modo != 'ausente')
+                      'ItemSolicitadoQE': modo == 'linha'
+                          ? '00011'
+                          : modo == 'instavel' && consultas == 2
+                          ? '00013'
+                          : '00012',
+                  },
+                ],
+              ],
+              _ => throw StateError(evento),
+            };
+            socket.reply(body, {'Session': body['Session'], 'Data': dados});
+          };
+          final recovery = config.recovery;
+          recovery.register('itens', () async {});
+          recovery.requireCheck(
+            () => SepararFinalizarService.restaurar(abrir()),
+          );
+          for (final falha in [
+            'chave',
+            'marca',
+            'linha',
+            'ausente',
+            'produto',
+            'antiga',
+            'instavel',
+            'versao',
+            'queda',
+          ]) {
+            modo = falha;
+            provas = consultas = 0;
+            await expectLater(recovery.refresh(), erro, reason: modo);
+            expect(registro.existe, isTrue);
+            expect(recovery.blocksMutation, isTrue);
+          }
+          socket.onconnect('retomada2', null);
+          modo = cancelar ? 'removida' : 'corrigida';
+          provas = consultas = 0;
+          await recovery.refresh();
+          expect(provas, 2);
+          expect(consultas, 2);
+          expect(
+            socket.sent.where((e) => e.containsKey('Mutation')),
+            hasLength(1),
+          );
+          expect(registro.existe, isFalse);
+          expect(
+            socket.sent.where(
+              (b) => b['event'].endsWith(foto.tentativa!.canal),
+            ),
+            isEmpty,
+          );
+        },
+      );
+
+      test(
+        'ERP exige cancelamento SE auditado e arquiva a decisão sem reenvio, aplicada=$cancelar',
+        () async {
+          final socket = MemorySocket();
+          final config = Get.put<AppSocketConfig>(
+            _SocketLocal(socket)..initSocket(),
+          );
+          socket.onconnect('erp', null);
+          var avisos = 0;
+          config.monitorarSE(1, 71, () {}, () => avisos++);
+          final registro = abrir();
+          final foto = tentativa(cancelar);
+          await registro.exclusivo(() async {
+            await registro.guardar(foto);
+          });
+          var modo = '';
+          socket.respond = (body) {
+            final evento = (socket.sent.last['event'] as String)
+                .split(' ')
+                .last;
+            if (body.containsKey('Mutation')) {
+              expect(evento, '${foto.tentativa!.canal}.resolver');
+              socket.reply(body, {
+                'Session': body['Session'],
+                'Mutation': [
+                  {...foto.tentativa!.chave, 'Aplicada': cancelar},
+                ],
+              });
+              return;
+            }
+            final filtros = {
+              for (final f in body['Where']) f['key']: f['value'],
+            };
+            final auditoria = {
+              ...cp.toJson(),
+              'NomeUsuarioCancelamento': null,
+              if (modo == 'data') 'DataCancelamento': '2026-11-31',
+              'Origem': modo == 'cp' ? 'CP' : 'SE',
+              'CodOrigem': 71,
+              'ItemOrigem': modo == 'item' ? '00001' : null,
+              if (modo == 'autor') 'CodUsuarioCancelamento': 0,
+              if (modo == 'hora') 'HoraCancelamento': '26:00:00',
+              if (modo == 'empresa') 'CodEmpresa': 2,
+            };
+            final dados = switch (evento) {
+              'separar.select' => [
+                {
+                  ...doc.toJson(),
+                  'Situacao': 'CANCELADA',
+                  'CodUsuarioCancelamento': modo == 'outroAutor' ? 22 : 9,
+                  'CodMotivoCancelamento': modo == 'motivo' ? 2 : 1,
+                  'DataCancelamento': modo == 'outroDia'
+                      ? '2026-12-14'
+                      : inicio.toIso8601String(),
+                  'HoraCancelamento': modo == 'outraHora'
+                      ? '10:00:00'
+                      : '10:30:00',
+                },
+              ],
+              'carrinho.percurso.select' => [
+                {
+                  ...rota,
+                  if (modo != 'aberto') 'Situacao': 'CANCELADA',
+                  if (modo == 'percurso') 'CodCarrinhoPercurso': 22,
+                },
+              ],
+              'expedicao.cancelamento.select' => [
+                if (filtros['Origem'] == 'CP') ...[
+                  if (modo != 'semCP') cp.toJson(),
+                ] else ...[
+                  if (modo != 'ausente') auditoria,
+                  if (modo == 'duplicada') auditoria,
+                ],
+              ],
+              'carrinho.percurso.estagio.select' => [
+                {
+                  ...cancelado.toJson(),
+                  if (modo == 'estagio') 'Situacao': 'SEPARANDO',
+                  if (modo == 'carrinho') 'CodCarrinho': 77,
+                },
+              ],
+              'separacao.item.select' => [
+                ca.toJson(),
+                if (modo == 'qe') qe.toJson(),
+              ],
+              _ => throw StateError(evento),
+            };
+            if (modo == 'queda' && evento == 'expedicao.cancelamento.select') {
+              socket.onclose('transport close');
+              return;
+            }
+            socket.reply(body, {'Session': body['Session'], 'Data': dados});
+          };
+          final recovery = config.recovery;
+          recovery.register('documento', () async {});
+          recovery.requireCheck(
+            () => SepararFinalizarService.restaurar(abrir()),
+          );
+          for (final falha in [
+            'ausente',
+            'aberto',
+            'percurso',
+            'estagio',
+            'carrinho',
+            'outroAutor',
+            'motivo',
+            'outroDia',
+            'outraHora',
+            if (cancelar) ...['semCP', 'qe'],
+            'autor',
+            'data',
+            'hora',
+            'cp',
+            'item',
+            'empresa',
+            'duplicada',
+            'queda',
+          ]) {
+            modo = falha;
+            await expectLater(recovery.refresh(), erro, reason: modo);
+            expect(registro.existe, isTrue);
+            expect(registro.confirmado, cancelar);
+          }
+          modo = 'ok';
+          socket.onconnect('erp2', null);
+          await recovery.refresh();
+          expect(registro.existe, isFalse);
+          expect(avisos, 1);
+          final arquivo = pasta
+              .listSync(recursive: true)
+              .whereType<File>()
+              .singleWhere((f) => f.path.endsWith('.erp-$uuid'));
+          final dados = jsonDecode(await arquivo.readAsString());
+          expect(dados['Operacao'], uuid);
+          expect(dados['Aplicada'], cancelar);
+          expect(dados['CodCancelamento'], 23);
+          expect(dados['SituacaoDocumento'], 'CANCELADA');
+          expect(dados['Itens'], hasLength(2));
+          expect(
+            socket.sent.where((e) => e.containsKey('Mutation')),
+            hasLength(1),
+          );
+          final total = socket.sent.length;
+          await expectLater(recovery.beforeMutation(), erro);
+          await expectLater(
+            config.request(
+              eventSuffix: 'separar.update',
+              payload: {
+                'Mutation': [
+                  {'CodEmpresa': 1, 'CodSepararEstoque': 71},
+                ],
+              },
+            ),
+            erro,
+          );
+          expect(socket.sent, hasLength(total));
+        },
+      );
+    }
+
+    test(
+      'cancelamento pelo ERP após salvar exige o ciclo de F6 correto',
+      () async {
+        final socket = MemorySocket();
+        Get.put<AppSocketConfig>(_SocketLocal(socket)..initSocket());
+        socket.onconnect('erp', null);
+        var reaberto = false;
+        socket.respond = (body) {
+          final evento = (socket.sent.last['event'] as String).split(' ').last;
+          final where = {for (final f in body['Where']) f['key']: f['value']};
+          if (evento == 'separacao.carrinho.edicao') {
+            expect(where['CodUsuario'], 9);
+            expect(where['VersaoAnterior'], 'A' * 64);
+            expect(where.containsKey('Recuperacao'), isFalse);
+          }
+          socket.reply(body, {
+            'Session': body['Session'],
+            'Data': switch (evento) {
+              'carrinho.percurso.estagio.select' => [cancelado.toJson()],
+              'separacao.carrinho.edicao' => [
+                {...where, 'Reaberto': reaberto},
+              ],
+              _ => throw StateError(evento),
+            },
+          });
+        };
+        final foto = tentativa(false);
+        await expectLater(foto.conferirCancelamentoERP(aplicada: true), erro);
+        reaberto = true;
+        await foto.conferirCancelamentoERP(aplicada: true);
+        expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+      },
+    );
+
+    for (final agrupado in [false, true]) {
+      test(
+        'uso CO posterior comprovado duas vezes com vínculo e cadastro, agrupado=$agrupado',
+        () async {
+          final socket = MemorySocket();
+          Get.put<AppSocketConfig>(_SocketLocal(socket)..initSocket());
+          socket.onconnect('co', null);
+          final foto = tentativa(false);
+          final uso = salvo.copyWith(
+            horaInicio: '10:30:00',
+            horaFinalizacao: '10:40:00',
+            origem: 'CO',
+            codOrigem: 87,
+            item: '00002',
+            situacao: agrupado ? 'AGRUPADO' : 'CONFERIDO',
+          );
+          var modo = '';
+          var vinculos = 0;
+          var provas = 0;
+          socket.respond = (body) {
+            final evento = (socket.sent.last['event'] as String)
+                .split(' ')
+                .last;
+            final where = {
+              for (final f in body['Where'] ?? []) f['key']: f['value'],
+            };
+            if (where['Recuperacao'] == 'S') provas++;
+            if (evento == 'carrinho.percurso.estagio.consulta') {
+              vinculos++;
+              expect(where, {
+                'CodEmpresa': 1,
+                'CodCarrinhoPercurso': 31,
+                'Item': '00002',
+                'Origem': 'CO',
+                'CodOrigem': 87,
+                'CodCarrinho': 4,
+              });
+            }
+            final mudou = modo == 'instavel' && vinculos == 2;
+            final dados = switch (evento) {
+              'separacao.carrinho.edicao' => [
+                {
+                  ...where,
+                  if (where.containsKey('VersaoAnterior'))
+                    'Reaberto': false
+                  else
+                    'VersaoEdicao': modo == 'versao' && provas == 2
+                        ? 'C' * 64
+                        : 'B' * 64,
+                },
+              ],
+              'carrinho.percurso.estagio.select' => [
+                salvo.toJson(),
+                uso.toJson(),
+              ],
+              'expedicao.cancelamento.select' => [],
+              'separacao.item.select' => [
+                fn.toJson(),
+                {...qe.toJson(), if (modo == 'foto') 'Quantidade': '2.8765'},
+              ],
+              'carrinho.percurso.estagio.consulta' => [
+                {
+                  ...uso.toJson(),
+                  'Ativo': modo == 'inativo' ? 'N' : 'S',
+                  'CodigoBarrasCarrinho': '4',
+                  'NomeCarrinho': 'Teste',
+                  if (modo == 'outra') 'CodOrigem': 90,
+                  if (modo != 'ausente')
+                    'VinculoCOValido': modo == 'orfao' ? 'N' : 'S',
+                  'CarrinhoAgrupador': agrupado ? 'N' : (mudou ? 'N' : 'S'),
+                  'CodCarrinhoAgrupador': modo == 'destino'
+                      ? 4
+                      : agrupado
+                      ? (mudou ? 9 : 8)
+                      : null,
+                },
+              ],
+              'carrinho.select' => [
+                {
+                  ...cadastro,
+                  'Situacao': agrupado != (modo == 'cadastro')
+                      ? 'LIBERADO'
+                      : 'CONFERIDO',
+                },
+              ],
+              _ => throw StateError(evento),
+            };
+            socket.reply(body, {'Session': body['Session'], 'Data': dados});
+          };
+          for (final falha in [
+            'foto',
+            'inativo',
+            'outra',
+            'ausente',
+            'orfao',
+            'destino',
+            'cadastro',
+            'instavel',
+            'versao',
+          ]) {
+            modo = falha;
+            provas = vinculos = 0;
+            await expectLater(
+              foto.conferir(exigirConfirmacao: true),
+              erro,
+              reason: modo,
+            );
+          }
+          modo = 'ok';
+          provas = vinculos = 0;
+          await foto.conferir(exigirConfirmacao: true);
+          expect(provas, 2);
+          expect(vinculos, 2);
+          expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
+        },
+      );
+    }
+
+    test(
+      'decisão negativa trocada mantém a pendência sem chamar o servidor',
+      () async {
+        final foto = tentativa(true);
+        final registro = abrir();
+        await registro.exclusivo(() async {
+          await registro.guardar(foto);
+          await registro.marcarImpedida(foto);
+        });
+        final arquivo = pasta
+            .listSync(recursive: true)
+            .whereType<File>()
+            .singleWhere((f) => f.path.endsWith('.json'));
+        final dados = jsonDecode(await arquivo.readAsString());
+        dados['Decisao']['Resultado']['CodCarrinho'] = 99;
+        await arquivo.writeAsString(jsonEncode(dados));
+        await expectLater(
+          abrir().resolver((_) async => fail('decisão inválida')),
+          erro,
+        );
+        expect(registro.existe, isTrue);
+      },
+    );
+
     for (final (fim, mesmoUsuario) in [
       for (final estado in ['SEPARADO', 'CANCELADA', 'SEPARANDO'])
         for (final mesmo in [false, true]) (estado, mesmo),
@@ -504,6 +1017,8 @@ void main() {
               ],
               'separacao.item.select' => [
                 if (!cancelou && modo != 'invalido') qe.toJson(),
+                if (mesmoUsuario && !cancelou && modo == 'invalido')
+                  {...qe.toJson(), 'CodProduto': 77},
                 {
                   ...novo.toJson(),
                   if (modo == 'instavel' && leituras.isEven)
@@ -561,7 +1076,7 @@ void main() {
             hasLength(decisoes),
           );
           if (mesmoUsuario) {
-            expect(decisoes, reabriu ? 2 : greaterThan(1));
+            expect(decisoes, 2);
           } else {
             expect(decisoes, 0);
           }
@@ -819,7 +1334,13 @@ void main() {
             };
             final dados = switch (evento) {
               'separacao.carrinho.edicao' => [
-                {...filtros, 'Reaberto': false},
+                {
+                  ...filtros,
+                  if (filtros['Recuperacao'] == 'S')
+                    'VersaoEdicao': 'B' * 64
+                  else
+                    'Reaberto': false,
+                },
               ],
               'separar.select' => [
                 {...doc.toJson(), 'Situacao': 'SEPARADO PARCIAL'},
@@ -872,7 +1393,7 @@ void main() {
                       .toJson(),
                 ],
               ],
-              'expedicao.cancelamento.select' => [cp.toJson()],
+              'expedicao.cancelamento.select' => [if (cancelar) cp.toJson()],
               'carrinho.select' => [
                 if (cancelar && filtros['CodCarrinho'] != 4)
                   {

@@ -136,7 +136,7 @@ class ExpedicaoSepararModel {
         observacao: json['Observacao'],
         codMotivoCancelamento: json['CodMotivoCancelamento'],
         dataCancelamento:
-            AppHelper.tryStringToDateOrNull(json['DataCancelamento']),
+            AppHelper.dataCancelamento(json['DataCancelamento']),
         horaCancelamento: json['HoraCancelamento'],
         codUsuarioCancelamento: json['CodUsuarioCancelamento'],
         nomeUsuarioCancelamento: json['NomeUsuarioCancelamento'],

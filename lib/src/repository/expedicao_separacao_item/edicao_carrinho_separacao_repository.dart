@@ -57,8 +57,11 @@ class EdicaoCarrinhoSeparacaoRepository {
             linha[e.key] == e.value && (e.value is! int || linha[e.key] is int),
       );
 
-  Future<String> consultarVersao() async {
-    final versao = await _consultar(_chave, 'VersaoEdicao');
+  Future<String> consultarVersao({bool recuperacao = false}) async {
+    final versao = await _consultar({
+      ..._chave,
+      if (recuperacao) 'Recuperacao': 'S',
+    }, 'VersaoEdicao');
     if (versao is! String || !RegExp(r'^[0-9A-F]{64}$').hasMatch(versao)) {
       throw AppError('[50092] Versão de edição inválida. Atualize o carrinho.');
     }

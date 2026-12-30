@@ -54,6 +54,27 @@ class PendenciaCarrinho {
     await _arquivo.rename(_confirmado.path);
   }
 
+  Future<void> marcarImpedida(RecuperacaoOperacaoCarrinho foto) async {
+    final tentativa = foto.tentativa!;
+    final dados =
+        jsonDecode(await _arquivo.readAsString()) as Map<String, dynamic>;
+    if (dados['Operacao'] != foto.operacao ||
+        dados['Id'] != foto.operacao ||
+        dados['Servidor'] != servidor ||
+        dados['Usuario'] != usuario ||
+        dados.containsKey('Decisao')) {
+      throw AppError('A pendência mudou durante a resolução do carrinho.');
+    }
+    dados['Decisao'] = {
+      'Canal': tentativa.canal,
+      'VersaoEdicao': foto.versaoEdicao,
+      'Resultado': {...tentativa.chave, 'Aplicada': false},
+    };
+    final temporario = File('${_arquivo.path}.tmp');
+    await temporario.writeAsString(jsonEncode(dados), flush: true);
+    await temporario.rename(_arquivo.path);
+  }
+
   Future<void> exclusivo(Future<void> Function() executar) =>
       ArquivoPendencia(_arquivo).exclusivo(executar);
 
@@ -139,6 +160,7 @@ class PendenciaCarrinho {
       usuario: usuario,
       cancelamento: dados['Cancelar'],
       operacao: dados['Operacao'],
+      impedidaPersistida: dados.containsKey('Decisao'),
       versaoEdicao: dados['VersaoEdicao'],
       confirmados: [
         for (final i in dados['Itens'] as List)
@@ -154,9 +176,58 @@ class PendenciaCarrinho {
           }),
       ],
     );
+    if (foto.impedidaPersistida) {
+      final decisao = dados['Decisao'];
+      final tentativa = foto.tentativa;
+      if (confirmado ||
+          tentativa == null ||
+          decisao is! Map ||
+          decisao.length != 3 ||
+          decisao['Canal'] != tentativa.canal ||
+          decisao['VersaoEdicao'] != foto.versaoEdicao ||
+          !tentativa.corresponde(decisao['Resultado']) ||
+          decisao['Resultado']['Aplicada'] != false) {
+        throw AppError('A decisão não corresponde à tentativa original.');
+      }
+    }
     await conferir(foto);
     // A resolução pode ter promovido o arquivo durante a releitura.
     await concluir();
+  }
+
+  /// Sob a trava de resolver. Só descarta o original depois de persistir a
+  /// foto, a decisão do UUID e a referência da auditoria do ERP.
+  Future<void> arquivarCancelada(
+    String operacao,
+    bool aplicada,
+    int cancelamento,
+  ) async {
+    final arquivo = confirmado ? _confirmado : _arquivo;
+    final dados =
+        jsonDecode(await arquivo.readAsString()) as Map<String, dynamic>;
+    if (dados['Operacao'] != operacao ||
+        dados['Id'] != operacao ||
+        dados['Servidor'] != servidor ||
+        dados['Usuario'] != usuario ||
+        (confirmado && !aplicada)) {
+      throw AppError('A operação de origem mudou durante o arquivamento.');
+    }
+    final historico = File('${_arquivo.path}.erp-$operacao');
+    final temporario = File('${historico.path}.tmp');
+    final conteudo = jsonEncode({
+      ...dados,
+      'SituacaoDocumento': 'CANCELADA',
+      'CodCancelamento': cancelamento,
+      'Aplicada': aplicada,
+    });
+    if (historico.existsSync()) {
+      if (await historico.readAsString() != conteudo) {
+        throw AppError('Já existe um histórico diferente para o mesmo UUID.');
+      }
+      return;
+    }
+    await temporario.writeAsString(conteudo, flush: true);
+    await temporario.rename(historico.path);
   }
 
   /// Usado apenas sob a mesma trava da escrita, após resposta definitiva.

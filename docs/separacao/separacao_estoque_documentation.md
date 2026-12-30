@@ -85,7 +85,7 @@ Por exemplo, se a sobra era 10 e o sistema já registrou 4 retiradas, aparecem 6
 
 Se o carrinho mudou, a coluna **Sobra** é histórica. Verifique o conteúdo atual e evite repetir retiradas. Se a recuperação não foi aplicada, não retire produtos por essa tentativa. Consulte o [diagnóstico de recusas e resposta perdida](../contratos/recuperar-carrinho.md#falha-e-revisão).
 
-**Supervisão F11** permite que um supervisor autorizado escolha uma revisão pendente da separação. Use **Consultar reserva** quando outra estação estiver revisando. Se houver sobras e o histórico mudou, somente um supervisor poderá concluir após conferir fisicamente o carrinho. Não use o plano antigo para repetir retiradas.
+**Supervisão F11** permite que um supervisor autorizado escolha uma revisão pendente da separação. Use **Consultar reserva** quando outra estação estiver revisando. Se houver sobras e o histórico mudou, somente um supervisor poderá concluir após conferir fisicamente o carrinho. Não use o plano antigo para repetir retiradas. Se você não tiver permissão para concluir, o sistema salva a revisão para depois. Solicite a conferência física ao supervisor. F5 e os demais carrinhos liberados continuam disponíveis.
 
 Se você recuperou o carrinho e também tem permissão de supervisor, a tela identifica a **Supervisão** quando o histórico mudou e havia sobras previstas. Confira o carrinho antes de confirmar. O aviso de leitura vale tanto para a recuperação pela tela inicial quanto para a recuperação dentro do carrinho.
 

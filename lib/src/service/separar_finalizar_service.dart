@@ -3,11 +3,13 @@ import 'package:get/get.dart';
 import '../app/app_error.dart';
 import '../app/app_socket_config.dart';
 import '../model/expedicao_separar_consulta_model.dart';
+import '../model/expedicao_separar_model.dart';
 import '../model/expedicao_situacao_model.dart';
 import '../model/pagination/query_builder.dart';
 import '../repository/expedicao_carrinho_percurso/carrinho_percurso_repository.dart';
 import '../repository/expedicao_separar/finalizacao_separacao_repository.dart';
 import '../repository/expedicao_separar/separar_repository.dart';
+import 'cancelamento_service.dart';
 import 'carrinho_recovery_validation.dart';
 import 'socket_mutation_action.dart';
 import 'pendencia_carrinho.dart';
@@ -83,9 +85,7 @@ class SepararFinalizarService {
     }
   }
 
-  Future<String> _consultar({String? esperado}) async {
-    final socket = Get.find<AppSocketConfig>();
-    final inicio = socket.sessionId;
+  Future<ExpedicaoSepararModel> _documento({String? esperado}) async {
     final doc = (await SepararRepository().select(
       QueryBuilder()
           .equals('CodEmpresa', documento.codEmpresa)
@@ -100,6 +100,13 @@ class SepararFinalizarService {
         (esperado != null && doc.situacao != esperado)) {
       throw AppError('[50092] A separação mudou. Confira o documento.');
     }
+    return doc;
+  }
+
+  Future<String> _consultar({String? esperado}) async {
+    final socket = Get.find<AppSocketConfig>();
+    final inicio = socket.sessionId;
+    final doc = await _documento(esperado: esperado);
     await validarPercurso(documento, doc.situacao, esperado: percurso);
 
     await CarrinhoRecoveryValidation.reloadAndValidate(
@@ -164,33 +171,120 @@ class SepararFinalizarService {
   ) async {
     final socket = Get.find<AppSocketConfig>();
     final inicio = socket.sessionId;
-    var impedida = false;
-    final tentativa = foto.tentativa;
-    if (!confirmado && tentativa != null) {
-      if (inicio == null || socket.servidor != registro.servidor) {
-        throw AppError('Reconecte ao servidor original da separação.');
+    final revisao = socket.recovery.revision;
+    void validarSessao() {
+      if (inicio == null ||
+          inicio != socket.sessionId ||
+          socket.servidor != registro.servidor ||
+          revisao != socket.recovery.revision) {
+        throw AppError(
+          'Conexão ou dados alterados durante a resolução do carrinho.',
+        );
       }
+    }
+
+    validarSessao();
+    var impedida = foto.impedidaPersistida;
+    if (impedida && confirmado) {
+      throw AppError('O recibo diverge da decisão do servidor.');
+    }
+    final tentativa = foto.tentativa;
+    if (!confirmado && !impedida && tentativa != null) {
       confirmado = await tentativa.resolver(socket);
       if (confirmado) {
         await registro.marcarConfirmado();
       } else {
+        await registro.marcarImpedida(foto);
         impedida = true;
       }
     }
-    if (inicio == null ||
-        inicio != socket.sessionId ||
-        socket.servidor != registro.servidor) {
-      throw AppError('Conexão alterada durante a resolução do carrinho.');
+    validarSessao();
+    final cabecalho = tentativa == null ? null : await _documento();
+    if (cabecalho != null && cabecalho.situacao == 'CANCELADA') {
+      validarSessao();
+      socket.cancelarDocumentoSE(
+        documento.codEmpresa,
+        documento.codSepararEstoque,
+        avisarTela: true,
+      );
+      final cancelamento = await _auditarCancelamentoERP(cabecalho);
+      await foto.conferirCancelamentoERP(aplicada: confirmado);
+      validarSessao();
+      await registro.arquivarCancelada(
+        foto.operacao!,
+        confirmado,
+        cancelamento,
+      );
+      validarSessao();
+      socket.recovery.registrarResultadoLote(
+        'O ERP cancelou a separação ${documento.codSepararEstoque}. '
+        'A tentativa foi arquivada sem reenvio.',
+      );
+      return;
     }
-    await _reconciliar(
-      ({required bool exigirConfirmacao, required bool armazenagem}) =>
-          foto.conferir(
-            exigirConfirmacao: exigirConfirmacao,
-            armazenagem: armazenagem,
-            confirmadoLocal: confirmado,
-            impedida: impedida,
-          ),
-      confirmado: confirmado,
+    validarSessao();
+    await foto.conferir(
+      exigirConfirmacao: confirmado,
+      impedida: impedida,
+      relerDocumento: _relerDocumento,
+    );
+    validarSessao();
+    if (impedida) {
+      socket.recovery.registrarResultadoLote(
+        'O servidor impediu a tentativa no carrinho ${foto.etapa.codCarrinho}. '
+        'Não houve reenvio.',
+      );
+    }
+  }
+
+  Future<int> _auditarCancelamentoERP(ExpedicaoSepararModel doc) async {
+    final empresa = documento.codEmpresa;
+    final id = documento.codSepararEstoque;
+    final p = (await CarrinhoPercursoRepository().select(
+      QueryBuilder()
+          .equals('CodEmpresa', empresa)
+          .equals('CodCarrinhoPercurso', percurso),
+    )).singleOrNull;
+    final a = (await CancelamentoService().selectOrigem(
+      codEmpresa: empresa,
+      origem: 'SE',
+      codOrigem: id,
+    )).singleOrNull;
+    if (p == null ||
+        p.codEmpresa != empresa ||
+        p.codCarrinhoPercurso != percurso ||
+        p.origem != 'SE' ||
+        p.codOrigem != id ||
+        p.situacao != 'CANCELADA' ||
+        a == null ||
+        a.codEmpresa != empresa ||
+        a.origem != 'SE' ||
+        a.codOrigem != id ||
+        a.itemOrigem.trim().isNotEmpty ||
+        a.codCancelamento <= 0 ||
+        a.codUsuarioCancelamento <= 0 ||
+        (a.codMotivoCancelamento ?? 0) <= 0 ||
+        a.codUsuarioCancelamento != doc.codUsuarioCancelamento ||
+        a.codMotivoCancelamento != doc.codMotivoCancelamento ||
+        a.dataCancelamento != doc.dataCancelamento ||
+        a.horaCancelamento.trim() != doc.horaCancelamento?.trim() ||
+        !RegExp(r'^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$')
+            .hasMatch(a.horaCancelamento.trim())) {
+      throw AppError(
+        '[50092] Confira o percurso e a auditoria do cancelamento da separação.',
+      );
+    }
+    return a.codCancelamento;
+  }
+
+  Future<({bool fechado, bool armazenagem})> _relerDocumento() async {
+    final estado = await _consultar();
+    await verificarFechamento(estado);
+    return (
+      fechado: fechados.contains(estado),
+      armazenagem:
+          documento.origem == 'CP' &&
+          const {'SEPARADO', 'SEPARADO PARCIAL'}.contains(estado),
     );
   }
 
@@ -200,13 +294,10 @@ class SepararFinalizarService {
   }) async {
     final socket = Get.find<AppSocketConfig>();
     final inicio = socket.sessionId;
-    final estado = await _consultar();
-    await verificarFechamento(estado);
+    final estado = await _relerDocumento();
     await conferir(
-      exigirConfirmacao: confirmado || fechados.contains(estado),
-      armazenagem:
-          documento.origem == 'CP' &&
-          const {'SEPARADO', 'SEPARADO PARCIAL'}.contains(estado),
+      exigirConfirmacao: confirmado || estado.fechado,
+      armazenagem: estado.armazenagem,
     );
     if (inicio == null || inicio != socket.sessionId) {
       throw AppError('A conexão mudou durante a confirmação do carrinho.');

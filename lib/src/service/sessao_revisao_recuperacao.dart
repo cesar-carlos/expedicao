@@ -6,6 +6,13 @@ import '../app/app_error.dart';
 import '../repository/expedicao_carrinho_percurso/recuperacao_carrinho_repository.dart';
 import '../repository/expedicao_carrinho_percurso/revisao_recuperacao_repository.dart';
 
+class RevisaoExigeSupervisor extends AppError {
+  RevisaoExigeSupervisor()
+    : super(
+        'O carrinho mudou. Solicite a conferência física pelo menu Supervisão F11.',
+      );
+}
+
 /// A reserva pertence ao socket. Nenhum total é aplicado otimisticamente.
 class SessaoRevisaoRecuperacao extends ChangeNotifier {
   final RevisaoRecuperacaoRepository repositorio;
@@ -163,6 +170,13 @@ class SessaoRevisaoRecuperacao extends ChangeNotifier {
     if (_falha == null) await _registrar(item: item, total: total);
   }
 
+  Future<Never> _semPermissao(RevisaoRecuperacao revisao) async {
+    if (revisao.minhaSessao) await repositorio.liberar(revisao);
+    _validar();
+    if (revisao.exigeSupervisao) throw RevisaoExigeSupervisor();
+    throw AppError('Confira a autorização para a revisão deste carrinho.');
+  }
+
   Future<bool> executar(
     Future<bool> Function(SessaoRevisaoRecuperacao) mostrar, {
     Future<void> Function(RevisaoRecuperacao)? antesDaCiencia,
@@ -173,6 +187,7 @@ class SessaoRevisaoRecuperacao extends ChangeNotifier {
       _validar();
       return ok;
     }
+    if (!atual.podeRevisar) await _semPermissao(atual);
     if (atual.reservadaPorOutra) {
       final continuar = await mostrar(this);
       _validar();
@@ -181,12 +196,7 @@ class SessaoRevisaoRecuperacao extends ChangeNotifier {
       if (atual.reservadaPorOutra) {
         throw AppError('A revisão continua reservada em outra estação.');
       }
-    }
-    if (!atual.podeRevisar) {
-      if (atual.minhaSessao) await repositorio.liberar(atual);
-      throw AppError(
-        'O carrinho mudou. Solicite a um supervisor que confira o conteúdo físico e o histórico pelo menu Supervisão F11.',
-      );
+      if (!atual.podeRevisar) await _semPermissao(atual);
     }
     await _enviar();
     var proximaRenovacao = 40;
@@ -219,10 +229,7 @@ class SessaoRevisaoRecuperacao extends ChangeNotifier {
     ultima.conferir(atual.itens, comIdentidade: true);
     _validar();
     if (ultima.revisada) return true;
-    if (!ultima.podeRevisar) {
-      if (ultima.minhaSessao) await repositorio.liberar(ultima);
-      throw AppError('Solicite a revisão a um supervisor.');
-    }
+    if (!ultima.podeRevisar) await _semPermissao(ultima);
     if (!ultima.minhaSessao ||
         ultima.versao != atual.versao ||
         ultima.alterada != atual.alterada ||

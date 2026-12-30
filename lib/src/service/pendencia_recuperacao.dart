@@ -31,6 +31,7 @@ enum _ResultadoRevisao { adiada, comum, supervisionada }
 class PendenciaRecuperacao {
   final AppSocketConfig socket;
   final RevisarRecuperacao revisar;
+  final Future<void> Function(TentativaRecuperacao)? solicitarSupervisao;
   final ConfirmarLeituraSupervisao confirmarLeitura;
   late final _historico = RevisaoRecuperacaoRepository(
     socket,
@@ -55,6 +56,7 @@ class PendenciaRecuperacao {
     this.documento,
     this.usuario, {
     required this.revisar,
+    this.solicitarSupervisao,
     required this.confirmarLeitura,
     Directory? diretorio,
   }) : servidor = socket.servidor,
@@ -235,6 +237,16 @@ class PendenciaRecuperacao {
       if (!supervisionada) return _ResultadoRevisao.comum;
       await _registrarAviso(resultado.tentativa, resultado.destino!);
       return _ResultadoRevisao.supervisionada;
+    } on RevisaoExigeSupervisor {
+      // Nunca converter ciência incerta, supervisão ou plano legado em adiamento.
+      if (supervisionada ||
+          repositorio != null ||
+          resultado.itens.isEmpty ||
+          resultado.destino == null) {
+        rethrow;
+      }
+      await solicitarSupervisao?.call(resultado.tentativa);
+      return _ResultadoRevisao.adiada;
     } finally {
       sessao.dispose();
     }

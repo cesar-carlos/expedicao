@@ -229,6 +229,18 @@ Registre a revisão do servidor e do desktop. Os testes de serviço estão em [p
 | Recusa do cancelamento | Nenhuma nova auditoria. Reconsultar as marcas e confirmar novamente. |
 | Reabrir com falta e itens físicos | A marca continua `QE`. Apenas itens físicos voltam a `SP`. |
 
+## Queda ao salvar ou cancelar o carrinho
+
+Em homologação, use os dois coletores na mesma API atualizada e separe uma tentativa por cenário. Registre o UUID e confira que o cliente nunca repete o comando original. Consulte a [prova por UUID](contratos/finalizacao-separacao.md#prova-de-recuperação-por-uuid).
+
+| Cenário | Resultado esperado |
+| --- | --- |
+| Interromper antes da execução. Após `Aplicada=false`, encerrar o coletor durante a releitura e reabrir. | A decisão permanece em disco. O cliente retoma só as consultas. A revisão exige duas provas iguais e os saldos atuais. |
+| Na outra estação, corrigir ou retirar QE. Repetir com duas linhas do mesmo produto e unidade, cada uma com sua marca. | Após decisão negativa, aceitar os vínculos distintos e estáveis. Recusar marca repetida, vínculo ambíguo ou saldo divergente. Não mudar a regra para novas gravações. |
+| Perder a resposta positiva e, na outra estação, avançar o carrinho para CO e agrupar. | Exigir `VinculoCOValido=S`, cadastro `LIBERADO` e destino válido. Ao desagrupar, conferir `CONFERIDO` e ausência de destino. Uma mudança durante a conferência conserva a pendência. |
+| Cancelar o documento pelo ERP com a tentativa pendente. | Exigir cabeçalho, percurso e estágio cancelados, decisão do UUID e auditoria SE compatível. Se aplicada, conferir CP e itens no cancelamento ou o ciclo F6 no salvamento. Preservar histórico e bloqueio da edição. |
+| Nos dois F11, alterar o histórico de uma recuperação com sobras e retomar como autor sem supervisão. | Adiar com aviso. F5 e demais carrinhos liberados continuam disponíveis. Se cair ao liberar a reserva própria, manter a pendência até a releitura. |
+
 ## Teste com os dois coletores
 
 Para validar faltas e cancelamento em duas telas, use uma base de teste com V000046 verificada e registro de falta habilitado. Abra o mesmo documento em duas sessões, uma no Windows e outra no `exp` com as correções de cancelamento e a falta habilitada em debug ou por `--dart-define=FALTA_ESTOQUE_TESTE=true`. Registre as versões dos dois aplicativos. Use o autor da falta para os testes de alteração.

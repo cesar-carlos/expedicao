@@ -32,6 +32,18 @@ class AppHelper {
     }
   }
 
+  /// Datas SQL do cabeçalho e da auditoria não admitem a normalização
+  /// de dias inexistentes por DateTime.parse.
+  static DateTime? dataCancelamento(String? texto) {
+    if (texto == null) return null;
+    final data = DateTime.tryParse(texto);
+    if (data == null || data.year <= 1970 ||
+        data.toIso8601String().substring(0, 10) != texto.split(RegExp('[T ]')).first) {
+      return null;
+    }
+    return data;
+  }
+
   static DateTime? tryStringToDateOrNull(String? value) {
     try {
       if (value == null) return null;

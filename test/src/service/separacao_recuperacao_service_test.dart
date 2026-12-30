@@ -308,9 +308,12 @@ void main() {
     };
   });
   tearDown(() => Get.reset());
+  final solicitacoes = <Object?>[];
+  setUp(solicitacoes.clear);
   Future<RecuperacaoPreparada> preparar([bool interno = false]) =>
       processo.prepararRecuperacao(
         revisar: revisar,
+        solicitarSupervisao: (t) async => solicitacoes.add(t.chave['Operacao']),
         confirmarLeitura: confirmarLeitura,
         socket: config,
         carrinho: 4,
@@ -585,17 +588,24 @@ void main() {
         if (interno) usos.add(destino);
         alterada = true;
         reserva.podeRevisar = false;
-        await expectLater(executar(interno), throwsA(isA<AppError>()));
+        await executar(interno);
         expect(vistas, isEmpty);
-        expect(registro().arquivo.temRecuperacao, isTrue);
+        expect(solicitacoes, [recibo['Operacao']]);
+        expect(registro().arquivo.temRecuperacao, isFalse);
+        expect(registro().arquivo.revisaoAdiada.existsSync(), isTrue);
+        expect(config.recovery.blocksMutation, isFalse);
+        await config.recovery.beforeMutation();
         expect(
           socket.sent.where((e) => e['event'].endsWith('.reservar')),
           isEmpty,
         );
         config.recovery.register(processo, () async {});
         revisada = true;
+        registro().agendar();
         await config.recovery.refresh();
         expect(registro().arquivo.temRecuperacao, isFalse);
+        expect(registro().arquivo.revisaoAdiada.existsSync(), isFalse);
+        expect(escritas(), hasLength(1));
         expect(ciencias(), isEmpty);
       },
     );
@@ -606,10 +616,12 @@ void main() {
     () async {
       alterada = true;
       aoRevisar = () => reserva.podeRevisar = false;
-      await expectLater(executar(), throwsA(isA<AppError>()));
+      await executar();
       expect(socket.sent.last['event'], endsWith('.liberar'));
       expect(ciencias(), isEmpty);
-      expect(registro().arquivo.temRecuperacao, isTrue);
+      expect(registro().arquivo.temRecuperacao, isFalse);
+      expect(registro().arquivo.revisaoAdiada.existsSync(), isTrue);
+      expect(config.recovery.blocksMutation, isFalse);
     },
   );
 
@@ -888,6 +900,72 @@ void main() {
       expect(ciencias(), hasLength(1));
       expect(escritas(), hasLength(1));
       expect(arquivo.temRecuperacao, isFalse);
+    },
+  );
+
+  test(
+    'F11 remoto sem autorização adia o plano sem impedir outras ações',
+    () async {
+      aceitar = false;
+      await executar();
+      final remota = PendenciaRecuperacao(
+        config,
+        1,
+        71,
+        7,
+        revisar: revisar,
+        solicitarSupervisao: (t) async => solicitacoes.add(t.chave['Operacao']),
+        confirmarLeitura: confirmarLeitura,
+        diretorio: Directory('${pasta.path}/remota'),
+      );
+      alterada = true;
+      reserva.podeRevisar = false;
+      reserva.dona = 'outra';
+      final inicio = socket.sent.length;
+      config.recovery.register(processo, () async {});
+      config.recovery.registerReview(processo, remota.revisarRemotas);
+      await config.recovery.refresh();
+      await config.recovery.beforeMutation();
+      expect(solicitacoes, [recibo['Operacao']]);
+      expect(remota.arquivo.revisaoAdiada.existsSync(), isTrue);
+      expect(reserva.dona, 'outra');
+      expect(
+        socket.sent.skip(inicio).where((m) => m.containsKey('Mutation')),
+        isEmpty,
+      );
+      expect(config.recovery.blocksMutation, isFalse);
+    },
+  );
+
+  test(
+    'resposta perdida na liberação não transforma incerteza em adiamento',
+    () async {
+      alterada = true;
+      aoRevisar = () => reserva.podeRevisar = false;
+      final responder = socket.respond!;
+      socket.respond = (body) {
+        if (socket.sent.last['event'].endsWith('.liberar')) {
+          socket.onclose('transport close');
+          return;
+        }
+        responder(body);
+      };
+      await expectLater(executar(), throwsA(isA<AppError>()));
+      final local = registro().arquivo;
+      expect(local.temRecuperacao, isTrue);
+      expect(local.revisaoAdiada.existsSync(), isFalse);
+      expect(config.recovery.blocksMutation, isTrue);
+      socket.onconnect('outra-sessao', null);
+      config.recovery.register(processo, () async {});
+      await config.recovery.refresh();
+      expect(local.temRecuperacao, isFalse);
+      expect(local.revisaoAdiada.existsSync(), isTrue);
+      expect(ciencias(), isEmpty);
+      expect(escritas(), hasLength(1));
+      expect(
+        socket.sent.where((m) => m['event'].endsWith('.liberar')),
+        hasLength(1),
+      );
     },
   );
 

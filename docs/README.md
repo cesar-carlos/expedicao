@@ -12,6 +12,8 @@ Para integrar o desktop à API, comece pelos [contratos](./contratos/README.md).
 
 Para instalar a [versão 1.3.0+31](../CHANGELOG.md), pause a operação, confirme a base de destino e a compatibilidade SQL 130 ou superior, aplique as migrações até a **V000055** e atualize todas as instâncias da API antes de substituir os coletores. Evite misturar versões. O retorno de `/health` e a [política de versões](./versoes.md) não comprovam a migração da base.
 
+Para testar o código posterior à versão +31, atualize primeiro todas as instâncias da API. Confira o modo `Recuperacao=S` com validação por linha, `ItemSolicitadoQE`, `VinculoCOValido` e a consulta de bloqueios do F11. O [roteiro de quedas ao salvar ou cancelar](./validacao-windows.md#queda-ao-salvar-ou-cancelar-o-carrinho) exige esses contratos. A versão do instalador já publicado não inclui essas mudanças.
+
 | Recurso | O que conferir no servidor |
 | --- | --- |
 | [F7, F8](./contratos/separar-conferir-tudo.md#resolução-de-uma-tentativa-na-v000029), salvamento e cancelamento na separação | V000029 para resolver tentativas interrompidas. |

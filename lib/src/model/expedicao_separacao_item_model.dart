@@ -8,6 +8,8 @@ class ExpedicaoSeparacaoItemModel {
   final int codSepararEstoque;
   final String item;
   final String sessionId;
+  // Somente leitura. O servidor resolve a ocorrência vinculada à marca.
+  final String? itemSolicitadoQE;
   final String situacao;
   final int codCarrinhoPercurso;
   final String itemCarrinhoPercurso;
@@ -26,6 +28,7 @@ class ExpedicaoSeparacaoItemModel {
     required this.codSepararEstoque,
     required this.item,
     required this.sessionId,
+    this.itemSolicitadoQE,
     required this.situacao,
     required this.codCarrinhoPercurso,
     required this.itemCarrinhoPercurso,
@@ -60,6 +63,7 @@ class ExpedicaoSeparacaoItemModel {
       codSepararEstoque: codSepararEstoque ?? this.codSepararEstoque,
       item: item ?? this.item,
       sessionId: sessionId ?? this.sessionId,
+      itemSolicitadoQE: itemSolicitadoQE,
       situacao: situacao ?? this.situacao,
       codCarrinhoPercurso: codCarrinhoPercurso ?? this.codCarrinhoPercurso,
       itemCarrinhoPercurso: itemCarrinhoPercurso ?? this.itemCarrinhoPercurso,
@@ -103,6 +107,7 @@ class ExpedicaoSeparacaoItemModel {
         codSepararEstoque: json['CodSepararEstoque'],
         item: AppHelper.itemSequenceKey(json['Item']),
         sessionId: json['SessionId'],
+        itemSolicitadoQE: json['ItemSolicitadoQE'],
         situacao: json['Situacao'],
         codCarrinhoPercurso: json['CodCarrinhoPercurso'],
         itemCarrinhoPercurso: json['ItemCarrinhoPercurso'],
@@ -137,6 +142,7 @@ class ExpedicaoSeparacaoItemModel {
       codUnidadeMedida == outra.codUnidadeMedida &&
       codSeparador == outra.codSeparador &&
       sessionId == outra.sessionId &&
+      itemSolicitadoQE == outra.itemSolicitadoQE &&
       dataSeparacao == outra.dataSeparacao &&
       horaSeparacao == outra.horaSeparacao &&
       quantidadeExata == outra.quantidadeExata;

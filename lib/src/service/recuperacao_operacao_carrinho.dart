@@ -12,6 +12,7 @@ import '../model/expedicao_origem_model.dart';
 import '../model/expedicao_separacao_item_model.dart';
 import '../model/falta_estoque_quantidade.dart';
 import '../model/pagination/query_builder.dart';
+import '../repository/expedicao_carrinho_percurso/carrinho_percurso_estagio_consulta_repository.dart';
 import '../repository/expedicao_carrinho_percurso/carrinho_percurso_estagio_repository.dart';
 import '../repository/expedicao_separacao_item/separacao_item_repository.dart';
 import '../repository/expedicao_separar/separar_repository.dart';
@@ -27,6 +28,7 @@ class RecuperacaoOperacaoCarrinho {
   final bool cancelamento;
   // Ausente apenas em pendências gravadas antes da V29.
   final String? operacao;
+  final bool impedidaPersistida;
   late final OperacaoCarrinhoSE? tentativa;
   final List<ExpedicaoSeparacaoItemModel> itens;
 
@@ -35,6 +37,7 @@ class RecuperacaoOperacaoCarrinho {
     required this.usuario,
     this.versaoEdicao,
     this.operacao,
+    this.impedidaPersistida = false,
     required this.cancelamento,
     required Iterable<ExpedicaoSeparacaoItemModel> confirmados,
   }) : itens = List.unmodifiable(confirmados) {
@@ -112,19 +115,95 @@ class RecuperacaoOperacaoCarrinho {
         .allRows(),
   );
 
+  Future<List<ExpedicaoCancelamentoModel>> _lerAuditoriaCP() =>
+      CancelamentoService().selectOrigem(
+        codEmpresa: etapa.codEmpresa,
+        origem: ExpedicaoOrigemModel.carrinhoPercurso,
+        codOrigem: etapa.codCarrinhoPercurso,
+        itemOrigem: AppHelper.itemSequenceKey(etapa.item),
+      );
+
+  bool _mesmaOrigem(ExpedicaoCarrinhoPercursoEstagioModel atual) =>
+      atual.origem == 'SE' &&
+      atual.codOrigem == etapa.codOrigem &&
+      atual.codPercursoEstagio == etapa.codPercursoEstagio &&
+      atual.codUsuarioInicio == etapa.codUsuarioInicio &&
+      atual.dataInicio == etapa.dataInicio &&
+      atual.horaInicio == etapa.horaInicio;
+
+  /// O ERP pode preservar SP e FN. A situação do cadastro físico já pode
+  /// refletir outro uso e não serve de prova do cancelamento original.
+  Future<void> conferirCancelamentoERP({required bool aplicada}) async {
+    final original = (await CarrinhoPercursoEstagioRepository().select(
+      QueryBuilder()
+          .equals('CodEmpresa', etapa.codEmpresa)
+          .equals('CodCarrinhoPercurso', etapa.codCarrinhoPercurso)
+          .equals('Item', AppHelper.itemSequenceKey(etapa.item)),
+    )).singleOrNull;
+    if (operacao == null ||
+        original == null ||
+        original.codEmpresa != etapa.codEmpresa ||
+        original.codCarrinhoPercurso != etapa.codCarrinhoPercurso ||
+        !AppHelper.sameGridItem(original.item, etapa.item) ||
+        original.codCarrinho != etapa.codCarrinho ||
+        !_mesmaOrigem(original) ||
+        original.situacao != 'CANCELADA') {
+      _divergencia('Estágio do cancelamento pelo ERP incompatível');
+    }
+    if (!aplicada) return;
+    if (cancelamento) {
+      validar([original], await consultarItens(etapa), await _lerAuditoriaCP());
+      return;
+    }
+    final repo = EdicaoCarrinhoSeparacaoRepository.pendencia(
+      Get.find<AppSocketConfig>(),
+      etapa,
+    );
+    if (!await repo.reaberto(usuario, versaoEdicao!)) {
+      _divergencia(
+        'Salvamento sem prova de reabertura anterior ao cancelamento',
+      );
+    }
+  }
+
   Future<void> conferir({
     bool exigirConfirmacao = false,
     bool armazenagem = false,
-    bool? confirmadoLocal,
     bool impedida = false,
+    Future<({bool fechado, bool armazenagem})> Function()? relerDocumento,
   }) async {
-    Future<List<ExpedicaoCancelamentoModel>> lerAuditoria() =>
-        CancelamentoService().selectOrigem(
-          codEmpresa: etapa.codEmpresa,
-          origem: ExpedicaoOrigemModel.carrinhoPercurso,
-          codOrigem: etapa.codCarrinhoPercurso,
-          itemOrigem: AppHelper.itemSequenceKey(etapa.item),
-        );
+    final socket = Get.find<AppSocketConfig>();
+    final revisao = socket.recovery.revision;
+    final servidor = socket.servidor;
+    final edicao = versaoEdicao == null
+        ? null
+        : EdicaoCarrinhoSeparacaoRepository.pendencia(socket, etapa);
+    final prova = operacao == null
+        ? null
+        : await edicao!.consultarVersao(recuperacao: true);
+    final documento = await relerDocumento?.call();
+    await _conferir(
+      edicao,
+      exigirConfirmacao: exigirConfirmacao || documento?.fechado == true,
+      armazenagem: documento?.armazenagem ?? armazenagem,
+      confirmado: exigirConfirmacao,
+      impedida: impedida,
+    );
+    if (prova != null &&
+        (await edicao!.consultarVersao(recuperacao: true) != prova ||
+            socket.servidor != servidor ||
+            socket.recovery.revision != revisao)) {
+      _divergencia('A separação mudou durante a recuperação');
+    }
+  }
+
+  Future<void> _conferir(
+    EdicaoCarrinhoSeparacaoRepository? edicao, {
+    required bool exigirConfirmacao,
+    required bool armazenagem,
+    required bool confirmado,
+    required bool impedida,
+  }) async {
     Future<List<ExpedicaoCarrinhoPercursoEstagioModel>> lerHistorico() =>
         CarrinhoPercursoEstagioRepository().select(
           QueryBuilder()
@@ -142,18 +221,11 @@ class RecuperacaoOperacaoCarrinho {
         .singleOrNull;
     if (original == null) _divergencia('Estágio original ausente ou duplicado');
     final aberto = original.situacao == 'SEPARANDO';
-    final confirmado = confirmadoLocal ?? exigirConfirmacao;
     if ((impedida && (operacao == null || confirmado)) ||
         (operacao != null && !confirmado && !impedida)) {
       _divergencia('Resolução incompatível com a tentativa');
     }
     final contexto = PercursoSeparacao(etapa.codEmpresa, etapa.codOrigem);
-    final edicao = versaoEdicao == null
-        ? null
-        : EdicaoCarrinhoSeparacaoRepository.pendencia(
-            Get.find<AppSocketConfig>(),
-            etapa,
-          );
     // O F6 registra a versão exata que foi salva. A prova do ciclo anterior
     // não substitui a conferência do vínculo, do cadastro e do ciclo atual.
     final reaberto =
@@ -166,9 +238,9 @@ class RecuperacaoOperacaoCarrinho {
         edicao != null &&
         (impedida || original.codUsuarioFinalizacao != usuario) &&
         !reaberto;
-    final conferirCP = cancelamento || remoto || reaberto;
+    final conferirCP = operacao != null || cancelamento || remoto || reaberto;
     final auditoria = conferirCP
-        ? await lerAuditoria()
+        ? await _lerAuditoriaCP()
         : <ExpedicaoCancelamentoModel>[];
     if (aberto && edicao != null && (!exigirConfirmacao || reaberto)) {
       final versao = await edicao.consultarVersao();
@@ -181,9 +253,13 @@ class RecuperacaoOperacaoCarrinho {
         atuais,
         auditoria,
         permitirMovimentoSP: versao != versaoEdicao,
+        impedida: impedida,
         reaberto: reaberto,
       );
       await contexto.validarEstagio(atual);
+      if (operacao != null) {
+        _exigirMesmasLeituras(atuais, _indexar(await consultarItens(etapa)));
+      }
       if (await edicao.consultarVersao() != versao) {
         _divergencia('Edição instável após atualização do carrinho');
       }
@@ -205,7 +281,8 @@ class RecuperacaoOperacaoCarrinho {
       await contexto.validarEstagio(atual);
       return;
     }
-    Future<void> validarCadastro() async {
+    Future<(String, int?)?> validarCadastro() async {
+      (String, int?)? vinculo;
       if (!identical(atual, ultimo)) {
         final estados = switch ((ultimo.origem, ultimo.situacao)) {
           ('SE', 'SEPARANDO') => const {'EM SEPARACAO'},
@@ -213,9 +290,14 @@ class RecuperacaoOperacaoCarrinho {
           ('SE', 'CANCELADA') => const {'LIBERADO'},
           ('CO', 'CONFERINDO') => const {'EM CONFERENCIA'},
           ('CO', 'CONFERIDO') => const {'CONFERIDO'},
+          ('CO', 'AGRUPADO') => const {'LIBERADO'},
           ('CO', 'CANCELADA') => const {'SEPARADO'},
           _ => _divergencia('Uso posterior incompatível'),
         };
+        if (ultimo.origem == 'CO' &&
+            const {'CONFERIDO', 'AGRUPADO'}.contains(ultimo.situacao)) {
+          vinculo = await _vinculoCO(ultimo);
+        }
         await contexto.validarCarrinho(etapa.codCarrinho, estados);
       } else {
         await contexto.validarCarrinho(
@@ -226,12 +308,13 @@ class RecuperacaoOperacaoCarrinho {
               : const {'SEPARADO'},
         );
       }
+      return vinculo;
     }
 
-    await validarCadastro();
-    if (remoto || reaberto) {
+    final vinculo = await validarCadastro();
+    if (operacao != null || remoto || reaberto || vinculo != null) {
       final segunda = _indexar(await consultarItens(etapa));
-      final cp = await lerAuditoria();
+      final cp = conferirCP ? await _lerAuditoriaCP() : auditoria;
       final usos = await lerHistorico();
       final (fim, uso) = _validar(
         usos,
@@ -241,20 +324,75 @@ class RecuperacaoOperacaoCarrinho {
         impedida: impedida,
         reaberto: reaberto,
       );
-      if (segunda.length != registros.length ||
-          registros.any((i) {
-            final outro = segunda[AppHelper.itemSequenceKey(i.item)];
-            return outro == null || !i.mesmaLeitura(outro);
-          }) ||
-          cp.length != auditoria.length ||
+      _exigirMesmasLeituras(registros, segunda);
+      if (cp.length != auditoria.length ||
           (cp.isNotEmpty &&
               !mapEquals(cp.single.toJson(), auditoria.single.toJson())) ||
           !mapEquals(atual.toJson(), fim.toJson()) ||
           !mapEquals(ultimo.toJson(), uso.toJson())) {
         _divergencia('Encerramento instável');
       }
-      await validarCadastro();
+      if (await validarCadastro() != vinculo) {
+        _divergencia('Agrupamento alterado durante a revisão');
+      }
     }
+  }
+
+  void _exigirMesmasLeituras(
+    List<ExpedicaoSeparacaoItemModel> primeira,
+    Map<String, ExpedicaoSeparacaoItemModel> segunda,
+  ) {
+    if (segunda.length != primeira.length ||
+        primeira.any((i) {
+          final outro = segunda[AppHelper.itemSequenceKey(i.item)];
+          return outro == null || !i.mesmaLeitura(outro);
+        })) {
+      _divergencia('Leituras alteradas durante a revisão');
+    }
+  }
+
+  Future<(String, int?)> _vinculoCO(
+    ExpedicaoCarrinhoPercursoEstagioModel uso,
+  ) async {
+    final linha = (await CarrinhoPercursoEstagioConsultaRepository().select(
+      QueryBuilder()
+          .equals('CodEmpresa', uso.codEmpresa)
+          .equals('CodCarrinhoPercurso', uso.codCarrinhoPercurso)
+          .equals('Item', AppHelper.itemSequenceKey(uso.item))
+          .equals('Origem', 'CO')
+          .equals('CodOrigem', uso.codOrigem)
+          .equals('CodCarrinho', uso.codCarrinho),
+    )).singleOrNull;
+    if (linha == null ||
+        linha.codEmpresa != uso.codEmpresa ||
+        linha.codCarrinhoPercurso != uso.codCarrinhoPercurso ||
+        !AppHelper.sameGridItem(linha.item, uso.item) ||
+        linha.codPercursoEstagio != uso.codPercursoEstagio ||
+        linha.codCarrinho != uso.codCarrinho ||
+        linha.origem != 'CO' ||
+        linha.codOrigem != uso.codOrigem ||
+        linha.situacao != uso.situacao ||
+        linha.codUsuarioInicio != uso.codUsuarioInicio ||
+        linha.dataInicio != uso.dataInicio ||
+        linha.horaInicio != uso.horaInicio ||
+        linha.dataFinalizacao == null ||
+        linha.dataFinalizacao != uso.dataFinalizacao ||
+        linha.horaFinalizacao != uso.horaFinalizacao ||
+        linha.codUsuarioFinalizacao != uso.codUsuarioFinalizacao ||
+        linha.ativo != 'S' ||
+        !linha.vinculoCOValido ||
+        !const {'S', 'N'}.contains(linha.carrinhoAgrupador)) {
+      _divergencia('Vínculo da conferência ausente ou inválido');
+    }
+    final destino = linha.codCarrinhoAgrupador;
+    if (uso.situacao == 'AGRUPADO'
+        ? linha.carrinhoAgrupador != 'N' ||
+              (destino ?? 0) <= 0 ||
+              destino == uso.codCarrinho
+        : destino != null) {
+      _divergencia('Destino do agrupamento incompatível');
+    }
+    return (linha.carrinhoAgrupador, destino);
   }
 
   Future<Set<String>> _cadastroSeparado(
@@ -336,12 +474,7 @@ class RecuperacaoOperacaoCarrinho {
             (remoto && !impedida && atual.codUsuarioFinalizacao == usuario))) {
       _divergencia('Encerramento remoto sem autor ou situação válida');
     }
-    if (atual.origem != 'SE' ||
-        atual.codOrigem != etapa.codOrigem ||
-        atual.codPercursoEstagio != etapa.codPercursoEstagio ||
-        atual.codUsuarioInicio != etapa.codUsuarioInicio ||
-        atual.dataInicio != etapa.dataInicio ||
-        atual.horaInicio != etapa.horaInicio ||
+    if (!_mesmaOrigem(atual) ||
         (aberto &&
             (atual.codUsuarioFinalizacao != null ||
                 atual.dataFinalizacao != null ||
@@ -362,7 +495,7 @@ class RecuperacaoOperacaoCarrinho {
           a.codOrigem != etapa.codCarrinhoPercurso ||
           !AppHelper.sameGridItem(a.itemOrigem, etapa.item) ||
           a.codUsuarioCancelamento != atual.codUsuarioFinalizacao ||
-          (outroCiclo &&
+          ((outroCiclo || operacao != null) &&
               (a.dataCancelamento != atual.dataFinalizacao ||
                   a.horaCancelamento.trim() !=
                       atual.horaFinalizacao?.trim())) ||
@@ -375,6 +508,8 @@ class RecuperacaoOperacaoCarrinho {
     }
 
     final persistidos = _indexar(registros);
+    final aceitarQE = impedida && (remoto || permitirMovimentoSP);
+    if (impedida) _validarMarcas(registros);
     if (outroCiclo) {
       final permitidos = aberto
           ? const {'CA', 'SP', 'QE'}
@@ -409,6 +544,15 @@ class RecuperacaoOperacaoCarrinho {
         continue;
       }
       final encontrado = persistidos.remove(AppHelper.itemSequenceKey(i.item));
+      if (aceitarQE && i.situacao == 'QE') {
+        if (encontrado != null &&
+            (encontrado.situacao != 'QE' ||
+                encontrado.codProduto != i.codProduto ||
+                encontrado.codUnidadeMedida != i.codUnidadeMedida)) {
+          _divergencia('Identidade da marca de falta alterada');
+        }
+        continue;
+      }
       if (((permitirMovimentoSP && aberto) || remoto) &&
           encontrado == null &&
           i.situacao == 'SP') {
@@ -429,6 +573,7 @@ class RecuperacaoOperacaoCarrinho {
         _divergencia('Item ${i.item} ausente ou divergente');
       }
     }
+    if (aceitarQE) persistidos.removeWhere((_, i) => i.situacao == 'QE');
     if (remoto) {
       persistidos.removeWhere(
         (_, i) => i.situacao == 'CA' || i.situacao == 'FN',
@@ -446,6 +591,28 @@ class RecuperacaoOperacaoCarrinho {
     }
     if (persistidos.isNotEmpty) _divergencia('Itens inesperados');
     return (atual, usos.last);
+  }
+
+  // A prova do servidor também cobre a remoção da última marca. Para QEs
+  // do mesmo produto, a identidade da demanda é a linha, não o produto.
+  void _validarMarcas(List<ExpedicaoSeparacaoItemModel> itens) {
+    final linhas = <String>{};
+    final produtos = <(int, String), bool>{};
+    for (final i in itens.where((i) => i.situacao == 'QE')) {
+      final linha = i.itemSolicitadoQE;
+      final produto = (i.codProduto, i.codUnidadeMedida);
+      if (i.codProduto <= 0 ||
+          i.codSeparador <= 0 ||
+          i.codUnidadeMedida.trim().isEmpty ||
+          (linha != null &&
+              (!RegExp(r'^(?!00000)\d{5}$').hasMatch(linha) ||
+                  !linhas.add(linha))) ||
+          (produtos.containsKey(produto) &&
+              (produtos[produto] != true || linha == null))) {
+        _divergencia('Marca de falta sem vínculo inequívoco');
+      }
+      produtos[produto] = linha != null;
+    }
   }
 
   // Apenas na releitura. O envio ainda exige que o estágio seja o último uso.

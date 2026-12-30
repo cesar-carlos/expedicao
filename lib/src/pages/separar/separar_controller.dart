@@ -382,6 +382,7 @@ class SepararController extends GetxController {
           _processoExecutavel.codUsuario,
           diretorio: diretorioPendencias,
           revisar: RevisaoRecuperacaoDialog.mostrar,
+          solicitarSupervisao: RevisaoRecuperacaoDialog.solicitarSupervisao,
           confirmarLeitura: RevisaoRecuperacaoDialog.confirmarLeitura,
         );
         if (recuperacao.arquivo.temRecuperacao) recuperacao.agendar();
@@ -833,6 +834,7 @@ class SepararController extends GetxController {
     }
     _abrindoCarrinho = true;
     try {
+      retomarRevisaoAdiada();
       if (await RevisaoRecuperacaoDialog.tratarPendencia() || isClosed) return;
       final pendencias = PendenciaRecuperacao(
         Get.find<AppSocketConfig>(),
@@ -920,6 +922,7 @@ class SepararController extends GetxController {
               }
               return contexto.prepararRecuperacao(
                 revisar: RevisaoRecuperacaoDialog.mostrar,
+                solicitarSupervisao: RevisaoRecuperacaoDialog.solicitarSupervisao,
                 confirmarLeitura: RevisaoRecuperacaoDialog.confirmarLeitura,
                 socket: Get.find<AppSocketConfig>(),
                 carrinho: escolhido.codCarrinho,

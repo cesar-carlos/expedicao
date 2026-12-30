@@ -56,15 +56,27 @@ O recibo do carrinho marca a pendência como confirmada antes de reler o documen
 
 Se a tentativa de salvar ou cancelar ficou sem confirmação, a [resolução da V000029](./separar-conferir-tudo.md#resolução-de-uma-tentativa-na-v000029) ocorre antes da verificação do estado gravado. `Aplicada=true` exige a confirmação correspondente ou a prova do F6 para o salvamento anterior. `Aplicada=false` permite reconhecer um encerramento feito em outra sessão, mesmo com o mesmo `CodUsuario`. O desktop verifica duas vezes o estado encerrado, o último uso, os itens, o cadastro e a auditoria aplicável. Esse resultado não atribui o encerramento à tentativa local.
 
+### Prova de recuperação por UUID
+
+O desktop conserva as duas decisões antes da releitura. O recibo positivo identifica o arquivo `.confirmado`. Para `Aplicada=false`, o arquivo guarda o canal, a versão e a identidade completa da decisão. Se a conexão cair de novo, o coletor confere essa identidade e repete só as consultas. Se a resposta da resolução se perdeu, consulta o mesmo UUID pelo `.resolver`. Nunca reenvia a gravação original.
+
+Na [consulta de edição](../../lib/src/repository/expedicao_separacao_item/edicao_carrinho_separacao_repository.dart), use `separacao.carrinho.edicao` com a sessão atual e `Where` em lista com `CodEmpresa`, `CodSepararEstoque`, `CodCarrinhoPercurso`, `CodCarrinho`, `ItemCarrinhoPercurso` e `Recuperacao=S`. Exija o eco exato e a mesma `VersaoEdicao` de 64 dígitos hexadecimais maiúsculos antes e depois da releitura. Não misture com a consulta do F6. O servidor verifica os saldos físicos de cada linha, inclusive vínculos explícitos de produtos repetidos, e a correspondência entre faltas, ocorrências e marcas, inclusive após a retirada da última QE. A versão deste modo serve apenas para comparação com outra prova de recuperação. Não a envie ao gravar ou verificar o ciclo do F6. Erro, inclusive `[50091]`, troca de sessão ou versão instável conserva a pendência. Essa consulta também funciona em estágios encerrados e não concede permissão de edição.
+
+Se o ERP cancelou a separação, o desktop bloqueia o documento. Só arquiva a tentativa identificada depois de comprovar a decisão do UUID, o documento, o percurso e o estágio originais em `CANCELADA`. Exija uma única auditoria do documento, com origem `SE`, item vazio, código positivo e os mesmos motivo, autor, data e hora válidos do cabeçalho. Para um cancelamento local aplicado, confira também auditoria CP, físicos CA e ausência das marcas QE originais. Para um salvamento aplicado, exija a prova da reabertura pelo F6 antes do cancelamento integral. O ERP pode preservar SP e FN para a recuperação histórica. Preserva o arquivo `.erp-<UUID>` com a foto, a decisão e o código do cancelamento antes de remover a pendência. A auditoria `CP` do carrinho não substitui essa prova. O cancelamento do documento não indica sucesso local nem libera novas gravações. Evidência incompleta exige revisão.
+
 ### Pendência durante F7 ou F8 de outra sessão
 
 As novas confirmações de salvamento e cancelamento incluem a `VersaoEdicao` consultada antes da lista original. A pendência local guarda essa versão. Se o [F7](./separar-conferir-tudo.md) ou o [F8](./reconferir-tudo.md) alterar as leituras durante a queda, o servidor recusa uma tentativa antiga com versão vencida.
 
-Para uma tentativa **sem resposta** e sem fechamento, o desktop pode encerrar a pendência para revisão se o estágio original continuar aberto e íntegro. A versão atual deve diferir da original e permanecer estável antes e depois da releitura. Só se admitem entradas e saídas de SP. A falta de uma QE, um item alterado na mesma chave, uma auditoria inesperada ou uma versão instável mantêm o bloqueio. O coletor nunca reenvia a operação nem atribui sucesso a essa tentativa. Pendências antigas sem versão continuam exigindo a lista original. Se outro operador encerrou o estágio após o lote, o desktop pode liberar uma tentativa versionada sem confirmação após duas leituras compatíveis do histórico, dos itens, do cadastro e da auditoria CP. Confere a autoria do encerramento, a data e a hora da auditoria no cancelamento e o estado de FN, CA e QE. Esse encerramento não confirma a tentativa local.
+Com o UUID impedido (`Aplicada=false`), a [releitura do estágio](../../lib/src/service/recuperacao_operacao_carrinho.dart) admite entradas e saídas de SP e inclusão, correção ou retirada remota de QE. Em estágio aberto, qualquer mudança exige uma nova versão de edição estável. Uma mesma marca deve continuar ligada ao produto e à unidade originais. Duas QEs do mesmo produto e unidade exigem marcas diferentes e linhas distintas em `ItemSolicitadoQE`, estáveis nas duas leituras. Marca ou linha repetida impede a baixa. A revisão não autoriza uma nova gravação com demanda ambígua. Arquivos legados sem UUID não admitem esse ajuste de QE.
+
+Se outra estação encerrou o estágio, confira duas vezes histórico, leituras, cadastro, situação de FN, CA e QE e auditoria CP quando aplicável. No cancelamento, confira também autor, data e hora. Se o servidor confirmou a operação local, a foto original continua obrigatória, salvo prova de novo ciclo pelo F6.
 
 Se um salvamento foi seguido de F6, o desktop consulta `separacao.carrinho.edicao` com as cinco chaves do estágio, `CodUsuario` do salvamento e `VersaoAnterior`. Somente `Reaberto=true` prova o ciclo anterior. A edição atual ainda precisa de vínculo, cronologia, cadastro e leituras válidos. Quando aberta, deve apresentar versão nova e estável. Quando encerrada novamente, exige duas leituras compatíveis. O F6 não comprova um cancelamento.
 
-Antes do envio o estágio deve ser o último uso. Na releitura, o carrinho pode ter sido reutilizado depois do encerramento comprovado do estágio original. O coletor confere o histórico completo por empresa e carrinho, exige horários distintos e posteriores ao encerramento para os novos usos e valida o cadastro pelo estágio mais recente. Um novo uso no mesmo segundo do encerramento, uma sobreposição ou uma chave duplicada mantém o bloqueio. A autoria, os itens e a auditoria continuam vinculados ao estágio original.
+Antes do envio o estágio deve ser o último uso. Após o encerramento, confira a sequência completa por empresa e carrinho. No mesmo segundo, aceite o próximo uso apenas no mesmo percurso, com item numérico maior e encerramento anterior comprovado. Sobreposição, empate entre percursos ou chave duplicada mantêm o bloqueio. A autoria, os itens e a auditoria continuam vinculados ao estágio original.
+
+Para o último uso CO conferido ou agrupado, releia o estágio exato em `carrinho.percurso.estagio.consulta`. Exija cadastro ativo, `VinculoCOValido=S` e os mesmos indicadores de agrupamento nas duas consultas.
 
 | Último uso posterior | Cadastro aceito |
 |---|---|
@@ -72,7 +84,8 @@ Antes do envio o estágio deve ser o último uso. Na releitura, o carrinho pode 
 | SE separado | LIBERADO se a nova separação for CP com físico já armazenado. Nos demais casos, SEPARADO |
 | SE cancelado | LIBERADO |
 | CO em conferência | EM CONFERENCIA |
-| CO conferido | CONFERIDO |
+| CO conferido | CONFERIDO, sem `CodCarrinhoAgrupador`. Pode receber origens. |
+| CO agrupado | LIBERADO, `CarrinhoAgrupador=N` e `CodCarrinhoAgrupador` positivo e diferente do próprio carrinho. |
 | CO cancelado | SEPARADO |
 
 Toda reconexão atualiza as grades ativas, mesmo sem aviso ou evento prévio de desconexão. Durante a recuperação, uma tentativa de gravação fica bloqueada. Após a atualização o operador deve revisar os dados e iniciar uma nova ação. Nenhuma mutação é repetida automaticamente.

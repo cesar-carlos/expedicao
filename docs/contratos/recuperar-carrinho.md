@@ -83,6 +83,8 @@ Consultar `separacao.carrinho.recuperar.bloqueios` por empresa e separação na 
 
 Uma revisão adiada com sobras impede editar os carrinhos indicados e concluir o documento sinalizado. F5, consultas e demais carrinhos continuam disponíveis, respeitados os bloqueios do ERP. Sem sobra, ainda é preciso dar ciência. A ciência não emite aviso. Na edição, clique na faixa de situação para reconsultar o bloqueio. O servidor também verifica o fechamento automático na transação de salvar ou cancelar.
 
+Nos dois F11, quando o servidor confirma o destino e o plano mas informa `Alterada=true`, sobras previstas e `PodeRevisar=false`, o coletor orienta chamar a supervisão. A revisão fica em `.f11.adiada`, inclusive ao consultar uma recuperação da mesma pessoa em outra estação. Se já havia reserva própria, exige a confirmação da liberação. Não libera a reserva alheia, não registra novas retiradas nem dá ciência. O F11 retoma a consulta do UUID. Uma resposta perdida ao liberar, um plano divergente ou uma ciência de supervisão incerta continuam pendentes de confirmação.
+
 ### Reserva e retiradas na V000032
 
 A [sessão de revisão](../../lib/src/service/sessao_revisao_recuperacao.dart) reserva a operação antes de exibir o plano, inclusive quando não há sobras. Uma reserva de outra sessão impede a abertura da grade de retiradas. A reserva dura 120 segundos. O desktop tenta renová-la a cada 40 segundos enquanto o diálogo está aberto. Falha na renovação, troca de sessão, alteração do documento ou perda de conexão interrompem a revisão. Ao adiar, o coletor libera a reserva e conserva o progresso. Uma queda pode exigir esperar o vencimento da reserva anterior.

@@ -10,6 +10,7 @@ class ExpedicaoCarrinhoPercursoEstagioConsultaModel {
   final int codOrigem;
   String situacao;
   final String carrinhoAgrupador;
+  final bool vinculoCOValido;
   final int? codCarrinhoAgrupador;
   final int codCarrinho;
   final String nomeCarrinho;
@@ -35,6 +36,7 @@ class ExpedicaoCarrinhoPercursoEstagioConsultaModel {
     required this.codOrigem,
     required this.situacao,
     required this.carrinhoAgrupador,
+    this.vinculoCOValido = false,
     this.codCarrinhoAgrupador,
     required this.codCarrinho,
     required this.nomeCarrinho,
@@ -86,6 +88,7 @@ class ExpedicaoCarrinhoPercursoEstagioConsultaModel {
       codOrigem: codOrigem ?? this.codOrigem,
       situacao: situacao ?? this.situacao,
       carrinhoAgrupador: carrinhoAgrupador ?? this.carrinhoAgrupador,
+      vinculoCOValido: vinculoCOValido,
       codCarrinhoAgrupador: codCarrinhoAgrupador ?? this.codCarrinhoAgrupador,
       codCarrinho: codCarrinho ?? this.codCarrinho,
       nomeCarrinho: nomeCarrinho ?? this.nomeCarrinho,
@@ -147,6 +150,7 @@ class ExpedicaoCarrinhoPercursoEstagioConsultaModel {
         codOrigem: json['CodOrigem'],
         situacao: json['Situacao'],
         carrinhoAgrupador: json['CarrinhoAgrupador'],
+        vinculoCOValido: json['VinculoCOValido'] == 'S',
         codCarrinhoAgrupador: json['CodCarrinhoAgrupador'],
         codCarrinho: json['CodCarrinho'],
         nomeCarrinho: json['NomeCarrinho'],
@@ -180,6 +184,7 @@ class ExpedicaoCarrinhoPercursoEstagioConsultaModel {
       'CodOrigem': codOrigem,
       'Situacao': situacao,
       'CarrinhoAgrupador': carrinhoAgrupador,
+      'VinculoCOValido': vinculoCOValido ? 'S' : 'N',
       'CodCarrinhoAgrupador': codCarrinhoAgrupador,
       'CodCarrinho': codCarrinho,
       'NomeCarrinho': nomeCarrinho,
