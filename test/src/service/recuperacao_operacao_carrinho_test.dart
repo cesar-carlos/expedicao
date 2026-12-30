@@ -795,7 +795,12 @@ void main() {
             final where = {
               for (final f in body['Where'] ?? []) f['key']: f['value'],
             };
-            if (where['Recuperacao'] == 'S') provas++;
+            if (where['Recuperacao'] == 'S') {
+              provas++;
+              if (provas == 2 && modo == 'cancelada') {
+                Get.find<AppSocketConfig>().cancelarDocumentoSE(1, 71);
+              }
+            }
             if (evento == 'carrinho.percurso.estagio.consulta') {
               vinculos++;
               expect(where, {
@@ -827,7 +832,11 @@ void main() {
               'expedicao.cancelamento.select' => [],
               'separacao.item.select' => [
                 fn.toJson(),
-                {...qe.toJson(), if (modo == 'foto') 'Quantidade': '2.8765'},
+                {
+                  ...qe.toJson(),
+                  if (modo == 'foto') 'Quantidade': '2.8765',
+                  if (modo == 'linha') 'ItemSolicitadoQE': '00000',
+                },
               ],
               'carrinho.percurso.estagio.consulta' => [
                 {
@@ -860,6 +869,7 @@ void main() {
           };
           for (final falha in [
             'foto',
+            'linha',
             'inativo',
             'outra',
             'ausente',
@@ -882,6 +892,10 @@ void main() {
           await foto.conferir(exigirConfirmacao: true);
           expect(provas, 2);
           expect(vinculos, 2);
+          modo = 'cancelada';
+          provas = vinculos = 0;
+          await expectLater(foto.conferir(exigirConfirmacao: true), erro);
+          expect(provas, 2);
           expect(socket.sent.where((e) => e.containsKey('Mutation')), isEmpty);
         },
       );

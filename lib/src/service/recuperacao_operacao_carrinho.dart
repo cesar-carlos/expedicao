@@ -152,7 +152,9 @@ class RecuperacaoOperacaoCarrinho {
     }
     if (!aplicada) return;
     if (cancelamento) {
-      validar([original], await consultarItens(etapa), await _lerAuditoriaCP());
+      final linhas = await consultarItens(etapa);
+      validar([original], linhas, await _lerAuditoriaCP());
+      _exigirMesmasLeituras(linhas, _indexar(await consultarItens(etapa)));
       return;
     }
     final repo = EdicaoCarrinhoSeparacaoRepository.pendencia(
@@ -192,6 +194,7 @@ class RecuperacaoOperacaoCarrinho {
     if (prova != null &&
         (await edicao!.consultarVersao(recuperacao: true) != prova ||
             socket.servidor != servidor ||
+            socket.documentoCanceladoSE(etapa.codEmpresa, etapa.codOrigem) ||
             socket.recovery.revision != revisao)) {
       _divergencia('A separação mudou durante a recuperação');
     }
@@ -509,7 +512,7 @@ class RecuperacaoOperacaoCarrinho {
 
     final persistidos = _indexar(registros);
     final aceitarQE = impedida && (remoto || permitirMovimentoSP);
-    if (impedida) _validarMarcas(registros);
+    if (operacao != null) _validarMarcas(registros);
     if (outroCiclo) {
       final permitidos = aberto
           ? const {'CA', 'SP', 'QE'}

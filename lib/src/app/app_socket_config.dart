@@ -306,6 +306,9 @@ class AppSocketConfig extends GetxController {
     }
   }
 
+  bool documentoCanceladoSE(int empresa, int documento) =>
+      _canceladasSE.contains((servidor.toLowerCase(), empresa, documento));
+
   void cancelarDocumentoSE(int empresa, int documento, {bool avisarTela = false}) {
     final chave = (servidor.toLowerCase(), empresa, documento);
     final monitor = _monitores.remove(chave);
